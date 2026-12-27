@@ -7,7 +7,7 @@
     z-index 11
     display none
     pointer-events none
-    color #ffffff
+    color var(--text)
     font-family "Nunito", sans-serif
 
     &.is-visible
@@ -60,7 +60,7 @@
         width 58px
         height 58px
         border-radius 50%
-        background radial-gradient(ellipse at top left, #3a3044, #1d1721)
+        background radial-gradient(ellipse at top left, #303030, #181818)
         transition transform 0.2s
 
         svg
@@ -72,7 +72,7 @@
             transform rotate(-90deg)
 
         .left
-            stroke #ff9a3c
+            stroke #ff9500
             stroke-dasharray 100
             stroke-dashoffset 100
 
@@ -108,7 +108,7 @@
         color #d5ff95
         font-size 14px
         font-weight 800
-        text-shadow 0 1px 3px #1d1721
+        text-shadow 0 1px 3px #181818
         white-space nowrap
 
     .pops p
@@ -116,9 +116,9 @@
         left 50%
         top 31%
         opacity 0
-        color #ffffff
+        color var(--text)
         font 700 42px / 1 "Amatic SC", sans-serif
-        text-shadow 0 2px 0 #1d1721, 0 0 12px alpha(#1d1721, 0.6)
+        text-shadow 0 2px 0 #181818, 0 0 12px alpha(#181818, 0.6)
         white-space nowrap
 
         b
@@ -304,11 +304,11 @@
             border 1px solid alpha(#ffceca, 0.5)
             border-radius 0
             background alpha(#000000, 0.25)
-            color #ffffff
+            color var(--text)
             font 700 16px "Nunito", sans-serif
 
             &:focus
-                outline 2px solid #ff9a3c
+                outline 2px solid #ff9500
 
     .error
         color #ff9d8a
@@ -355,7 +355,7 @@
 
             &[aria-selected=true]
                 border-color #ff5a26
-                color #ffffff
+                color var(--text)
 
     ol
         flex 1
@@ -493,7 +493,7 @@ html.is-in-canyon
     .ride-buttons .boost::after
         border none
         inset -9px
-        background conic-gradient(#ffd45e, #ff9a3c calc(var(--nitro) * 360deg), alpha(#1d1721, 0.55) 0)
+        background conic-gradient(#ffd45e, #ff9500 calc(var(--nitro) * 360deg), alpha(#181818, 0.55) 0)
         mask-image radial-gradient(closest-side, transparent calc(100% - 8px), #000 calc(100% - 7px))
 
     .ride-buttons .boost.is-empty
@@ -514,7 +514,7 @@ html.is-in-canyon
     padding 10px 16px
     box-sizing border-box
     transform translateX(-50%)
-    color #ffffff
+    color var(--text)
     font 700 15px / 1.35 "Nunito", sans-serif
     panel()
 

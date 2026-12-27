@@ -1,4 +1,5 @@
 import { Events } from './Events.js'
+import { Fade } from './utilities/Fade.js'
 import { Game } from './Game.js'
 import { Tabs } from './Tabs.js'
 
@@ -19,14 +20,24 @@ export class Modals
         this.default = null
         this.events = new Events()
 
+        this.fade = new Fade(this.element, { shown: () => { this.onShown() }, ended: () => { this.onTransitionEnded() } })
+
         this.setClose()
         this.setItems()
         this.preopen()
-        
-        this.element.addEventListener('transitionend', () =>
-        {
-            this.onTransitionEnded()
-        })
+    }
+
+    onShown()
+    {
+        const { tabs, mainFocus } = this.current
+
+        // Tabs resize
+        if(tabs)
+            tabs.resize()
+
+        // Focus
+        if(mainFocus)
+            mainFocus.focus()
     }
 
     onTransitionEnded()
@@ -140,24 +151,8 @@ export class Modals
             if(sound)
                 sound.play(true)
 
-            this.element.classList.add('is-displayed')
             item.element.classList.add('is-displayed')
-
-            requestAnimationFrame(() =>
-            {
-                requestAnimationFrame(() =>
-                {
-                    this.element.classList.add('is-visible')
-
-                    // Tabs resize
-                    if(item.tabs)
-                        item.tabs.resize()
-
-                    // Focus
-                    if(item.mainFocus)
-                        item.mainFocus.focus()
-                })
-            })
+            this.fade.show()
 
             this.state = Modals.OPENING
             this.current = item
@@ -180,7 +175,7 @@ export class Modals
         if(sound)
             sound.play(false)
 
-        this.element.classList.remove('is-visible')
+        this.fade.hide()
 
         this.state = Modals.CLOSING
         this.current.isOpen = false

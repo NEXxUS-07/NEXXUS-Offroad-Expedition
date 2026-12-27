@@ -9,7 +9,7 @@
     inset 0
     z-index 10
     pointer-events none
-    color #ffffff
+    color var(--text)
     font-family "Nunito", sans-serif
     user-select none
     -webkit-user-select none
@@ -29,7 +29,7 @@
         top calc(18px + env(safe-area-inset-top))
         transform translateX(-50%)
         padding 8px 12px
-        background #1d1721
+        background #181818
         border-radius 24px
 
         i
@@ -60,7 +60,7 @@
         height 4px
         transform translateX(-50%)
         border-radius 2px
-        background alpha(#1d1721, 0.75)
+        background alpha(#181818, 0.75)
 
         &::after
             content ''
@@ -87,7 +87,7 @@
             height 14px
             margin-left -7px
             background #d5ff95
-            box-shadow 0 0 0 2px #1d1721
+            box-shadow 0 0 0 2px #181818
 
     .dash
         display flex
@@ -171,7 +171,7 @@
                 bottom 0
                 width 4px
                 background #ffffff
-                box-shadow 0 0 0 2px #1d1721
+                box-shadow 0 0 0 2px #181818
 
     .tip
         position absolute
@@ -180,7 +180,7 @@
         margin 0
         padding 5px 14px 6px
         transform translateX(-50%)
-        background #1d1721e6
+        background var(--panel)
         font-size 15px
         font-weight 700
         text-align center
@@ -197,7 +197,7 @@
         position absolute
         bottom calc(20px + env(safe-area-inset-bottom))
         border-radius 50%
-        color #ffffff
+        color var(--text)
         pointer-events auto
         cursor pointer
         touch-action none

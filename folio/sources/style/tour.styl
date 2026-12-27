@@ -1,6 +1,6 @@
 @import './panels.styl'
 
-$ink = #1d1721
+$ink = #181818
 $orange = #ffceca
 
 // On the first screen, under the bike
@@ -40,7 +40,7 @@ $orange = #ffceca
     z-index 9
     display none
     pointer-events none
-    color #ffffff
+    color var(--text)
     text-align center
 
     &.is-visible
@@ -51,7 +51,7 @@ $orange = #ffceca
         font 700 unquote('clamp(30px, min(13vh, 10.5vw), 118px)') / 1 "Amatic SC", sans-serif
         letter-spacing 0.06em
         white-space nowrap
-        text-shadow 0 3px 0 #8f1530, 0 6px 22px alpha(#1d1721, 0.55)
+        text-shadow 0 3px 0 #8f1530, 0 6px 22px alpha(#181818, 0.55)
 
     i
         display inline-block
@@ -106,7 +106,7 @@ $orange = #ffceca
     visibility hidden
     opacity 0
     pointer-events none
-    color #ffffff
+    color var(--text)
     font-family "Nunito", sans-serif
     transition opacity 0.4s, visibility 0s 0.4s
 
@@ -121,7 +121,7 @@ $orange = #ffceca
         right 0
         bottom 0
         height 6px
-        background #1d172180
+        background #18181880
 
         i
             position absolute
@@ -230,7 +230,7 @@ $orange = #ffceca
             position relative
             border-radius 8px
             border 1px solid alpha(#ffffff, 0.8)
-            color #ffffff
+            color var(--text)
             font-family inherit
             font-size 16px
             font-weight 800

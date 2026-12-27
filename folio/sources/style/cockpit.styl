@@ -3,16 +3,16 @@ u(n)
     unquote('calc(var(--u) * ' + n + ')')
 
 pane()
-    background radial-gradient(130% 110% at 0 0, #ff9a3c3d, transparent 62%), radial-gradient(90% 90% at 100% 100%, #ff7a2c24, transparent 70%), #0d0a08ad
-    box-shadow inset 0 0 0 1px #ff9a3c6b, inset 0 1px 0 #ffd9b066, 0 4px 16px #0000003d
-    color #ffffff
+    background var(--panel)
+    box-shadow inset 0 0 0 1px var(--panel-line)
+    color var(--text)
     text-shadow 0 1px 2px #000000b3
 
 .trail,
 .cockpit
     --u clamp(0.8px, min(0.103vh, 0.06vw), 1.45px)
     --cream #fff4e0
-    --amber #ff9a3c
+    --amber #ff9500
 
 .cockpit
     display none
@@ -71,7 +71,7 @@ pane()
             text-align center
 
             & + div:not(.main)
-                border-left 1px solid #ff9a3c29
+                border-left 1px solid #ff950029
 
             > small
                 display block
@@ -112,7 +112,7 @@ pane()
                 display block
 
             &[data-state='bent']
-                color #ff9a3c
+                color #ff9500
 
             &[data-state='gone']
                 color #ff4d3d
@@ -134,7 +134,7 @@ pane()
             display block
             height 100%
             border-radius u(6)
-            background linear-gradient(#ffb866, #ff7a2c)
+            background linear-gradient(#ffb866, #ff6b00)
             transform-origin 50% 100%
             transition transform 0.2s
 
@@ -200,7 +200,7 @@ pane()
         transform-origin 50% 0
         border-radius u(12)
         background #0000006b
-        box-shadow inset 0 0 0 1px #ff9a3c40
+        box-shadow inset 0 0 0 1px #ff950040
         pointer-events auto
         touch-action none
         cursor pointer
@@ -282,7 +282,7 @@ pane()
         grid-column 1 / -1
         display grid
         grid-template-columns repeat(4, 1fr)
-        border-top 1px solid #ff9a3c33
+        border-top 1px solid #ff950033
 
         button
             position relative
@@ -296,7 +296,7 @@ pane()
             text-transform uppercase
 
             & + button
-                border-left 1px solid #ff9a3c29
+                border-left 1px solid #ff950029
 
             &::after
                 content ''
@@ -358,7 +358,7 @@ pane()
         grid-column 1 / -1
         display grid
         grid-template-columns repeat(5, 1fr)
-        border-top 1px solid #ff9a3c33
+        border-top 1px solid #ff950033
 
         button
             display flex
@@ -369,7 +369,7 @@ pane()
             height u(30)
 
             & + button
-                border-left 1px solid #ff9a3c29
+                border-left 1px solid #ff950029
 
             &.is-on
                 color var(--amber)
@@ -377,10 +377,10 @@ pane()
     .main,
     .more
         button
-            transition background-color 0.15s
+            transition background-color 0.1s
 
-            &:hover
-                background #ffffff14
+            html:not(.is-mode-touch) &:hover
+                background var(--card)
 
             &:active
                 background #ffffff2b
@@ -502,7 +502,7 @@ pane()
         border-radius u(16)
         z-index 2
         pane()
-        box-shadow inset 0 0 0 2px var(--amber), 0 6px 22px #1d172140
+        box-shadow inset 0 0 0 2px var(--amber)
 
         p
             display flex
@@ -565,7 +565,7 @@ pane()
             text-transform uppercase
             touch-action none
 
-            &:hover
+            html:not(.is-mode-touch) &:hover
                 background #ffffff33
 
             &.is-on,
@@ -592,7 +592,7 @@ pane()
             font-style normal
             font-weight 900
             line-height u(26)
-            color #ffffff
+            color var(--text)
             border-radius u(13)
             background #2f9e44
 
@@ -619,7 +619,7 @@ pane()
 @keyframes cockpit-blink
     50%
         background #f5a83c8c
-        color #ffffff
+        color var(--text)
 
 @keyframes cockpit-point
     50%
@@ -777,7 +777,7 @@ html:not(.is-mode-touch) .trail.is-car
         align-items center
 
         & + .dial
-            border-left 1px solid #ff9a3c29
+            border-left 1px solid #ff950029
 
         small
             order -1
@@ -797,8 +797,8 @@ html:not(.is-mode-touch) .trail.is-car
         width u(74)
         height u(74)
         margin 0
-        border 1.5px solid #ff9a3c80
-        background linear-gradient(#ff9a3c33 50%, #00000080 50%)
+        border 1.5px solid #ff950080
+        background linear-gradient(#ff950033 50%, #00000080 50%)
 
         &.is-danger
             background linear-gradient(#a03326 50%, #6d2118 50%)
@@ -893,8 +893,8 @@ html:not(.is-mode-touch) .trail.is-car
         margin-top u(5)
         padding u(3) u(9)
         border-radius u(8)
-        background #0d0a08c7
-        box-shadow inset 0 0 0 1px #ff9a3c6b
+        background #181818c7
+        box-shadow inset 0 0 0 1px #ff95006b
         color var(--cream)
         font 900 11px "Nunito", sans-serif
         font-size u(11)
@@ -908,7 +908,7 @@ html:not(.is-mode-touch) .trail.is-car
         align-items center
         gap u(6)
         padding u(7) u(12) u(5) u(10)
-        border-top 1px solid #ff9a3c33
+        border-top 1px solid #ff950033
 
     .tyre
         display block
@@ -1013,8 +1013,8 @@ html.is-in-car:not(.is-mode-touch) .minimap
         top calc(var(--size) * 0.76)
 
     .camera:not(.is-active)
-        background radial-gradient(130% 110% at 0 0, #ff9a3c4d, transparent 65%), #0d0a08c7
-        box-shadow inset 0 0 0 1px #ff9a3c6b
+        background #181818c7
+        box-shadow inset 0 0 0 1px #ff95006b
         color #ffb066
 
 // The round buttons at the top right, as light as the rest
@@ -1022,8 +1022,8 @@ html.is-in-car:not(.is-mode-touch)
     .menu-trigger .button-inner,
     .map-trigger .button-inner,
     .party-trigger
-        background radial-gradient(130% 110% at 0 0, #ff9a3c4d, transparent 65%), #0d0a08c7
-        box-shadow inset 0 0 0 1px #ff9a3c6b
+        background #181818c7
+        box-shadow inset 0 0 0 1px #ff95006b
         color #ffb066
 
 // The phone has its own buttons. From here only the lever, when asked for, and the points
@@ -1146,7 +1146,7 @@ html.is-mode-touch.is-picking-winch .car-kit
         cursor pointer
         touch-action manipulation
 
-        &:hover
+        html:not(.is-mode-touch) &:hover
             background #ffffff
 
         &:focus-visible
@@ -1222,8 +1222,8 @@ html:not(.is-mode-touch) .trail.is-car .frame
 html:not(.is-mode-touch) .cockpit
     .main button.is-on,
     .more button.is-on
-        background #ff7a2c33
-        color #ffffff
+        background #ff6b0033
+        color var(--text)
 
     .main button.is-brake.is-on
         background #ff4d3a2e
@@ -1234,7 +1234,7 @@ html:not(.is-mode-touch) .cockpit
 
     .face
         border 1.5px solid #ffffff2e
-        background #3f3d39
+        background var(--card-hover)
         box-shadow none
 
         &.is-danger
@@ -1383,7 +1383,7 @@ html:not(.is-mode-touch) .cockpit
 html.is-mode-touch .trail.is-car .panel
     width 150px
     padding 7px 9px 4px
-    background #262421d1
+    background var(--panel)
 
     .dial
         position relative
@@ -1466,8 +1466,8 @@ html.is-mode-touch .trail.is-car .panel
             font-size 8.5px
 
 html:not(.is-mode-touch) .trail.is-car .panel
-    background #2b2925e6
-    box-shadow inset 0 0 0 1px #ffffff17, 0 6px 22px #00000059
+    background var(--panel)
+    box-shadow inset 0 0 0 1px var(--panel-line)
 
     .dials
         padding calc(var(--u) * 10) calc(var(--u) * 6) calc(var(--u) * 14)
@@ -1488,7 +1488,7 @@ html:not(.is-mode-touch) .trail.is-car .panel
         width calc(var(--u) * 86)
         height calc(var(--u) * 86)
         border 1.5px solid #ffffff2e
-        background #3f3d39
+        background var(--card-hover)
 
         &.is-danger
             border-color #ff4d3a
@@ -1600,7 +1600,7 @@ html:not(.is-mode-touch) .trail.is-car .panel
                 color var(--amber)
 
 .trail .tyre
-    color #ff9a3c
+    color #ff9500
 
 // The winch stands at the left like the ropes, below the panel of the car: nothing of it lies over the road or the task
 .cockpit .ask,
@@ -1695,7 +1695,7 @@ html.is-mode-touch:has(.crew .board:not([hidden])) .cockpit
         flex 1
 
 .more .radio
-    border-left 1px solid #ff9a3c29
+    border-left 1px solid #ff950029
 
 .cockpit .more .radio .station,
 .car-kit .radio .station
@@ -1767,8 +1767,8 @@ html.is-mode-touch .cockpit .cluster
     .gate
         margin 0
         transform none
-        background #14100c8c
-        box-shadow inset 0 0 0 1px #ff9a3c8c
+        background #1818188c
+        box-shadow inset 0 0 0 1px #ff95008c
 
         b
             text-shadow 0 1px 2px #000000
@@ -1872,3 +1872,10 @@ html.is-mode-touch .trail .quest
 
     @media (orientation: portrait)
         max-width 210px
+
+// Held for long as the pedals are: no text gets marked, nothing pops up
+.car-kit,
+.radio
+    -webkit-user-select none
+    user-select none
+    -webkit-touch-callout none

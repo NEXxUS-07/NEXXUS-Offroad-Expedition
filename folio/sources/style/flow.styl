@@ -11,7 +11,7 @@
     pointer-events none
     font-family 'Space Grotesk', 'Nunito', sans-serif
     font-weight 700
-    color #ffffff
+    color var(--text)
     text-shadow 0 1px 2px #000000b3
     white-space nowrap
 
@@ -23,13 +23,13 @@
         gap calc(var(--u) * 8)
         padding calc(var(--u) * 4) calc(var(--u) * 12)
         border-radius 99px
-        background #0d0a088a
-        box-shadow inset 0 0 0 1px #ff9a3c4d
+        background #1818188a
+        box-shadow inset 0 0 0 1px #ff95004d
         font-size calc(var(--u) * 12)
         color #ffe3c2
 
         b
-            color #ff9a3c
+            color #ff9500
 
     .chain
         display none
@@ -39,12 +39,12 @@
         padding calc(var(--u) * 5) calc(var(--u) * 14) calc(var(--u) * 8)
         border-radius calc(var(--u) * 13)
         overflow hidden
-        background radial-gradient(130% 110% at 0 0, #ff9a3c52, transparent 62%), #0d0a08ad
-        box-shadow inset 0 0 0 1px #ff9a3c6b
+        background var(--panel)
+        box-shadow inset 0 0 0 1px #ff95006b
         font-size calc(var(--u) * 20)
 
         b
-            color #ff9a3c
+            color #ff9500
 
         i
             position absolute
@@ -57,7 +57,7 @@
         em
             display block
             height 100%
-            background linear-gradient(90deg, #ff7a2c, #ffb866)
+            background linear-gradient(90deg, #ff6b00, #ffb866)
             transform-origin 0 50%
             transition transform 0.12s linear
 
@@ -108,7 +108,7 @@
 @keyframes flow-done
     0%, 60%
         background #ff8a1ee6
-        color #ffffff
+        color var(--text)
         transform scale(1.12)
     100%
         transform none
@@ -151,7 +151,7 @@ html.is-mode-touch .trail .flow
     visibility hidden
     transition opacity 0.6s, visibility 0s 0.6s
     font-family "Nunito", sans-serif
-    color #ffffff
+    color var(--text)
     text-shadow 0 2px 14px #000000a6
 
     &.is-on

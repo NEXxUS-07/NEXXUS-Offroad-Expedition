@@ -24,7 +24,7 @@
     font-weight 700
     letter-spacing 0.5px
     line-height 22px
-    color #ffffff
+    color var(--text)
     text-transform uppercase
     white-space nowrap
     visibility hidden
@@ -100,13 +100,13 @@ html.is-arriving .plates
     box-sizing border-box
     padding 4px 10px 4px 9px
     border-radius 9px
-    background linear-gradient(180deg, #ffffff1f, #ffffff0a), #14100ce0
+    background linear-gradient(180deg, #ffffff1f, #ffffff0a), #181818e0
     box-shadow inset 0 0 0 1px var(--kind), 0 3px 14px #0000002e
     font-family 'Space Grotesk', 'Nunito', sans-serif
     font-size 11.5px
     font-weight 700
     line-height 1.2
-    color #ffffff
+    color var(--text)
     text-shadow 0 1px 2px #000000cc
     animation alert-in 0.25s ease-out, plate-new 3s linear
 
@@ -169,7 +169,7 @@ html:has(.offroad-panel.is-open) .plates
     opacity 0.62
 
 .party .invite.is-lost
-    box-shadow inset 0 0 0 2px #ff5a3c, 0 6px 24px #00000059
+    box-shadow inset 0 0 0 2px #ff5a3c
 
 // Not on the open list of the riders
 html:has(.party.is-open) .alerts

@@ -1,8 +1,8 @@
 // NEXX Peak: small see-through panels. Time and way above, dials at the left, gear and winch at the right
 glass()
     border-radius 14px
-    background radial-gradient(130% 110% at 0 0, #ff9a3c3d, transparent 62%), radial-gradient(90% 90% at 100% 100%, #ff7a2c24, transparent 70%), #0d0a08ad
-    box-shadow inset 0 0 0 1px #ff9a3c6b, inset 0 1px 0 #ffd9b066, 0 4px 16px #0000003d
+    background var(--panel)
+    box-shadow inset 0 0 0 1px var(--panel-line)
     text-shadow 0 1px 2px #000000b3
 
 .trail
@@ -11,7 +11,7 @@ glass()
     position absolute
     inset 0
     pointer-events none
-    color #ffffff
+    color var(--text)
     font-family "Nunito", sans-serif
     font-size 11px
     font-weight 800
@@ -117,7 +117,7 @@ glass()
             top 0
             bottom 0
             border-radius 2px
-            background #ff7a2c
+            background #ff6b00
 
         .marks i
             position absolute
@@ -129,7 +129,7 @@ glass()
             background #ffffff8c
 
             &.is-done
-                background #1d1721
+                background #181818
 
         .dots i
             position absolute
@@ -166,7 +166,7 @@ glass()
             height 8px
             border-radius 2px
             background #ff8a2c
-            box-shadow 0 0 0 1.5px #1d1721
+            box-shadow 0 0 0 1.5px #181818
             rotate 45deg
 
             &[hidden]
@@ -180,7 +180,7 @@ glass()
             flex none
             text-align center
             line-height 14px
-            text-shadow 0 1px 2px #1d1721
+            text-shadow 0 1px 2px #181818
 
     .close
         display flex
@@ -193,7 +193,7 @@ glass()
         height 30px
         glass()
         border-radius 50%
-        color #ffffff
+        color var(--text)
         pointer-events auto
         cursor pointer
 
@@ -222,14 +222,14 @@ glass()
         box-sizing border-box
         padding 5px 12px 6px 10px
         border-radius 11px
-        background linear-gradient(180deg, #ffffff1f, #ffffff0a), #14100c57
+        background linear-gradient(180deg, #ffffff1f, #ffffff0a), #18181857
         box-shadow inset 0 0 0 1px var(--kind), 0 3px 14px #0000002e
         font-family 'Space Grotesk', 'Nunito', sans-serif
         font-size 13px
         font-weight 700
         letter-spacing 0.1px
         line-height 1.2
-        color #ffffff
+        color var(--text)
         text-shadow 0 1px 2px #000000cc
         white-space nowrap
         opacity 0
@@ -299,7 +299,7 @@ glass()
             flex none
             margin-left 3px
             padding-left 9px
-            border-left 1px solid #ff9a3c6b
+            border-left 1px solid #ff95006b
 
         time
             flex none
@@ -325,7 +325,7 @@ glass()
         border 0
         overflow hidden
         glass()
-        color #ffffff
+        color var(--text)
         font inherit
         font-size 14px
         font-weight 900
@@ -513,7 +513,7 @@ glass()
             top 9px
             height 4px
             border-radius 2px
-            background linear-gradient(90deg, #8a3a10, #ff9a3c 45%, #ffe0bd)
+            background linear-gradient(90deg, #8a3a10, #ff9500 45%, #ffe0bd)
 
         i
             position absolute
@@ -608,7 +608,7 @@ glass()
             height 54px
             glass()
             border-radius 50%
-            color #ffffff
+            color var(--text)
             font-size 11px
             font-weight 800
             pointer-events auto
@@ -628,7 +628,7 @@ glass()
                 transform scale(0.9)
 
             &.is-on
-                background #ff6a26
+                background #ff6b00
 
             &.is-needed
                 animation trail-needed 0.8s ease-in-out infinite
@@ -646,16 +646,16 @@ glass()
                     min-width 19px
                     border-radius 10px
                     background #ffffff
-                    color #1d1721
+                    color #181818
                     font-size 12px
                     line-height 19px
                     text-align center
 
             &[data-hud="winchButton"]
-                background radial-gradient(#1d1721 0 23px, transparent 24px), conic-gradient(#ffb04a var(--charge, 100%), #ffffff33 0)
+                background radial-gradient(#181818 0 23px, transparent 24px), conic-gradient(#ffb04a var(--charge, 100%), #ffffff33 0)
 
                 &.is-on
-                    background radial-gradient(#ff6a26 0 23px, transparent 24px), conic-gradient(#ffffff var(--charge, 100%), #ffffff33 0)
+                    background radial-gradient(#ff6b00 0 23px, transparent 24px), conic-gradient(#ffffff var(--charge, 100%), #ffffff33 0)
 
     // Phones: the dials under the map, the rest between the map and the menu
     html.is-mode-touch &
@@ -746,7 +746,7 @@ glass()
 
 @keyframes trail-needed
     50%
-        background #ff6a26
+        background #ff6b00
         transform scale(1.12)
 
 // Three seconds of soft blinking, never fully gone
@@ -839,7 +839,7 @@ html.is-on-trail.is-mode-touch .minimap
     // Pressed down like a pedal
     &.is-held
         background linear-gradient(#ffb04a, #ff5a26)
-        color #ffffff
+        color var(--text)
         transform perspective(260px) rotateX(24deg)
 
         &::after
@@ -885,7 +885,7 @@ html.is-in-car
         height 46px
         glass()
         border-radius 50%
-        color #ffffff
+        color var(--text)
         display grid
         place-items center
         pointer-events auto
@@ -899,7 +899,7 @@ html.is-in-car
             transform scale(0.9)
 
         &.is-on
-            background-color #ff6a26
+            background-color #ff6b00
 
         &[data-kit="brake"].is-on
             background-color #e0301e
@@ -922,7 +922,7 @@ html.is-in-car
         padding 1px 5px
         border-radius 6px
         background #ffffff
-        color #1d1721
+        color #181818
         font-size 9px
         font-weight 800
 
@@ -989,7 +989,7 @@ html.is-in-car
             display block
             height 100%
             border-radius 3px
-            background #ff7a2c
+            background #ff6b00
 
         b
             position absolute
@@ -1017,7 +1017,7 @@ html.is-in-car
         li
             padding 7px 4px
             border-radius 10px
-            background #ffffff14
+            background var(--card)
             text-align center
 
         strong
@@ -1040,8 +1040,8 @@ html.is-in-car
         height 44px
         margin-top 10px
         border-radius 22px
-        background linear-gradient(#ffb02e, #ff6a26)
-        color #ffffff
+        background linear-gradient(#ffb02e, #ff6b00)
+        color var(--text)
         font-size 17px
         font-weight 900
 
@@ -1068,13 +1068,13 @@ html.is-in-car
             padding 0 13px
             border-radius 16px
             background #ffffff1f
-            color #ffffff
+            color var(--text)
             font-size 13px
             font-weight 800
             white-space nowrap
 
             &[aria-selected="true"]
-                background #ff6a26
+                background #ff6b00
 
     ol
         height 138px
@@ -1094,7 +1094,7 @@ html.is-in-car
                 background #ffffff0f
 
             &.is-me
-                background #ff6a2666
+                background #ff6b0066
 
         strong
             flex 1
@@ -1139,8 +1139,8 @@ html.is-in-car
             height 38px
             padding 0 18px
             border-radius 19px
-            background #ff6a26
-            color #ffffff
+            background #ff6b00
+            color var(--text)
             font-weight 800
 
 // Everybody looks at the mugs
@@ -1171,15 +1171,15 @@ html.is-cheering
             grid-template-columns 1fr
 
     button[aria-pressed]
-        background #ffffff17
-        color #ffffff
+        background var(--card)
+        color var(--text)
         border-radius 12px
         box-shadow inset 0 0 0 2px transparent
         transition background 0.15s, transform 0.12s
 
         &[aria-pressed="true"]
-            background #ff6a2640
-            box-shadow inset 0 0 0 2px #ff7a2c
+            background #ff6b0040
+            box-shadow inset 0 0 0 2px #ff6b00
 
         &:active
             transform scale(0.98)
@@ -1222,7 +1222,7 @@ html.is-cheering
             position absolute
             inset 2px
             border-radius 10px
-            background linear-gradient(transparent 30%, #1d1721e0 88%)
+            background linear-gradient(transparent 30%, #181818e0 88%)
 
         strong,
         span
@@ -1270,14 +1270,14 @@ html.is-cheering
             min-height 150px
             padding 12px
             border-radius 14px
-            background #ffffff17
-            color #ffffff
+            background var(--card)
+            color var(--text)
             box-shadow inset 0 0 0 2px #ffffff1f
             transition background 0.15s, transform 0.12s
 
-            &:hover
-                background #ff6a2640
-                box-shadow inset 0 0 0 2px #ff7a2c
+            html:not(.is-mode-touch) &:hover
+                background #ff6b0040
+                box-shadow inset 0 0 0 2px #ff6b00
 
             &:active
                 transform scale(0.97)
@@ -1328,7 +1328,7 @@ html.is-cheering
             border 0
             border-radius 12px
             background #ffffff
-            color #1d1721
+            color #181818
             font inherit
             font-size 16px
 
@@ -1343,8 +1343,8 @@ html.is-cheering
             gap 8px
             height 42px
             border-radius 21px
-            background #ffffff17
-            box-shadow inset 0 0 0 1px #ff9a3c6b
+            background var(--card)
+            box-shadow inset 0 0 0 1px #ff95006b
             color #ffb45e
             font-size 15px
             font-weight 800
@@ -1369,7 +1369,7 @@ html.is-cheering
                 padding 0 16px
                 border-radius 20px
                 background #ffffff22
-                color #ffffff
+                color var(--text)
                 font-weight 800
 
         .code
@@ -1398,7 +1398,7 @@ html.is-cheering
                 min-height 40px
                 padding 0 8px 0 12px
                 border-radius 12px
-                background #ffffff14
+                background var(--card)
 
             strong
                 overflow hidden
@@ -1414,8 +1414,8 @@ html.is-cheering
                 height 30px
                 padding 0 12px
                 border-radius 15px
-                background #ff7a2c
-                color #ffffff
+                background #ff6b00
+                color var(--text)
                 font-weight 800
 
                 &:disabled
@@ -1456,8 +1456,8 @@ html.is-cheering
         gap 6px
         padding 0 13px 0 9px
         border-radius 22px
-        background #ffffff17
-        color #ffffff
+        background var(--card)
+        color var(--text)
         font-weight 800
 
         svg
@@ -1532,7 +1532,7 @@ html.is-cheering
             height 21px
             flex none
             border-radius 50%
-            background #ff7a2c
+            background #ff6b00
             font-size 12px
             line-height 21px
             text-align center
@@ -1586,8 +1586,8 @@ html.is-cheering
     .go
         height 44px
         border-radius 22px
-        background linear-gradient(#ffb02e, #ff6a26)
-        color #ffffff
+        background linear-gradient(#ffb02e, #ff6b00)
+        color var(--text)
         font-size 18px
         font-weight 900
 
@@ -1616,13 +1616,13 @@ html.is-cheering
     box-sizing border-box
     padding 10px 12px
     border-radius 18px
-    background #1d1721d9
-    color #ffffff
+    background var(--panel)
+    color var(--text)
     font-weight 700
     font-size 13px
     opacity 0
     pointer-events none
-    transition opacity 0.25s, transform 0.25s
+    transition opacity 0.14s, transform 0.14s
 
     .studio[data-mode="offroad"].is-visible &
         opacity 1
@@ -1646,7 +1646,7 @@ html.is-cheering
         height 40px
         padding 0 14px 0 10px
         border-radius 20px
-        background #ffffff17
+        background var(--card)
 
     .ride
         display flex
@@ -1675,7 +1675,7 @@ html.is-cheering
 
                 &.is-on
                     width 16px
-                    background #ff7a2c
+                    background #ff6b00
 
     .step
         display grid
@@ -1683,7 +1683,7 @@ html.is-cheering
         width 40px
         height 40px
         border-radius 50%
-        background #ff7a2c
+        background #ff6b00
 
         &:active
             transform scale(0.92)
@@ -1716,7 +1716,7 @@ html.is-cheering
                 transition box-shadow 0.15s
 
             &[aria-pressed="true"]::after
-                box-shadow 0 0 0 2px #1d1721, 0 0 0 4px #ffffff
+                box-shadow 0 0 0 2px #181818, 0 0 0 4px #ffffff
 
     // What is special about this one
     p
@@ -1726,7 +1726,7 @@ html.is-cheering
         margin 0
         padding 6px 14px
         border-radius 14px
-        background #1d1721b3
+        background #181818b3
         transform translateX(-50%)
         text-align center
         text-wrap balance
@@ -1756,7 +1756,7 @@ html.is-cheering
                 display block
                 height 100%
                 border-radius inherit
-                background #ff7a2c
+                background #ff6b00
                 transform-origin 0 50%
                 transform scaleX(var(--amount))
                 transition transform 0.3s
@@ -1772,7 +1772,7 @@ html.is-cheering
         height 40px
         padding 0 24px
         border-radius 20px
-        background #ff7a2c
+        background #ff6b00
         font-size 15px
         white-space nowrap
 
@@ -1819,20 +1819,20 @@ html.is-on-trail .notifications
     padding 12px 14px 14px
     glass()
     border-radius 18px
-    background #1d1721e6
-    color #ffffff
+    background var(--panel)
+    color var(--text)
     font-family "Nunito", sans-serif
     text-align center
-    transform translate(-50%, 24px)
+    transform translate(-50%, 4px)
     opacity 0
     visibility hidden
-    transition transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1), opacity 0.25s, visibility 0s 0.35s
+    transition opacity 0.1s, visibility 0s 0.1s
 
     &.is-visible
         transform translate(-50%, 0)
         opacity 1
         visibility visible
-        transition-delay 0s
+        transition opacity 0.14s, transform 0.14s
 
     strong
         display block
@@ -1855,14 +1855,14 @@ html.is-on-trail .notifications
         min-height 44px
         border-radius 12px
         background #ffffff1f
-        color #ffffff
+        color var(--text)
         font 800 14px "Nunito", sans-serif
         cursor pointer
         touch-action manipulation
 
         &.is-main
             background #ff8a2a
-            color #1d1721
+            color #181818
 
         &:focus-visible
             outline 2px solid #ffceca
@@ -2001,7 +2001,7 @@ html.is-filming .arena
         position relative
         aspect-ratio 16 / 9
         overflow hidden
-        background #17110f
+        background #181818
         cursor pointer
         outline none
 
@@ -2034,7 +2034,7 @@ html.is-filming .arena
             right 5%
             bottom 8%
             z-index 1
-            color #ffffff
+            color var(--text)
 
             strong
                 display block
@@ -2090,8 +2090,8 @@ html.is-filming .arena
             padding 5px 14px
             border 1px solid #ffb98f88
             border-radius 16px
-            background #1d1721aa
-            color #ffffff
+            background #181818aa
+            color var(--text)
             font-size 13px
             font-style normal
             font-weight 700
@@ -2135,7 +2135,7 @@ html.is-filming .arena
 
     b
         flex none
-        color #ff9a3c
+        color #ff9500
 
     span
         margin 0

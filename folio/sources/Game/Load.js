@@ -48,6 +48,7 @@ export class Load
         this.level = this.test ? clamp(+ this.test, 0, MOST) : this.fit(isRecent ? saved.level : this.isWeak ? 2 : 0)
         navigator.getBattery?.().then((battery) => { this.battery = battery }).catch((error) => { this.game.core.errors.add('battery', error) })
         this.game.ticker.events.on('tick', () => { this.update() }, 0)
+        this.showLevel()
     }
 
     guess()
@@ -171,6 +172,12 @@ export class Load
         }
     }
 
+    // On a device that can hardly keep up the panels just come and go, see feel.styl
+    showLevel()
+    {
+        document.documentElement.classList.toggle('is-light', this.level >= 3)
+    }
+
     set(level)
     {
         level = this.fit(clamp(level, 0, MOST))
@@ -180,6 +187,7 @@ export class Load
         this.changed = performance.now()
         this.behind = this.calm = 0
         this.game.world?.grass?.setDensity()
+        this.showLevel()
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ level, date: Date.now() })) } catch(error) {}
     }
 }

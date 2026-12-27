@@ -10,7 +10,7 @@
     visibility hidden
     opacity 0
     pointer-events none
-    color #ffffff
+    color var(--text)
     font-family "Nunito", sans-serif
     transition opacity 0.4s, visibility 0s 0.4s
 
@@ -169,7 +169,7 @@
 
         li a
             margin-left 10px
-            color #ffffff
+            color var(--text)
 
         // The sums of a drive: tiles, so that the buttons stay in the picture
         ul:has(li:nth-child(6))
@@ -179,7 +179,7 @@
 
             li
                 padding 7px 10px 8px
-                border 1px solid #ff9a3c40
+                border 1px solid #ff950040
                 border-radius 10px
                 background #ff8a2c14
                 font-size 12px
@@ -192,7 +192,7 @@
                 font-size 17px
 
         &.is-gold
-            background radial-gradient(ellipse at top left, #6b4a1c, #1d1721 75%)
+            background radial-gradient(ellipse at top left, #6b4a1c, #181818 75%)
 
             &::before
                 border-color #ffd98a

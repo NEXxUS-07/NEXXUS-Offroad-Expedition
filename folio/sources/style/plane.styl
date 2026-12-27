@@ -10,7 +10,7 @@
     visibility hidden
     opacity 0
     pointer-events none
-    color #ffffff
+    color var(--text)
     font-family "Nunito", sans-serif
     touch-action none
     user-select none
@@ -51,7 +51,7 @@
 
             &[aria-pressed="true"]
                 background #ffffff
-                color #1d1721
+                color #181818
 
         .leave
             red-button()
@@ -124,7 +124,7 @@
             padding 0 20px
             border-radius 8px
             background #ffffff
-            color #1d1721
+            color #181818
             font-size 16px
             font-weight 800
 
@@ -168,7 +168,7 @@
 
         .main
             background #ffffff
-            color #1d1721
+            color #181818
 
     &[data-phase="parked"] .landed
         opacity 1
@@ -204,9 +204,9 @@
             white-space nowrap
             pointer-events auto
 
-            &:hover
+            html:not(.is-mode-touch) &:hover
                 background #ffffff
-                color #1d1721
+                color #181818
 
     &.is-whole .labels
         visibility visible

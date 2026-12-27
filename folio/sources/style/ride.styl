@@ -10,14 +10,14 @@
     box-sizing border-box
     visibility hidden
     opacity 0
-    transform translateY(8px)
-    transition opacity 0.25s, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.35s
+    transform translateY(4px)
+    transition opacity 0.1s, visibility 0s 0.1s
 
     &.is-visible
         visibility visible
         opacity 1
         transform none
-        transition opacity 0.25s, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1)
+        transition opacity 0.14s, transform 0.14s
 
     h2
         panel-title(32px)
@@ -53,7 +53,7 @@
     position absolute
     z-index 11
     box-sizing border-box
-    border 3px solid #ff9a3c
+    border 3px solid #ff9500
     border-radius 999px
     pointer-events none
     visibility hidden
@@ -75,8 +75,8 @@
     position absolute
     inset 0
     z-index 15
-    background alpha(#1d1721, 0.45)
-    color #ffffff
+    background alpha(#181818, 0.45)
+    color var(--text)
     font-family "Nunito", sans-serif
     touch-action none
     user-select none
@@ -85,7 +85,7 @@
     .handle
         position absolute
         box-sizing border-box
-        border 3px dashed #ff9a3c
+        border 3px dashed #ff9500
         border-radius 999px
         cursor grab
         touch-action none
@@ -96,7 +96,7 @@
         &.is-picked
             border-style solid
             border-color #ffffff
-            background alpha(#ff9a3c, 0.25)
+            background alpha(#ff9500, 0.25)
 
         &[hidden]
             display none
@@ -143,7 +143,7 @@
         &.is-main
             border-color #ff5a26
             background linear-gradient(#ff7a3c, #e8431a)
-            color #ffffff
+            color var(--text)
 
 // The challenge of the day
 .daily-panel
@@ -211,7 +211,7 @@
             border 1px solid alpha(#ffceca, 0.5)
             border-radius 8px
             background alpha(#000000, 0.3)
-            color #ffffff
+            color var(--text)
             font inherit
             font-size 16px
 
@@ -237,7 +237,7 @@
         border 0
         border-radius 8px
         background linear-gradient(#ff7a3c, #e8431a)
-        color #ffffff
+        color var(--text)
         font-size 19px
         font-weight 800
 
@@ -328,7 +328,7 @@
     span
         display inline-block
         min-width 46px
-        color #ff9a3c
+        color #ff9500
         font-weight 800
         text-align right
         font-variant-numeric tabular-nums
@@ -610,7 +610,7 @@
                 transition transform 0.2s ease-out
 
             &[aria-selected=true]
-                color #ffffff
+                color var(--text)
 
                 &::after
                     transform none
@@ -626,7 +626,7 @@
             box-sizing border-box
             border-radius 9px
             background #d5ff95
-            color #1d1721
+            color #181818
             font 800 12px / 18px "Nunito", sans-serif
             vertical-align 5px
 
@@ -635,7 +635,7 @@
 
             &.is-new
                 background #ff5a26
-                color #ffffff
+                color var(--text)
 
     .count,
     .friends,
@@ -647,7 +647,7 @@
 
     .out > *,
     .in > *
-        animation menu-in 0.2s ease-out
+        animation menu-in 0.14s ease-out
 
     &[data-page=ride]
         .friends,
@@ -669,7 +669,7 @@
         background linear-gradient(#ff7a3c, #e8431a)
 
     .choices
-        animation menu-in 0.2s ease-out
+        animation menu-in 0.14s ease-out
 
     .invite
         animation invite-in 0.32s cubic-bezier(0.2, 1.4, 0.4, 1)
@@ -681,11 +681,11 @@
 @keyframes menu-in
     from
         opacity 0
-        transform translateY(8px)
+        transform translateY(4px)
 
 @keyframes menu-pop
     from
-        transform translateY(14px) scale(0.97)
+        transform translateY(4px)
 
 @keyframes invite-in
     from
@@ -698,10 +698,10 @@
 
 .menu
     &.is-visible .inner
-        animation menu-pop 0.24s ease-out
+        animation menu-pop 0.14s ease-out
 
     .content.is-visible .content-inner
-        animation menu-in 0.24s ease-out
+        animation menu-in 0.12s ease-out
 
 .menu .options-content .button,
 .party .sheet button,
@@ -709,7 +709,7 @@
     touch-action manipulation
 
     &:active
-        transform scale(0.95)
+        transform none
 
 @media (prefers-reduced-motion: reduce)
     .menu,
@@ -829,7 +829,7 @@
         box-sizing border-box
         border-radius 9px
         background #d5ff95
-        color #1d1721
+        color #181818
         font 800 11px / 17px "Nunito", sans-serif
         text-align center
 
@@ -838,7 +838,7 @@
 
         &.is-new
             background #ff5a26
-            color #ffffff
+            color var(--text)
 
 // Friends in the menu
 .menu .friends-content
@@ -889,7 +889,7 @@
                 bottom -1px
                 width 9px
                 height 9px
-                border 2px solid #1d1721
+                border 2px solid #181818
                 border-radius 50%
                 background #a6e05c
 
@@ -929,7 +929,7 @@
         &.is-sure
             border-color #ff5a26
             background radial-gradient(ellipse at top right, #ff5a26, #8f1530)
-            color #ffffff
+            color var(--text)
 
         &:active
             transform scale(0.95)
@@ -964,8 +964,8 @@
         overflow hidden
         box-sizing border-box
         border 1px solid alpha(#ffceca, 0.45)
-        background #251f2b
-        color #ffffff
+        background #202020
+        color var(--text)
         text-align left
         cursor pointer
         touch-action manipulation
@@ -975,7 +975,7 @@
             content ''
             position absolute
             inset 0
-            background linear-gradient(transparent 22%, alpha(#1d1721, 0.92))
+            background linear-gradient(transparent 22%, alpha(#181818, 0.92))
 
         img
             position absolute
@@ -1018,8 +1018,8 @@
             outline 2px solid #ffceca
 
         @media (hover: hover)
-            &:hover
-                border-color #ff9a3c
+            html:not(.is-mode-touch) &:hover
+                border-color #ff9500
 
                 img
                     transform scale(1.06)

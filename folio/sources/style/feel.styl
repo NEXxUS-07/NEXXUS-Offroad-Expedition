@@ -5,21 +5,21 @@
         transform translateY(14px)
 
 .modals .modal.is-displayed .container
-    transition transform 0.4s cubic-bezier(0.22, 1.4, 0.36, 1)
+    transition transform 0.14s ease-out
 
 .modals.is-displayed:not(.is-visible) .modal.is-displayed .container
-    transform scale(0.95) translateY(10px)
+    transform translateY(4px)
 
 .menu-trigger,
 .map-trigger,
 .party-trigger,
 .world .card button,
 .world .card a
-    transition transform 0.18s cubic-bezier(0.34, 1.7, 0.6, 1), background 0.15s, color 0.15s, opacity 0.3s
+    transition transform 0.08s, background 0.1s, color 0.15s, opacity 0.3s
 
     &:active
-        transform scale(0.92)
-        transition-duration 0.05s
+        transform scale(0.98)
+        transition-duration 0.08s
 
 .world .card.is-visible li
     animation feel-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards
@@ -33,6 +33,22 @@
         animation none
 
     .modals .modal.is-displayed .container
+        transition none
+
+// Slow devices: the panels are there at once
+html.is-light
+    .menu.is-visible .inner,
+    .menu .content.is-visible .content-inner,
+    .party *,
+    .wall-panel .sheet,
+    .wall-panel li,
+    .world .card.is-visible li,
+    .party-hint *,
+    .party-hint::before
+        animation none !important
+
+    .modals .modal.is-displayed .container
+        transform none
         transition none
 
 // Nothing to steer on the podium and before the grid

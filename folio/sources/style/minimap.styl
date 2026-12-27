@@ -6,7 +6,7 @@
     left calc(20px + env(safe-area-inset-left))
     bottom calc(20px + env(safe-area-inset-bottom))
     width var(--size)
-    color #ffffff
+    color var(--text)
     font-family "Nunito", sans-serif
     user-select none
     -webkit-user-select none
@@ -29,8 +29,8 @@
         height var(--size)
         border-radius 50%
         overflow hidden
-        background #1d1721
-        border 4px solid #1d1721
+        background #181818
+        border 4px solid #181818
         box-shadow 0 0 0 2px var(--accent)
         box-sizing border-box
         cursor pointer
@@ -48,7 +48,7 @@
         max-width 130%
         padding 2px 12px 3px
         transform translateX(-50%)
-        background #1d1721
+        background #181818
         color var(--accent)
         font-size 13px
         font-weight 800
@@ -65,8 +65,8 @@
         width 44px
         height 44px
         border-radius 50%
-        background #1d1721
-        color #ffffff
+        background #181818
+        color var(--text)
         cursor pointer
         touch-action manipulation
 
@@ -76,7 +76,7 @@
 
         &.is-active
             background var(--accent)
-            color #1d1721
+            color #181818
 
     .drone
         top 48px
@@ -92,7 +92,7 @@
         width 44px
         height 44px
         border-radius 50%
-        background radial-gradient(circle closest-side, #1d1721 86%, transparent 88%), conic-gradient(from 180deg, #ff5a26 calc(var(--part, 1) * 100%), #4a3a4a 0)
+        background radial-gradient(circle closest-side, #181818 86%, transparent 88%), conic-gradient(from 180deg, #ff5a26 calc(var(--part, 1) * 100%), #4a3a4a 0)
         color #ff8a3c
         font-size 9px
         font-weight 800
@@ -101,7 +101,7 @@
         pointer-events none
 
         b
-            color #ffffff
+            color var(--text)
             font-size 15px
             line-height 15px
 
@@ -252,9 +252,9 @@ html.is-mode-touch .arena .panel
         left 0
         width 100%
         text-align center
-        color #ffffff
+        color var(--text)
         font-family "Nunito", sans-serif
         font-size 15px
         font-weight 800
         font-variant-numeric tabular-nums
-        text-shadow 0 1px 4px #1d1721
+        text-shadow 0 1px 4px #181818

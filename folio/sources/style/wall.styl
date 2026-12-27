@@ -10,16 +10,20 @@
     justify-content center
     padding 16px
     box-sizing border-box
-    background alpha(#1d1721, 0.55)
-    color #ffffff
+    background alpha(#181818, 0.55)
+    color var(--text)
     font-family "Nunito", sans-serif
     opacity 0
     visibility hidden
-    transition opacity 0.2s, visibility 0.2s
+    transition opacity 0.1s, visibility 0.1s
 
     &.is-open
         opacity 1
         visibility visible
+        transition-duration 0.14s
+
+        .sheet
+            animation menu-pop 0.14s ease-out
 
     [hidden]
         display none !important
@@ -69,7 +73,7 @@
             &.is-picked
                 border-color #ff5a26
                 background linear-gradient(#ff7a3c, #e8431a)
-                color #ffffff
+                color var(--text)
 
     .pane
         position relative
@@ -174,7 +178,7 @@
         border 1px solid alpha(#ffffff, 0.45)
         border-radius 8px
         background #18121c
-        color #ffffff
+        color var(--text)
         font 600 17px "Nunito", sans-serif
         -webkit-user-select text
         user-select text
@@ -192,9 +196,9 @@
         border-color #ff5a26
         background linear-gradient(#ff7a3c, #e8431a)
 
-        &:hover
+        html:not(.is-mode-touch) &:hover
             background #ffffff
-            color #1d1721
+            color #181818
 
     p
         margin 0

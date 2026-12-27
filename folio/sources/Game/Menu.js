@@ -1,4 +1,5 @@
 import { Events } from './Events.js'
+import { Fade } from './utilities/Fade.js'
 import { Game } from './Game.js'
 import { Inputs } from './Inputs/Inputs.js'
 import { Tabs } from './Tabs.js'
@@ -26,10 +27,7 @@ export class Menu
         this.setItems()
         this.setGamepad()
         
-        this.element.addEventListener('transitionend', () =>
-        {
-            this.onTransitionEnded()
-        })
+        this.fade = new Fade(this.element, { ended: () => { this.onTransitionEnded() } })
     }
 
     onTransitionEnded()
@@ -242,14 +240,7 @@ export class Menu
         {
             this.state = Menu.OPENING
 
-            this.element.classList.add('is-displayed')
-            requestAnimationFrame(() =>
-            {
-                requestAnimationFrame(() =>
-                {
-                    this.element.classList.add('is-visible')
-                })
-            })
+            this.fade.show()
         }
     }
 
@@ -263,7 +254,7 @@ export class Menu
         if(sound)
             sound.play(false)
 
-        this.element.classList.remove('is-visible')
+        this.fade.hide()
 
         this.state = Menu.CLOSING
         this.events.trigger('close')

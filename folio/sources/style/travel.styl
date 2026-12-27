@@ -4,8 +4,8 @@
     inset 0
     z-index 15
     overflow hidden
-    background #17110f
-    color #ffffff
+    background #181818
+    color var(--text)
     font-family "Nunito", sans-serif
     opacity 0
     visibility hidden
@@ -66,7 +66,7 @@
         b
             display block
             height 100%
-            background linear-gradient(90deg, #ff6a26, #ffb04a)
+            background linear-gradient(90deg, #ff6b00, #ffb04a)
             transform scaleX(0)
             transform-origin 0 50%
             transition transform 0.2s linear
@@ -80,7 +80,7 @@
 
 // Nothing of the game is drawn behind the questions: the place that was chosen instead
 .wall-panel.offroad-panel
-    background linear-gradient(#1d1721b3, #1d1721d9), var(--place) center / cover #1d1721
+    background linear-gradient(#181818b3, #181818d9), var(--place) center / cover #181818
 
     .where
         display grid

@@ -31,7 +31,7 @@ html.input-filter-studio
     flex-direction column
     align-items center
     text-align center
-    color #ffffff
+    color var(--text)
     pointer-events none
     opacity 0
     transition opacity 0.3s
@@ -44,13 +44,13 @@ html.input-filter-studio
         font-weight 700
         font-size clamp(38px, 6vw, 68px)
         line-height 1
-        text-shadow 0 3px 0 #1d1721, 0 0 20px #1d1721aa
+        text-shadow 0 3px 0 #181818, 0 0 20px #181818aa
 
     .points
         font-family "Nunito", sans-serif
         font-size 20px
         font-weight 800
-        text-shadow 0 2px 6px #1d1721
+        text-shadow 0 2px 6px #181818
         font-variant-numeric tabular-nums
 
     &.is-done
@@ -173,9 +173,9 @@ html.is-mode-touch .arena:has(.panel.is-visible) ~ .minimap .photo-button
         align-items center
         justify-content center
         border-radius 50%
-        background #1d1721cc
+        background var(--panel)
         border 3px solid #ffffff99
-        color #ffffff
+        color var(--text)
         font-family "Nunito", sans-serif
         font-weight 800
         pointer-events auto
@@ -186,7 +186,7 @@ html.is-mode-touch .arena:has(.panel.is-visible) ~ .minimap .photo-button
 
         &.is-held
             background #ffffff
-            color #1d1721
+            color #181818
 
     svg
         width 34px
@@ -300,7 +300,7 @@ html.has-ride-pads
     height 6px
     margin-left -80px
     border-radius 3px
-    background #1d172199
+    background #18181899
     opacity 0
     pointer-events none
     transition opacity 0.3s
@@ -325,7 +325,7 @@ html.has-ride-pads
     display none
     position absolute
     inset 0
-    color #ffffff
+    color var(--text)
     font-family "Nunito", sans-serif
 
     &.is-visible
@@ -346,7 +346,7 @@ html.has-ride-pads
     .curtain
         position absolute
         inset 0
-        background #1d1721
+        background #181818
         opacity 0
         pointer-events none
         transition opacity 0.35s ease
@@ -364,7 +364,7 @@ html.has-ride-pads
         padding 12px
         background radial-gradient(ellipse at top right, #C21515, #46123B)
         box-shadow inset 0 0 0 3px #7a1429, inset 0 0 0 4px #ffffff59
-        color #ffffff
+        color var(--text)
         cursor pointer
 
         svg
@@ -393,7 +393,7 @@ html.has-ride-pads
         padding 28px calc(28px + env(safe-area-inset-right)) 24px 28px
         box-sizing border-box
         overflow-y auto
-        background radial-gradient(ellipse at top left, #251f2b, #1d1721)
+        background var(--panel)
 
         .title
             margin-bottom 10px
@@ -428,11 +428,11 @@ html.has-ride-pads
             font inherit
             font-size 15px
             font-weight 700
-            color #ffffff
+            color var(--text)
             cursor pointer
             transition background 0.15s
 
-            &:hover,
+            html:not(.is-mode-touch) &:hover,
             &[aria-pressed="true"]
                 background linear-gradient(#ff8a2c, #e8541c)
                 box-shadow none
@@ -477,7 +477,7 @@ html.has-ride-pads
             cursor pointer
 
             &[aria-selected="true"]
-                color #ffffff
+                color var(--text)
                 background linear-gradient(#ff8a2c, #e8541c)
 
     .purse
@@ -552,7 +552,7 @@ html.has-ride-pads
             padding 0 10px
             border-radius 8px
             background linear-gradient(#ff8a2c, #e8541c)
-            color #ffffff
+            color var(--text)
             font inherit
             font-size 16px
             font-weight 800
@@ -579,7 +579,7 @@ html.has-ride-pads
         height 44px
         border-radius 50%
         background var(--colour)
-        border 3px solid #1d1721
+        border 3px solid #181818
         box-shadow 0 0 0 2px #ffffff55
         cursor pointer
 
@@ -591,7 +591,7 @@ html.has-ride-pads
             position absolute
             inset -1px
             border-radius 50%
-            background #1d1721b8 url('../ui/lock.svg') center / 13px no-repeat
+            background #181818b8 url('../ui/lock.svg') center / 13px no-repeat
 
     .photo
         position absolute
@@ -622,7 +622,7 @@ html.has-ride-pads
         flex-wrap wrap
         gap 4px
         padding 4px
-        background #1d1721d9
+        background var(--panel)
 
         @media (max-aspect-ratio: 1/1)
             justify-content center
@@ -631,7 +631,7 @@ html.has-ride-pads
             min-height 38px
             padding 0 13px
             border-radius 6px
-            color #ffffff
+            color var(--text)
             font-family inherit
             font-size 14px
             font-weight 700
@@ -639,7 +639,7 @@ html.has-ride-pads
 
             &.is-active
                 background #ffffff
-                color #1d1721
+                color #181818
 
     .take
         flex none
@@ -647,7 +647,7 @@ html.has-ride-pads
         height 74px
         border-radius 50%
         background #ffffff
-        border 5px solid #1d1721
+        border 5px solid #181818
         box-shadow 0 0 0 4px #ffffff
         cursor pointer
         transition transform 0.1s
@@ -665,7 +665,7 @@ html.has-ride-pads
         gap 18px
         padding 20px
         box-sizing border-box
-        background #1d1721d9
+        background var(--panel)
 
         &.is-visible
             display flex
@@ -690,7 +690,7 @@ html.has-ride-pads
             padding 0 22px
             border-radius 8px
             border 1px solid alpha(#ffffff, 0.8)
-            color #ffffff
+            color var(--text)
             font-family inherit
             font-size 16px
             font-weight 800
@@ -698,7 +698,7 @@ html.has-ride-pads
 
             &.main
                 background #ffffff
-                color #1d1721
+                color #181818
 
             &[hidden]
                 display none
@@ -730,14 +730,14 @@ html.has-ride-pads
 
                 .number
                     background #ffe14a
-                    color #1d1721
+                    color #181818
 
             &.is-done
                 opacity 1
 
                 .number
                     background #d5ff95
-                    color #1d1721
+                    color #181818
 
                 .help
                     display none
@@ -786,8 +786,8 @@ html.has-ride-pads
     z-index 11
     padding 6px 16px 7px 8px
     transform translateX(-50%)
-    background radial-gradient(ellipse at top left, #251f2b, #1d1721)
-    color #ffffff
+    background var(--panel)
+    color var(--text)
     font-family "Nunito", sans-serif
     font-size 19px
     font-weight 800
@@ -854,7 +854,7 @@ html.is-mode-touch
     justify-content space-between
     border-radius 29px
     border 3px solid #ffceca99
-    background #1d1721a6
+    background #181818a6
     color #ffceca99
     touch-action none
     user-select none
@@ -881,7 +881,7 @@ html.is-mode-touch
         box-sizing border-box
         border-radius 23px
         background radial-gradient(ellipse at top right, #ff5a26, #8f1530)
-        color #ffffff
+        color var(--text)
         opacity 0.92
         pointer-events none
         transition transform 0.12s, opacity 0.12s
@@ -900,7 +900,7 @@ html.is-mode-touch
         &.is-held
             transform scale(0.92)
             background #ffceca
-            color #1d1721
+            color #181818
             opacity 1
 
             &::after
@@ -926,7 +926,7 @@ html.is-mode-touch
         margin -37px
         box-sizing border-box
         border-radius 50%
-        border 5px solid #ff9a3c
+        border 5px solid #ff9500
         background #fff6e6
         pointer-events none
         transition transform 0.16s ease-out
