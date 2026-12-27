@@ -47,9 +47,9 @@ test('seats of earlier versions knew only one pressure', () =>
 
 const odd = fc.oneof(fc.constantFrom(null, undefined, NaN, Infinity, - Infinity, '', '14', [], {}, true, - 0), fc.double(), fc.integer(), fc.string())
 const NAMES = Object.keys(pack(start()))
-test('whatever stands in the storage, every number afterwards is one that can be driven with', () =>
+test('whatever stands in the storage, every number afterwards is one that can be driven with', async () =>
 {
-    fc.assert(fc.property(fc.record(Object.fromEntries(NAMES.map(name => [ name, fc.oneof(odd, fc.array(odd, { maxLength: 6 })) ])), { requiredKeys: [] }), (was) =>
+    await fc.assert(fc.property(fc.record(Object.fromEntries(NAMES.map(name => [ name, fc.oneof(odd, fc.array(odd, { maxLength: 6 })) ])), { requiredKeys: [] }), (was) =>
     {
         const trail = start(), flats = unpack(trail, was), { run, box: { train } } = trail
         const isIn = (value, least, most) => Number.isFinite(value) && value >= least && value <= most
@@ -59,10 +59,10 @@ test('whatever stands in the storage, every number afterwards is one that can be
         assert.ok([ 'A', 'L', 'L+', 'L-', 'N' ].includes(trail.gear) && [ run.kits, run.patches, run.cans ].every(value => isIn(value, 0, 9) && Number.isInteger(value)))
     }), { numRuns: 1000 })
 })
-test('any pressure comes back to a hundredth, and so does where the pump was going to', () =>
+test('any pressure comes back to a hundredth, and so does where the pump was going to', async () =>
 {
     const psi = fc.double({ min: PSI.low, max: PSI.high, noNaN: true })
-    fc.assert(fc.property(psi, psi, (psi, goal) =>
+    await fc.assert(fc.property(psi, psi, (psi, goal) =>
     {
         const next = again(Object.assign(start(), { psi, goal }))
         assert.ok(Math.abs(next.psi - psi) <= 0.0051 && Math.abs(next.goal - goal) <= 0.0051)

@@ -5,6 +5,16 @@ const MOST = 0.26                               // Seconds: more would be guessi
 const up = new THREE.Vector3(0, 1, 0), way = new THREE.Vector3(), turn = new THREE.Quaternion()
 
 /**
+ * Put somewhere else, back at a checkpoint: nobody drives that fast. It is there at once. Seen as a drive its solid car would shoot
+ * past the place and into whoever stands there
+ */
+export const isJump = (a, b) =>
+{
+    const way = a.position.distanceTo(b.position)
+    return way > 25 || way > 6 && way > Math.abs(b.time - a.time) * 120
+}
+
+/**
  * News of a friend are always old: they waited for an even drive ("late") and travelled through the network. This works out where the
  * car is by now, from its speed and its turning, so two cars side by side are side by side on both screens
  */

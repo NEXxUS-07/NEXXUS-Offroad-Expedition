@@ -353,9 +353,9 @@ test('over the server too only one of them works it out, and both get the same',
     assert.ok(10 - cars[1].middle.x > 0.5 && cars[0].middle.x < 0.3, `${cars.map(car => car.middle.x)}`)
     assert.ok(Math.abs(cars[1].speed.x) < 1.5)
 })
-test('any distance, any network: a new rope is refused exactly when it is too short, and pulls nobody', () =>
+test('any distance, any network: a new rope is refused exactly when it is too short, and pulls nobody', async () =>
 {
-    fc.assert(fc.property(fc.constantFrom(...TYPES), fc.double({ min: 0.5, max: 0.999, noNaN: true }), fc.double({ min: 0.4, max: 1.5, noNaN: true }), fc.integer({ min: 0, max: 400 }), fc.double({ min: 0, max: 0.1, noNaN: true }), fc.integer({ min: 1, max: 2147483646 }), (type, a, b, trip, loss, seed) =>
+    await fc.assert(fc.property(fc.constantFrom(...TYPES), fc.double({ min: 0.5, max: 0.999, noNaN: true }), fc.double({ min: 0.4, max: 1.5, noNaN: true }), fc.integer({ min: 0, max: 400 }), fc.double({ min: 0, max: 0.1, noNaN: true }), fc.integer({ min: 1, max: 2147483646 }), (type, a, b, trip, loss, seed) =>
     {
         const limit = getLimit(type), gap = limit * b
         fc.pre(Math.abs(gap - limit) > 0.03)

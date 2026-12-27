@@ -6,7 +6,7 @@ import { WORLDS } from '../Worlds/Worlds.js'
 import { Crown } from './Crown.js'
 import { Drag } from './Drag.js'
 import { Moto } from './Moto.js'
-import { Lead } from './Lead.js'
+import { isJump, Lead } from './Lead.js'
 import { Voice } from './Voice.js'
 import { MOTO_PLACES } from '../Worlds/places.js'
 import { WORLD_NAMES } from '../../data/championship.js'
@@ -866,10 +866,10 @@ export class Party
                 goal.copy(a.position)
                 turn.copy(a.quaternion)
                 const way = before ? a.time - before.time : 0
-                if(way > 0.01 && way < 2 && before.position.distanceTo(a.position) < 25)
+                if(way > 0.01 && way < 2 && !isJump(before, a))
                     goal.addScaledVector((this.way ??= new THREE.Vector3()).subVectors(a.position, before.position), clamp(time - a.time, 0, GUESS) / way)
             }
-            else if(a.position.distanceTo(b.position) > 25)
+            else if(isJump(a, b))
             {
                 goal.copy(b.position)
                 turn.copy(b.quaternion)
@@ -878,7 +878,7 @@ export class Party
             {
                 // A curve through the positions: straight pieces would shake at every corner
                 const span = b.time - a.time, k = clamp((time - a.time) / span, 0, 1), k2 = k * k, k3 = k2 * k, after = samples[index + 2]
-                const from = before && a.time - before.time < span * 3 && before.position.distanceTo(a.position) < 25 ? before : a, to = after && after.time - b.time < span * 3 && after.position.distanceTo(b.position) < 25 ? after : b
+                const from = before && a.time - before.time < span * 3 && !isJump(before, a) ? before : a, to = after && after.time - b.time < span * 3 && !isJump(b, after) ? after : b
                 const start = span / (b.time - from.time), end = span / (to.time - a.time)
                 for(const axis of [ 'x', 'y', 'z' ])
                 {

@@ -567,6 +567,9 @@ export class TowRope
         const item = this.lines.get(view.getUint16(0))
         if(item?.pull && item.other.id === id)
             item.pull.read(view, performance.now())
+        // Faster than the yes it comes with, which takes the other way: that one is still to come
+        else if(!item && this.asked?.to === id && this.asked.key === view.getUint16(0))
+            return
         else if(!item && performance.now() > (this.stray ?? 0))
         {
             // It is gone here: the other one missed it

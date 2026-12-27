@@ -72,8 +72,15 @@ export class Soil
     {
         const rolled = view.getUint16(at + 2) / 100, pack = clamp(view.getInt8(at) / 127, - 1, 1), water = view.getUint8(at + 1) / 255, cell = this.cells.get(key)
         // 0: not known there
-        if(!rolled || cell && (rolled < cell.rolled - 0.005 || Math.abs(rolled - cell.rolled) <= 0.005 && pack <= cell.pack))
+        if(!rolled || cell && rolled < cell.rolled - 0.005)
             return false
+        // Worked on as long: the firmer one counts, then the wetter one. Compared as they are sent, or both would keep their own
+        if(cell && Math.abs(rolled - cell.rolled) <= 0.005)
+        {
+            const firmer = Math.round(pack * 127) - Math.round(cell.pack * 127)
+            if(firmer < 0 || firmer === 0 && Math.round(water * 255) <= Math.round(cell.water * 255))
+                return false
+        }
         this.keep(key, { pack, water, rolled, time: this.time })
         return true
     }

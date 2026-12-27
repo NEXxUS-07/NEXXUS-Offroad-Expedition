@@ -157,8 +157,24 @@ export const friends = async ({ trip = 0, shake = 0, loss = 0, isSlow = false, h
         await A.waitForTimeout(wait + 700)
         assert.equal(await ask(A, 'winch', ids[1]), 'asked')
         await B.waitForFunction(() => rope.request)
+        // The first news of the rope may overtake the yes. A rope that is really gone is still called off
+        const said = await A.evaluate((id) =>
+        {
+            const { link } = rope.party, { say } = link, said = [], bring = (key) => { const view = new DataView(new ArrayBuffer(38)); view.setUint16(0, key); rope.stray = 0; rope.receive(id, view) }
+            link.say = (message) => { said.push([ message.a, message.k ]) }
+            const { key } = rope.asked
+            bring(key)
+            const early = said.length
+            bring(key % 65535 + 1)
+            link.say = say
+            return { early, later: said.map(([ a ]) => a) }
+        }, ids[1])
+        assert.deepEqual(said, { early: 0, later: [ 'off' ] }, 'News before the yes end the rope')
         await B.evaluate(() => rope.answer(true))
-        await Promise.all([ A, B ].map(page => page.waitForFunction(() => rope.own[0]?.pull.isReady)))
+        await Promise.all([ A, B ].map(page => page.waitForFunction(() => rope.own[0]?.pull.isReady))).catch(async (error) =>
+        {
+            throw new Error(`No rope after the yes: ${JSON.stringify(await Promise.all([ A, B ].map(page => page.evaluate(() => ({ told, own: rope.own.map(({ key, pull }) => [ key, pull?.isReady ]), lines: rope.lines.size, asked: !!rope.asked, request: !!rope.request, speed: game.physicalVehicle.forwardSpeed, metres: game.world.trail.metres })))))}, ${await getGap(A, ids[1])} ${await getGap(B, ids[0])} m. ${error.message}`)
+        })
         const key = await A.evaluate(() => rope.own[0].key)
         await A.waitForTimeout(2500)
         assert.deepEqual(await Promise.all([ A, B ].map(page => page.evaluate(() => pushes.at(- 1).most))), [ 0, 0 ])

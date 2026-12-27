@@ -215,7 +215,7 @@ test('soil: two friends end with the same ground, in whatever order they roll an
 {
     const fc = await import('fast-check'), { BYTES, Soil } = await import('../sources/data/soil.js')
     const cell = fc.integer({ min: 0, max: 3 }), step = fc.record({ who: fc.integer({ min: 0, max: 1 }), cell, slip: fc.double({ min: 0, max: 1, noNaN: true }), rain: fc.constantFrom(0, 0.5, 1), count: fc.integer({ min: 1, max: 40 }), isSent: fc.boolean() })
-    fc.assert(fc.property(fc.array(step, { maxLength: 24 }), (steps) =>
+    await fc.assert(fc.property(fc.array(step, { maxLength: 24 }), (steps) =>
     {
         const soils = [ new Soil(), new Soil() ], view = new DataView(new ArrayBuffer(BYTES))
         const send = (from, key, rain) => { soils[from].write(view, 0, key, rain); soils[1 - from].read(view, 0, key) }
@@ -236,12 +236,13 @@ test('soil: two friends end with the same ground, in whatever order they roll an
             assert.equal(!a, !b)
             a && assert.ok(Math.abs(a.grip - b.grip) < 0.0015 && Math.abs(a.resist - b.resist) < 0.004, `${JSON.stringify([ a, b ])}`)
         }
-    }), { numRuns: 500 })
+    }), { numRuns: 500, examples: [ [ [ { who: 0, cell: 2, slip: 0, rain: 0, count: 20, isSent: true }, { who: 0, cell: 0, slip: 0, rain: 0, count: 21, isSent: false }, { who: 0, cell: 0, slip: 0, rain: 0, count: 5, isSent: false }, { who: 0, cell: 2, slip: 0, rain: 0, count: 30, isSent: false }, { who: 0, cell: 0, slip: 0, rain: 0, count: 15, isSent: false }, { who: 1, cell: 2, slip: 0, rain: 0.5, count: 30, isSent: false } ] ] ] }   // Worked on as long and as firm, but wetter for one of them
+    )
 })
 test('any road: no gear goes up while the car rolls back, and N never drives', async () =>
 {
     const fc = await import('fast-check')
-    fc.assert(fc.property(fc.constantFrom(...Object.keys(CARS)), fc.constantFrom('N', 'L-', 'L', 'L+'), fc.integer({ min: - 30, max: 30 }), fc.double({ min: 0, max: 1, noNaN: true }), fc.constantFrom(30, 60, 120), fc.constantFrom(0.42, 0.9), (name, gear, slope, foot, rate, grip) =>
+    await fc.assert(fc.property(fc.constantFrom(...Object.keys(CARS)), fc.constantFrom('N', 'L-', 'L', 'L+'), fc.integer({ min: - 30, max: 30 }), fc.double({ min: 0, max: 1, noNaN: true }), fc.constantFrom(30, 60, 120), fc.constantFrom(0.42, 0.9), (name, gear, slope, foot, rate, grip) =>
     {
         let last = 0
         const car = ride(name, gear, { slope, rate, grip }).go(2, { foot }, (car) => { assert.ok(!(car.kmh < - 0.1 && car.box.gear > last)); last = car.box.gear })
