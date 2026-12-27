@@ -759,8 +759,9 @@ const convoyPanel = async () =>
     const pressed = []
     for(const tab of [ 'team', 'talk', 'mark', 'give', 'tow' ])
     {
-        await run((tab) => { game.world.trail.kit.rope.panel.open(tab) }, tab)
-        await page.waitForTimeout(400)
+        // Written with the clock of the game, which is slower on a slow computer
+        const start = await run((tab) => { game.world.trail.kit.rope.panel.open(tab); return game.ticker.elapsed }, tab)
+        await page.waitForFunction((start) => game.ticker.elapsed > start + 0.4, start)
         const names = await run(() => [ ...document.querySelectorAll('[data-do]:not(:disabled)') ].filter(({ offsetParent }) => offsetParent).map(({ dataset }) => [ dataset.do, dataset.value ]).filter(([ name ]) => ![ 'tab', 'close', 'invite' ].includes(name)))
         for(const [ name, value ] of names)
         {

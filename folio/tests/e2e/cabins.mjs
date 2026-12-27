@@ -10,8 +10,8 @@ const enter = async ({ page, run }) =>
     await run(() => { const { chase } = game.view; for(let i = 0; i < 9 && chase.carView !== 'interior'; i++) chase.toggle() })
     await page.waitForFunction(() => game.world.trail.kit.cabin.isShown)
 }
-// The way to the start line takes as many pictures in a wide window, and each of them far longer without a graphics chip. It is driven in a
-// small one, and everything is looked at in the size of a laptop
+// The opening and the way to the start line take as many pictures in a wide window, and each of them far longer without a graphics chip, for
+// the section beside this one too. Both are in a small one, and everything is looked at in the size of a laptop
 const drive = async (kit, map, options) =>
 {
     await kit.page.setViewportSize({ width: 640, height: 360 })
@@ -29,7 +29,7 @@ const isPlain = ({ run }) => run(() =>
 
 export const cabin = async (car) =>
 {
-    const kit = await open({ width: 1280, height: 720 }), { page, run } = kit, notes = []
+    const kit = await open(), { page, run } = kit, notes = []
     await run(() => { game.inputs.updateMode(1) })
     for(const map of [ 'peak', 'amazon', 'redrock', 'safari' ])
     {
@@ -89,7 +89,7 @@ export const cabin = async (car) =>
 // Every switch with a real mouse, in all four cars, and the lever through its gate
 export const switches = async (car) =>
 {
-    const kit = await open({ width: 1280, height: 720 }), { page, run } = kit
+    const kit = await open(), { page, run } = kit
     await run(() => { game.inputs.updateMode(1) })
     await drive(kit, 'redrock', { car })
     await enter(kit)
@@ -548,7 +548,7 @@ export const cockpitMaps = async (car) =>
 // Every switch, lever and gear is heard, at once, once, and not with the click of the menus: with the mouse, the keys, the dashboard and the thumb
 export const cabinSounds = async (isPhone) =>
 {
-    const kit = await open(isPhone ? { isPhone: true } : { width: 1280, height: 720 }), { page, run } = kit, waits = []
+    const kit = await open({ isPhone }), { page, run } = kit, waits = []
     await run((isPhone) => { Element.prototype.requestFullscreen = () => Promise.resolve(); localStorage.setItem('cabin-guide', '1'); isPhone || game.inputs.updateMode(1) }, isPhone)
     isPhone ? await page.touchscreen.tap(420, 120) : await page.keyboard.press('ShiftLeft')
     isPhone ? await kit.trail('redrock', { car: 'ridge' }) : await drive(kit, 'redrock', { car: 'ridge' })
