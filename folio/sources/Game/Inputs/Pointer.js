@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Events } from '../Events.js'
+import { Source } from './Source.js'
 
 export class Pointer
 {
@@ -11,6 +12,7 @@ export class Pointer
         this.element = element
 
         this.events = new Events()
+        this.source = new Source()
         this.current = { x: 0, y: 0 }
         this.delta = { x: 0, y: 0 }
         this.upcoming = { x: 0, y: 0 }
@@ -19,6 +21,7 @@ export class Pointer
         this.upcomingDown = false
         this.wasPressed = false
         this.hasMoved = false
+        // Those on the picture. The thumbs on the pedal and the slider are not its business
         this.upcomingTouches = []
         this.touches = []
         this.pinch = {
@@ -33,6 +36,10 @@ export class Pointer
         {
             _event.preventDefault()
 
+            // Made of a touch
+            if(!this.source.isMouse(_event))
+                return
+
             this.mode = Pointer.MODE_MOUSE
             
             this.upcoming.x = _event.clientX
@@ -42,6 +49,10 @@ export class Pointer
         this.element.addEventListener('mousedown', (_event) =>
         {
             _event.preventDefault()
+
+            // Made of a touch
+            if(!this.source.isMouse(_event))
+                return
 
             this.mode = Pointer.MODE_MOUSE
 
@@ -57,6 +68,10 @@ export class Pointer
         {
             _event.preventDefault()
 
+            // Made of a touch
+            if(!this.source.isMouse(_event))
+                return
+
             this.upcomingDown = false
         })
 
@@ -65,7 +80,7 @@ export class Pointer
             // _event.preventDefault()
 
             this.mode = Pointer.MODE_TOUCH
-            this.upcomingTouches = [ ..._event.touches ]
+            this.upcomingTouches = [ ..._event.targetTouches ]
             
             // Calculate average
             let x = 0
@@ -89,7 +104,7 @@ export class Pointer
 
             this.mode = Pointer.MODE_TOUCH
             this.upcomingDown = this.wasPressed = true
-            this.upcomingTouches = [ ..._event.touches ]
+            this.upcomingTouches = [ ..._event.targetTouches ]
 
             // Calculate average
             let x = 0
@@ -109,15 +124,26 @@ export class Pointer
             this.upcoming.y = y
         }, { passive: true })
 
-        this.element.addEventListener('touchend', (_event) =>
+        // Also when the browser or a call takes the touch away: nothing stays pressed
+        for(const type of [ 'touchend', 'touchcancel' ])
+            this.element.addEventListener(type, (_event) =>
+            {
+                if(_event.cancelable)
+                    _event.preventDefault()
+
+                this.upcomingTouches = [ ..._event.targetTouches ]
+
+                if(this.upcomingTouches.length === 0 || this.upcomingTouches.length === 1)
+                    this.upcomingDown = false
+            })
+
+        const release = () =>
         {
-            _event.preventDefault()
-
-            this.upcomingTouches = [ ..._event.touches ]
-
-            if(this.upcomingTouches.length === 0 || this.upcomingTouches.length === 1)
-                this.upcomingDown = false
-        })
+            this.upcomingTouches = []
+            this.upcomingDown = this.wasPressed = false
+        }
+        addEventListener('blur', release)
+        document.addEventListener('visibilitychange', () => { document.hidden && release() })
 
         this.element.addEventListener('contextmenu', (_event) =>
         {

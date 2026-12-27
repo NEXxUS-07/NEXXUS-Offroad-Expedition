@@ -116,6 +116,14 @@ export class Inputs
     {
         this.pointer = new Pointer(this.game.canvasElement)
 
+        // A long press on a button opens no menu of the browser. Text that can be selected, links and fields keep theirs
+        addEventListener('contextmenu', (event) =>
+        {
+            const { target } = event
+            if(!this.pointer.source.isMouse(event) && target instanceof Element && !target.closest('a, input, textarea, [contenteditable]') && getComputedStyle(target).userSelect === 'none')
+                event.preventDefault()
+        })
+
         this.pointer.events.on('down', () =>
         {
             this.updateMode(this.pointer.mode === Pointer.MODE_MOUSE ? Inputs.MODE_MOUSEKEYBOARD : Inputs.MODE_TOUCH)
