@@ -110,7 +110,7 @@ export class CabinSounds
         if(released && !isChanged)
             this.play('on', 'off')
         // The real one instead of the click of the menus
-        isChanged && this.game.audio.groups.get('click')?.items[0].howl.stop()
+        ;(released || isChanged) && this.game.audio.groups.get('click')?.items[0].howl.stop()
     }
 
     // Each time the blades turn round

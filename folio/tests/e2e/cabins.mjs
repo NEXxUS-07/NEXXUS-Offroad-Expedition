@@ -10,6 +10,17 @@ const enter = async ({ page, run }) =>
     await run(() => { const { chase } = game.view; for(let i = 0; i < 9 && chase.carView !== 'interior'; i++) chase.toggle() })
     await page.waitForFunction(() => game.world.trail.kit.cabin.isShown)
 }
+// The way to the start line takes as many pictures in a wide window, and each of them far longer without a graphics chip. It is driven in a
+// small one, and everything is looked at in the size of a laptop
+const drive = async (kit, map, options) =>
+{
+    await kit.page.setViewportSize({ width: 640, height: 360 })
+    await kit.trail(map, options)
+    await kit.page.setViewportSize({ width: 1280, height: 720 })
+    await kit.page.waitForFunction(() => game.viewport.width === 1280)
+}
+// What a finger did is there with the next picture, however long that takes
+const drawn = ({ run }) => run(async () => { for(let i = 0; i < 2; i++) await new Promise(requestAnimationFrame) })
 const isPlain = ({ run }) => run(() =>
 {
     const { cabin } = game.world.trail.kit, { camera, defaultCamera } = game.view, { rain } = game.world
@@ -22,7 +33,7 @@ export const cabin = async (car) =>
     await run(() => { game.inputs.updateMode(1) })
     for(const map of [ 'peak', 'amazon', 'redrock', 'safari' ])
     {
-        await kit.trail(map, { car })
+        await drive(kit, map, { car })
         const near = await run(() => game.view.defaultCamera.near), start = Date.now()
         await enter(kit)
         notes.push(Date.now() - start)
@@ -80,7 +91,7 @@ export const switches = async (car) =>
 {
     const kit = await open({ width: 1280, height: 720 }), { page, run } = kit
     await run(() => { game.inputs.updateMode(1) })
-    await kit.trail('redrock', { car })
+    await drive(kit, 'redrock', { car })
     await enter(kit)
     await run(() => { game.world.trail.hazards.update = () => {}; test.go(1) })
     assert.equal((await isPlain(kit)).dash, false, 'The panel makes room for the real one')
@@ -363,6 +374,7 @@ export const cockpit = async (car) =>
                     assert.equal(await run(() => !game.world.trail.kit.cockpit.isPicking || getComputedStyle(document.querySelector('.js-cockpit .shifter')).visibility === 'hidden'), true, where)
             await run((act) => { const { trail } = game.world, { kit } = trail; kit.cockpit.stop(); if(act === 'start') { kit.starting = 0; kit.isRunning = true; kit.isCut = false }; kit.isParked = true }, act)
             await wait(60)
+            await drawn(kit)
         }
         await page.waitForFunction(() => !document.querySelector('.cabin-hud .sign').classList.contains('is-visible'))
 
@@ -411,6 +423,7 @@ export const cockpit = async (car) =>
             {
                 await move(1, isPanel ? at(gear) : [ x + i * step, y + k * step ])
                 await wait(60)
+                await drawn(kit)
                 gears.push(await run(() => game.world.trail.gear))
                 told.push((await sign()).text)
                 shown.push(await run(() => document.querySelector('.js-cockpit .gate .is-on')?.dataset.gear))
@@ -538,7 +551,7 @@ export const cabinSounds = async (isPhone) =>
     const kit = await open(isPhone ? { isPhone: true } : { width: 1280, height: 720 }), { page, run } = kit, waits = []
     await run((isPhone) => { Element.prototype.requestFullscreen = () => Promise.resolve(); localStorage.setItem('cabin-guide', '1'); isPhone || game.inputs.updateMode(1) }, isPhone)
     isPhone ? await page.touchscreen.tap(420, 120) : await page.keyboard.press('ShiftLeft')
-    await kit.trail('redrock', { car: 'ridge' })
+    isPhone ? await kit.trail('redrock', { car: 'ridge' }) : await drive(kit, 'redrock', { car: 'ridge' })
     await enter(kit)
     isPhone || await page.mouse.click(640, 200)
     await page.waitForFunction(() => game.world.trail.kit.cabin.board.amount === 1 && game.audio.initiated)
@@ -614,7 +627,7 @@ export const cabinSounds = async (isPhone) =>
     // The blades, once each time they turn round, and not a sound with the sound off
     if(!isPhone)
         await enter(kit)
-    const sweeps = await run(async () => { const { cabin } = game.world.trail.kit; cabin.wipe.choice = true; heard.length = 0; await new Promise(resolve => setTimeout(resolve, 5000)); return heard.map(({ name }) => name).filter(name => /wiper/.test(name)) })
+    const sweeps = await run(async () => { const { cabin } = game.world.trail.kit; cabin.wipe.choice = true; heard.length = 0; const end = game.ticker.elapsed + 5; while(game.ticker.elapsed < end) await new Promise(requestAnimationFrame); return heard.map(({ name }) => name).filter(name => /wiper/.test(name)) })
     assert.ok(sweeps.length >= 2 && sweeps.every((name, i) => !i || name !== sweeps[i - 1]), sweeps.join())
     kit.note = `${waits.length} movements, heard ${Math.round(Math.min(...waits))} to ${Math.round(Math.max(...waits))} ms after the hand`
     return kit
