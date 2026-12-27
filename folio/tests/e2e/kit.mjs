@@ -75,7 +75,12 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     await page.goto(`https://game.test${address}${isGame ? hash : ''}`)
     if(!isGame)
         return kit
-    await page.waitForFunction(() => window.game?.reveal?.step >= 2 && game.warmup.isReady)
+    // Without a graphics chip the opening is drawn by the processor: 18 s here in a small window, 49 in a wide one with a trace, and twice that on a shared
+    // computer. It goes on the moment the game is ready, and says how far it came when it is not
+    await page.waitForFunction(() => window.game?.reveal?.step >= 2 && game.warmup.isReady, null, { timeout: 180000 }).catch(async (error) =>
+    {
+        throw new Error(`The game did not start: ${JSON.stringify(await page.evaluate(() => ({ step: window.game?.reveal?.step ?? null, warmup: window.game?.warmup?.progress ?? null, isReady: window.game?.warmup?.isReady ?? null })))}. ${error.message}`)
+    })
     if(!isDrawn)
         await kit.run(() => { game.quality.follow = () => {}; game.rendering.render = () => {} })
 

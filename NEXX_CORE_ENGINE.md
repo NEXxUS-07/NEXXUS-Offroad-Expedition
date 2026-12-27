@@ -114,7 +114,7 @@ Settings → Quality: Automatic, Ultra low, Low, Balanced, High, Ultra, Custom (
 ```bash
 cd folio
 npm test                      # the numbers, seconds
-npm run test:game             # the real game in a browser, about 20 minutes
+npm run test:game             # the real game in a browser, about 40 minutes
 npm run test:game -- map car  # only sections with these words
 npm run bench -- redrock 10   # ten minutes of driving
 ```

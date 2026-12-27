@@ -3,6 +3,7 @@ import { open } from './kit.mjs'
 import { friends } from './friends.mjs'
 import { bank, contacts, grades } from './ground.mjs'
 import { lock } from './lock.mjs'
+import { touch } from './touch.mjs'
 
 const MAPS = [ 'peak', 'amazon', 'safari', 'redrock' ]
 
@@ -88,7 +89,8 @@ const map = async (isPhone) =>
     await run(() => { game.modals.open('map') })
     await page.waitForFunction(() => game.map.relief?.isReady)
     await run(() => { game.map.relief.setWide(true) })
-    await page.waitForTimeout(2600)
+    // It glides there, on a slow computer for longer: measured when it stands still
+    await page.waitForFunction(() => { const { relief } = game.map; return relief.fitted && relief.isWide && Math.abs(relief.away - relief.goal) < 1 })
     const whole = await run(() =>
     {
         const { relief } = game.map, { center } = game.terrain, { reach } = relief
@@ -581,7 +583,7 @@ const extremeEnd = async (map) =>
         trail.setGear('L')
         trail.isLocked = true
         const { firm } = trail.extreme.course.mud?.[0] ?? {}
-        let back = 0, last = from, since = 0, time = 0, tries = 0, line = 0
+        let back = 0, last = from, since = 0, time = 0, tries = 0, repairs = 0, line = 0
         test.go(120, () =>
         {
             if(trail.metres >= to)
@@ -591,15 +593,23 @@ const extremeEnd = async (map) =>
             const ahead = trail.getPlace(trail.metres + 5, firm && trail.metres > 3170 ? firm.side + line * 0.4 : line), wanted = Math.atan2(position.z - ahead.z, ahead.x - position.x), now = Math.atan2(- vehicle.forward.z, vehicle.forward.x), turn = Math.atan2(Math.sin(wanted - now), Math.cos(wanted - now)), gear = back > 0 ? 'R' : 'L'
             trail.gear !== gear && trail.setGear(gear)
             test.pads = { steer: Math.max(- 1, Math.min(1, turn * 2.2)) * (back > 0 ? - 1 : 1), go: back > 0 ? 0.7 : vehicle.forwardSpeed > 3 ? 0.1 : 1 }
+            // A stone went through a tyre, which is left to chance: he stops and mends it, as everybody would
+            if(trail.repair.flat >= 0 || trail.repair.isOn)
+            {
+                test.pads = { brake: 1 }
+                since = time
+                if(!trail.repair.isOn && Math.abs(vehicle.forwardSpeed) < 0.05)
+                    trail.repair.start(), repairs++
+            }
             if(trail.metres > last + 1.5)
                 last = trail.metres, since = time
             else if(time - since > 5)
                 tries++, back = 1.6, since = time + 1.6, line = [ - 0.5, 0.5, 0 ][tries % 3]
         })
-        return { metres: trail.metres, time, tries, towed: trail.run.towed, damage: trail.damage, isFine: test.isFine() }
+        return { metres: trail.metres, time, tries, repairs, towed: trail.run.towed, damage: trail.damage, isFine: test.isFine() }
     }, [ final[0], final[1], map === 'amazon' ])
     assert.ok(o.isFine && o.metres >= final[1] && o.towed === 0, JSON.stringify(o))
-    kit.note = `${car} drove ${final[1] - final[0]} m in ${o.time.toFixed(0)} s, ${o.tries} new tries, damage ${Math.round(o.damage * 100)} %`
+    kit.note = `${car} drove ${final[1] - final[0]} m in ${o.time.toFixed(0)} s, ${o.tries} new tries, ${o.repairs} tyres mended, damage ${Math.round(o.damage * 100)} %`
     return kit
 }
 
@@ -859,6 +869,40 @@ const boxes = async () =>
     return kit
 }
 
+// Opened and closed as fast as a thumb can: never a layer that nobody sees and that takes the touches
+const quick = async () =>
+{
+    const kit = await open(), { page, run } = kit
+    for(const [ who, name ] of [ [ 'menu', 'options' ], [ 'modals', 'map' ] ])
+    {
+        const isAway = () => page.waitForFunction((who) => { const { state, element, constructor } = game[who]; return state === constructor.CLOSED && getComputedStyle(element).display === 'none' && !element.classList.contains('is-visible') }, who, { timeout: 5000 })
+        await run(([ who, name ]) => { game[who].open(name); game[who].close() }, [ who, name ])
+        await isAway()
+        await run(async ([ who, name ]) =>
+        {
+            for(let i = 0; i < 12; i++)
+            {
+                game[who].open(name)
+                i % 2 && await new Promise(requestAnimationFrame)
+                game[who].close()
+                await new Promise(resolve => setTimeout(resolve, i * 12))
+            }
+        }, [ who, name ])
+        await isAway()
+        // A button that ends its own movement doesn't close the panel
+        await run(([ who, name ]) => { game[who].open(name) }, [ who, name ])
+        await page.waitForFunction((who) => game[who].state === game[who].constructor.OPEN, who)
+        assert.equal(await run((who) =>
+        {
+            game[who].close()
+            game[who].element.querySelector('button, .button').dispatchEvent(new TransitionEvent('transitionend', { bubbles: true, propertyName: 'scale' }))
+            return game[who].state === game[who].constructor.CLOSING
+        }, who), true)
+        await isAway()
+    }
+    return kit
+}
+
 export const SECTIONS = {
     'landing laptop': () => landing(false), 'landing phone': () => landing(true), documents,
     'menu laptop': () => menu(false), 'menu phone': () => menu(true), 'map laptop': () => map(false), 'map phone': () => map(true), places,
@@ -868,6 +912,7 @@ export const SECTIONS = {
     'extreme rules': extremeRules, 'extreme lost': extremeLost, 'extreme others': extremeOthers, 'full laptop': () => full(false), 'full phone': () => full(true), 'extreme peak': () => extremeEnd('peak'), 'extreme amazon': () => extremeEnd('amazon'), 'extreme redrock': () => extremeEnd('redrock'),
     'result laptop': () => result(false), 'result phone': () => result(true), steady, boxes,
     ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `grades ${car}`, () => grades(car) ], [ `contacts ${car}`, () => contacts(car) ], [ `bank ${car}`, () => bank(car, { lines: [ - 1.15, 0 ], seeds: [ 1, 2 ] }) ] ])),
+    'touch peak': () => touch('peak', [ 1, 3, 5, 10 ]), 'touch amazon': () => touch('amazon'), 'touch redrock': () => touch('redrock'), 'touch safari': () => touch('safari'), quick,
     lock, winch, recovery, 'convoy panel': convoyPanel, worker, dashboard, memory,
     'friends direct': () => friends({ hasThird: true }), 'friends 100 ms': () => friends({ trip: 100, shake: 30, loss: 0.02 }), 'friends 250 ms': () => friends({ trip: 250, shake: 60, loss: 0.02 }), 'friends relay': () => friends({ isSlow: true })
 }
