@@ -481,6 +481,8 @@ export class Player
         if(!respawnName && !callback && trail?.run && !trail.isTowing)
             return trail.tow()
 
+        // Behind an open panel the game rests: nobody would arrive
+        respawnName && this.game.closingManager?.closePanel()
         this.game.overlay.show(async () =>
         {
             if(typeof callback === 'function')

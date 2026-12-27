@@ -6,6 +6,7 @@ import { Game } from '../Game.js'
 import { clamp } from '../utilities/maths.js'
 import { TowRope } from './TowRope.js'
 import { Cockpit } from './Cockpit.js'
+import { Cabin } from './Cabin.js'
 
 const LIGHTS = [ 'Lights off', 'Fog lights', 'High beam', 'Roof lights' ]
 const CRANK = 1.15          // Seconds of the starter
@@ -32,6 +33,7 @@ export class CarKit
         this.buttons = Object.fromEntries([ ...this.element.querySelectorAll('[data-kit]') ].map(button => [ button.dataset.kit, button ]))
         this.rope = new TowRope(this)
         this.cockpit = new Cockpit(this)
+        this.cabin = new Cabin(this)
         this.setGlow()
         this.setInputs()
         this.setTaps()
@@ -98,7 +100,7 @@ export class CarKit
             start: () => { this.turnKey() },
             brake: () => { this.park(!this.isParked) },
             lights: () => { this.changeLights() },
-            view: () => { view.chase.toggle() },
+            view: () => { this.cabin.isShown && view.chase.isSteady() ? this.cabin.look(!this.cabin.glance.isOn) : view.chase.toggle() },
             radio: () => { radio?.live.toggle() },
             station: () => { radio?.live.next() },
             tow: () => { this.rope.toggle() }
@@ -115,6 +117,13 @@ export class CarKit
             else
                 button.addEventListener('click', () => { button.blur(); press[name]() })
         }
+    }
+
+    // Orange button: the view from the front, in the cabin of a phone the look at the switches
+    get isLooking()
+    {
+        const { chase } = this.game.view
+        return this.cabin.isShown && chase.isSteady() ? this.cabin.glance.isOn : !!chase.isFront
     }
 
     // Standing still, a tap on a rock, a tree or the slope takes the rope of the winch there
@@ -256,6 +265,8 @@ export class CarKit
         vehicle.handbrake = 0
         this.trail.release(true)
         view.chase.leaveCar()
+        this.cabin.update(0)
+        this.cabin.sounds.last = null
         this.game.radio?.leaveCar()
         this.honk(false)
         this.rope.release()
@@ -319,7 +330,7 @@ export class CarKit
         this.beams.power.value = beam
         this.beams.mesh.visible = beam > 0.01 && !view.chase.isFront
 
-        const state = [ this.isRunning, this.starting > 0, vehicle.handbrake, this.lights, view.chase.isFront, !!this.rope.partner, !!this.rope.near ].join()
+        const state = [ this.isRunning, this.starting > 0, vehicle.handbrake, this.lights, this.isLooking, !!this.rope.partner, !!this.rope.near ].join()
         if(state !== this.state)
         {
             this.state = state
@@ -329,11 +340,14 @@ export class CarKit
             brake.classList.toggle('is-on', !!vehicle.handbrake)
             lights.classList.toggle('is-on', this.lights > 0)
             lights.classList.toggle('is-high', isHigh)
-            camera.classList.toggle('is-on', !!view.chase.isFront)
+            camera.classList.toggle('is-on', this.isLooking)
             tow.classList.toggle('is-on', !!this.rope.partner)
             tow.classList.toggle('is-ready', !!this.rope.near && !this.rope.partner)
         }
         this.rope.update(delta)
         this.cockpit.update()
+        this.cabin.states = this.cabin.getStates()
+        this.cabin.sounds.update(this.cabin.states)
+        this.cabin.update(delta)
     }
 }

@@ -9,12 +9,12 @@ const LOADS = 14                    // Lights of the load of the winch
 const DOTS = 24                     // Points to hook on to, shown at once
 const NEAR = 5
 // The lever: where the ball is in the gate, in shares of it
-const GEARS = {
+export const GEARS = {
     'L+': { x: 0, y: 0, name: 'Low, faster' }, L: { x: 0, y: 0.5, name: 'Low range' }, 'L-': { x: 0, y: 1, name: 'Crawler' },
     A: { x: 1, y: 0, name: 'Automatic' }, N: { x: 1, y: 0.5, name: 'Neutral' }, R: { x: 1, y: 1, name: 'Reverse' }
 }
 
-const SHIFTS = [ 'R', 'N', 'L-', 'L', 'L+', 'A' ]      // From one to the next with the mouse
+export const SHIFTS = [ 'R', 'N', 'L-', 'L', 'L+', 'A' ]      // From one to the next with the mouse
 
 /**
  * The dashboard of a car: fuel, speed, a gear lever to drag and the switches below. On a phone only the lever, when it is asked for.
@@ -213,17 +213,18 @@ export class Cockpit
         inputs.events.on('engine', ({ active }) => { if(active && kit.isOn) kit.turnKey() })
         inputs.events.on('tilt', ({ active }) => { if(active && trail.run) trail.foldTilt() })
 
-        const press = {
+        // Also what the switches of the cabin do: see World/Cabin.js
+        const press = this.press = {
             start: () => { kit.turnKey() },
             brake: () => { kit.park(!kit.isParked) },
             winch: () => { this.toggle() },
-            // The four places of the camera in a car, then from above
+            // The places of the camera in a car, the seat last, then from above
             view: () =>
             {
                 const { chase } = view
                 if(chase.isDrone)
                     return chase.toggleDrone()
-                if(chase.carView === 'front')
+                if(chase.isLast)
                 {
                     chase.toggle()
                     return chase.toggleDrone()
@@ -450,6 +451,12 @@ export class Cockpit
             this.ui[name].textContent = this.text[name] = value
     }
 
+    getStates()
+    {
+        const { trail, kit } = this
+        return { start: kit.isRunning, brake: !!this.game.physicalVehicle.handbrake, winch: trail.winch.isOn || this.isPicking, lights: kit.lights > 0, lock: trail.isLocked, tow: !!kit.rope.partner, radio: !!this.game.radio?.live.isOn }
+    }
+
     setOn(isOn)
     {
         this.element.classList.toggle('is-visible', isOn)
@@ -463,7 +470,8 @@ export class Cockpit
         const { ui, acts, trail, kit } = this
         this.isPicking && this.updatePicker()
         this.tick = (this.tick ?? 0) - this.game.ticker.delta
-        if(this.tick > 0)
+        // The lever goes with the hand
+        if(this.tick > 0 && this.gear === this.trail.gear)
             return
         this.tick = 0.08
         this.updateLine()
@@ -502,12 +510,16 @@ export class Cockpit
         }
         this.set('whole', `${Math.round(whole * 100)}%`)
 
-        const gear = GEARS[trail.gear]
+        const gear = GEARS[trail.gear], { chase } = view
         this.set('state', kit.starting > 0 ? 'Starting' : isOff ? 'Off' : trail.heat === 'weak' ? 'Overheated' : trail.heat ? 'Hot' : vehicle.handbrake ? 'Parked' : box.waits ? 'Stop first' : trail.gear === 'N' ? gear.name : trail.gear === 'R' ? trail.isLow ? 'Reverse low' : gear.name : `${trail.isLow ? 'Low' : 'Auto'} · ${box.gear + 1}`)
         // Blinks until it is really in
         ui.gate.classList.toggle('is-waiting', !!box.waits)
         if(this.gear !== trail.gear)
         {
+            // From one side to the other through the middle, as the slots go
+            const last = GEARS[this.gear]
+            if(last && last.x !== gear.x && !chase.reduced)
+                ui.ball.animate([ [ last.x, last.y ], [ last.x, 0.5 ], [ gear.x, 0.5 ], [ gear.x, gear.y ] ].map(([ x, y ]) => ({ left: `${x * 100}%`, top: `${y * 100}%` })), { duration: 300, easing: 'ease-out' })
             this.gear = trail.gear
             ui.ball.style.left = `${gear.x * 100}%`
             ui.ball.style.top = `${gear.y * 100}%`
@@ -515,12 +527,11 @@ export class Cockpit
             for(const name in this.letters)
                 this.letters[name].classList.toggle('is-on', name === this.gear)
         }
-        const { chase } = view
-        this.set('camera', chase.isDrone ? 'Drone' : { far: 'Trail', close: 'Close', low: 'Low', spot: 'Above', wheel: 'Wheels', front: 'Bonnet' }[chase.carView])
+        this.set('camera', chase.isDrone ? 'Drone' : { far: 'Trail', close: 'Close', low: 'Low', spot: 'Above', wheel: 'Wheels', front: 'Bonnet', interior: 'Cabin' }[chase.carView])
         this.set('key', isOff ? 'Start' : 'Engine')
         const { run } = trail
         this.set('tows', run ? run.mode === 'explore' ? 'Expedition' : run.mode === 'extreme' ? run.tows ? 'Practice' : 'Extreme' : `Tows ${run.tows}` : 'Free ride')
-        const states = { start: !isOff, brake: !!vehicle.handbrake, winch: trail.winch.isOn || this.isPicking, view: chase.isFront || chase.isDrone, lights: kit.lights > 0, lock: trail.isLocked, tow: !!kit.rope.partner, radio: !!this.game.radio?.live.isOn }
+        const states = { ...this.getStates(), view: chase.isFront || chase.isDrone }
         for(const name in states)
             acts[name].classList.toggle('is-on', !!states[name])
         acts.start.classList.toggle('is-needed', isOff && !(kit.starting > 0))

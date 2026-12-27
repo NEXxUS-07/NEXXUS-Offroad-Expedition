@@ -22,6 +22,10 @@ export class ClosingManager
         {
             if(action.active)
             {
+                // A panel lies over everything, and the game rests behind it
+                if(this.closePanel())
+                    return
+
                 // Whispers flag select => Close
                 if(this.game.world.whispers?.menu.inputFlag.isOpen)
                     this.game.world.whispers.menu.inputFlag.close()
@@ -106,5 +110,13 @@ export class ClosingManager
         }
         this.game.modals.events.on('close', modalMenuCloseCallback)
         this.game.menu.events.on('close', modalMenuCloseCallback)
+    }
+
+    // The panels know themselves what Escape means, but only hear it while something in them has the focus
+    closePanel()
+    {
+        const panel = document.querySelector('.wall-panel.is-open')
+        panel?.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
+        return !!panel
     }
 }

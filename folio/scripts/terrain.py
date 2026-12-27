@@ -209,7 +209,7 @@ dunes = (1 - np.abs(noise(24, 61) * 2 - 1)) ** 1.5 * 4.6 + noise(11, 62) * 1.2
 h = gaussian_filter(dunes * smooth(17, 30, pond) * smooth(14, 26, np.hypot(X - VOLCANO[0], Z - VOLCANO[1])) * flat, 3)
 h = np.maximum(h, mountain)
 
-Image.fromarray((np.dstack([r, g, b]) * 255 + .5).astype(np.uint8)).save(f'{WORLD}/terrain/terrain-large.png', optimize=True)
+Image.fromarray((np.dstack([r, g, b]) * 255 + .5).astype(np.uint8)).save(f'{WORLD}/terrain/terrain-large.png', optimize=True); Image.open(f'{WORLD}/terrain/terrain-large.png').save(f'{WORLD}/terrain/terrain-large.webp', lossless=True, quality=100, method=6, exact=True)     # The game loads this one
 # The mountain from close by (x 99.75 to 339.75, z -240 to 0): metres to the middle of the trail / 8, how wet, how much bare rock
 SOILS = {'Mud': (.9, 0), 'Mud hole': (1, 0), 'Ruts': (.75, 0), 'Creek': (.8, .2), 'Rock garden': (.1, .8), 'Rock steps': (.05, 1), 'Steep climb': (.1, .35), 'Gravel': (.1, .1), 'Logs': (.4, 0)}
 soil = np.zeros((len(metres), 2)); soil[:, 0] = .15

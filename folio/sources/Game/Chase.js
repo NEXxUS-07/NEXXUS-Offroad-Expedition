@@ -7,7 +7,7 @@ import { clamp, lerp } from './utilities/maths.js'
 const STORAGE_KEY = 'ride-camera'
 const SEAT = { x: 0.78, y: 0.86 }       // Of the view over the bonnet, from the middle of the physics
 const WHEEL_SEAT = { x: - 2.7, y: 0.35, z: 2.15 }     // Beside the car: the front and the rear tyre are seen
-const CAR_VIEWS = [ 'far', 'close', 'low', 'spot', 'wheel', 'front' ], OUTSIDE = [ 'far', 'close', 'low', 'spot' ]
+const CAR_VIEWS = [ 'far', 'close', 'low', 'spot', 'wheel', 'front', 'interior' ], OUTSIDE = [ 'far', 'close', 'low', 'spot' ]
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
 
 /**
@@ -42,7 +42,7 @@ export class Chase
         this.arrival = 0        // After a change of place the camera comes closer, 1 to 0
         this.push = 0           // Speed: the view opens, 0 to 1 and a bit more
         this.kick = { value: 0, speed: 0 }          // A landing goes through the camera
-        this.carView = 'far'    // In a car: 'far' over what comes next, 'close', 'low' behind the wheels, 'spot' from above to place them, 'wheel' beside the tyres, 'front' over the bonnet
+        this.carView = 'far'    // In a car: 'far' over what comes next, 'close', 'low' behind the wheels, 'spot' from above to place them, 'wheel' beside the tyres, 'front' over the bonnet, 'interior' from the seat: see World/Cabin.js
         this.seated = null      // The last seat in the car, 'wheel' or 'front'
         this.front = 0
         this.far = 0
@@ -97,7 +97,7 @@ export class Chase
         {
             // The first finger may be the one that steers, with the slider the one on its half of the screen
             const { stick, controls } = this.game
-            const touch = [ ...event.changedTouches ].find(({ identifier, clientX }) => controls.isButtons || (stick.active ? stick.identifier !== identifier : controls.isSlider && (!stick.isUsable || !stick.isMine(clientX))))
+            const touch = [ ...event.changedTouches ].find(({ identifier, clientX }) => controls.isButtons || this.game.world?.trail?.kit?.cabin.touch.isClean || (stick.active ? stick.identifier !== identifier : controls.isSlider && (!stick.isUsable || !stick.isMine(clientX))))
             if(this.active && touch && !look.touch)
                 look.touch = { id: touch.identifier, x: touch.clientX, y: touch.clientY, isOn: false }
         }, { passive: true })
@@ -158,7 +158,7 @@ export class Chase
     toggle()
     {
         const key = this.isRacing ? 'race' : 'ride'
-        // In a car: from above, close behind, beside the wheels, over the bonnet
+        // In a car: from above, close behind, beside the wheels, over the bonnet, from the seat
         if(this.game.physicalVehicle?.isTruck && this.active && !this.isDrone)
         {
             this.carView = CAR_VIEWS[(CAR_VIEWS.indexOf(this.carView) + 1) % CAR_VIEWS.length]
@@ -187,7 +187,12 @@ export class Chase
     // Sits on the car
     get isFront()
     {
-        return this.carView === 'front' || this.carView === 'wheel'
+        return this.carView === 'front' || this.carView === 'wheel' || this.carView === 'interior'
+    }
+
+    get isLast()
+    {
+        return this.carView === CAR_VIEWS.at(- 1)
     }
 
     leaveCar()
@@ -414,7 +419,7 @@ export class Chase
     {
         const wanted = this.isFront && vehicle?.isTruck && !this.isDrone && this.active ? 1 : 0
         if(wanted)
-            this.seated = this.carView
+            this.seated = this.carView === 'interior' ? 'front' : this.carView         // Over the bonnet until the cabin is there
         this.front = clamp(this.front + Math.sign(wanted - this.front) * delta * 3, 0, 1)
         if(this.front === 0)
             return

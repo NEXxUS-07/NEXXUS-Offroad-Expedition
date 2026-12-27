@@ -3,6 +3,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
+import rapierUrl from '@dimforge/rapier3d/rapier_wasm3d_bg.wasm?url'
 
 export class ResourcesLoader
 {
@@ -50,6 +51,16 @@ export class ResourcesLoader
         this.loaders.set(_type, loader)
 
         return loader
+    }
+
+    // Only into the cache of the browser. What goes wrong here is tried again by load()
+    fetchAhead(files)
+    {
+        if(navigator.connection?.saveData)
+            return
+        for(const [ , url ] of files)
+            fetch(url).then((response) => response.arrayBuffer()).catch(() => {})
+        fetch(rapierUrl).then((response) => response.arrayBuffer()).catch(() => {})
     }
 
     load(_files, _progressCallback = null)

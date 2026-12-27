@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { clamp, lerp, smoothstep } from '../utilities/maths.js'
 import { CARS } from '../../data/offroad.js'
 
-export const LONG = 7.2
+const LONG = 7.2
 const LEAST = 3.2                   // Seconds
 const LINES = { peak: 'Two kilometres up to the snow', amazon: 'Three kilometres of jungle and rivers', safari: 'Seven kilometres to the old caves', redrock: 'Nine kilometres of slickrock, arches and cliffs' }
 
@@ -88,7 +88,7 @@ export class Arrival
         const { run } = this.trail
         this.end = Math.max(this.end, this.time)
         this.total = Math.min(this.total, this.time + 0.7)
-        if(run?.state === 'countdown' && !run.isTogether)
+        if(run?.state === 'countdown' && !run.isCommon)
             run.left = Math.min(run.left, 3.3)
         this.close()
     }

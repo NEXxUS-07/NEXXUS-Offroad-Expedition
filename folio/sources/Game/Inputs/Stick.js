@@ -92,7 +92,7 @@ export class Stick
         element.addEventListener('touchstart', (event) =>
         {
             // With buttons, and beside the half of the slider, a finger on the picture turns the camera, see Chase.js
-            if(this.active || !this.isUsable || this.game.controls.isButtons)
+            if(this.active || !this.isUsable || this.game.controls.isButtons || this.game.world?.trail?.kit?.cabin.touch.isClean)
                 return
             const { isSlider } = this.game.controls
             const touch = isSlider ? [ ...event.changedTouches ].find(({ clientX }) => this.isMine(clientX)) : event.changedTouches[0]
@@ -188,9 +188,20 @@ export class Stick
         this.offset = { x, y: clamp(clientY - this.origin.y, - RADIUS, RADIUS) }
     }
 
+    // The wheel of a cabin, see World/CabinTouch.js: only to the side, the feet have their pedals
+    hold(steering)
+    {
+        this.active = this.isOn = this.isWheel = true
+        this.isHalf = false
+        this.identifier = null
+        this.throttle = 0
+        this.steering = steering
+        this.offset = { x: 0, y: 0 }
+    }
+
     release()
     {
-        this.active = this.isOn = false
+        this.active = this.isOn = this.isWheel = false
         this.steering = this.throttle = 0
     }
 
@@ -288,7 +299,7 @@ export class Stick
         if(this.active !== this.wasActive)
         {
             this.wasActive = this.active
-            this.element.classList.toggle('is-visible', this.active && !this.game.controls.isSlider)
+            this.element.classList.toggle('is-visible', this.active && !this.isWheel && !this.game.controls.isSlider)
             this.slider.classList.toggle('is-held', this.active)
             if(!this.active)
                 this.sliderKnob.style.transform = ''

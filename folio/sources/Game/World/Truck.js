@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { positionLocal } from 'three/tsl'
 import { Game } from '../Game.js'
 import { dirt, getCar, getCarMaterial, getEmpty, getTyrePosition, getWheels, LOOSE, paint as paintColor, PAINTS, RADIUS, SIZE } from './Cars.js'
 import { CARS } from '../../data/offroad.js'
@@ -29,10 +30,13 @@ export class Truck
         this.metal = new CarBody()
         this.body.geometry = getEmpty()
         this.body.geometry.setAttribute('limb', new THREE.BufferAttribute(new Float32Array(this.body.geometry.attributes.position.count), 1))
-        this.body.material = this.steel = getCarMaterial(getAxlePosition())
+        this.body.material = this.steel = getCarMaterial(getAxlePosition(), true)
         this.heights = [ 0, 0, 0, 0 ]
         // Hang on the body until they tear off
         this.loose = BREAKS.map(() => ({ mesh: add(this.body), isOff: false, time: 0, speed: new THREE.Vector3(), spin: new THREE.Vector3(), middle: new THREE.Vector3() }))
+        // The luggage on the roof is not in the way of the driver either
+        this.plain = material
+        this.loose[1].mesh.material = this.loose[1].steel = getCarMaterial(positionLocal, true)
         this.name = 'ridge'
         this.wheels = getWheels(this.name).map(([ x, z ]) => { const holder = new THREE.Group(), mesh = add(holder); holder.position.set(x, GROUND + RADIUS, z); this.group.add(holder); return mesh })
         this.meshes = [ this.body, ...this.wheels, ...this.loose.map(({ mesh }) => mesh) ]
@@ -111,6 +115,7 @@ export class Truck
         item.mesh.position.set(0, 0, 0)
         item.mesh.quaternion.identity()
         item.mesh.scale.setScalar(1)
+        item.mesh.material = item.steel ?? this.plain
         this.body.add(item.mesh)
     }
 
@@ -121,6 +126,7 @@ export class Truck
         item.isOff = true
         item.time = 0
         scene.attach(mesh)
+        mesh.material = this.plain
         speed.copy(vehicle.forward).multiplyScalar(vehicle.forwardSpeed * 0.7).add({ x: Math.random() * 3 - 1.5, y: 3 + Math.random() * 1.5, z: Math.random() * 3 - 1.5 })
         spin.set(Math.random() * 6 - 3, Math.random() * 4 - 2, Math.random() * 6 - 3)
         item.at = middle.clone().applyMatrix4(mesh.matrixWorld)

@@ -26,6 +26,7 @@ export class TrailGates
         this.last = new THREE.Vector3()
         this.zone = null
         this.isAsked = false
+        this.isBrought = false      // Put down somewhere behind the curtain, not driven there
         this.setBooms()
     }
 
@@ -156,7 +157,11 @@ export class TrailGates
         const { player, plane, physicalVehicle: vehicle, worlds, terrain } = this.game
         const { position } = player
         const isAway = worlds?.isAway || worlds?.isMoving
-        const zone = isAway ? null : this.getZone(position), isJump = this.last.distanceTo(position) > 8
+        if(isAway)
+            this.isBrought = true
+        const zone = isAway ? null : this.getZone(position), isJump = this.last.distanceTo(position) > 8 || this.isBrought
+        if(!isAway)
+            this.isBrought = false
         if(zone === this.zone || this.trail.run || plane?.isActive || isJump || !zone)
         {
             this.zone = zone

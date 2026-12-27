@@ -23,6 +23,7 @@ export class LiveRadio
         this.isOn = this.isPlaying = false
         this.isAway = false
         this.failed = 0
+        this.presses = 0            // By a hand: a silent station is left without one
         this.listeners = []
         this.wanted = null
         try { this.wanted = localStorage.getItem(STORAGE_KEY) } catch(error) {}
@@ -50,6 +51,7 @@ export class LiveRadio
     // On the air, or silent
     async toggle()
     {
+        this.presses++
         this.isOn = !this.isOn
         this.tell()
         if(!this.isOn)
@@ -67,6 +69,7 @@ export class LiveRadio
 
     next()
     {
+        this.presses++
         this.failed = 0
         if(!this.isOn)
             return this.toggle()

@@ -34,7 +34,7 @@ raw[0] = np.where(k > 0, raw[0] * (1 - k) + rise[which] * k, raw[0]); raw[1] *= 
 
 path = f'{WORLD}/terrain/terrain-large.png'; im = np.array(Image.open(path).convert('RGB')) / 255.; n = len(im); best, _ = away(n); best = best + (rough(n, 3) - .5) * 1.4
 im[..., 2] *= smooth(4.6, 9, best); im[..., 1] *= smooth(3.6, 5, best); im[..., 0] = np.maximum(im[..., 0], (1 - smooth(2.6, 4, best)) * .8)
-Image.fromarray((im * 255 + .5).astype(np.uint8)).save(path, optimize=True)
+Image.fromarray((im * 255 + .5).astype(np.uint8)).save(path, optimize=True); Image.open(f'{WORLD}/terrain/terrain-large.png').save(f'{WORLD}/terrain/terrain-large.webp', lossless=True, quality=100, method=6, exact=True)     # The game loads this one
 
 for name in ('day', 'night'):
     path = f'{WORLD}/ui/map/map-{name}.webp'; im = np.array(Image.open(path).convert('RGB')).astype(float); n = len(im); best, _ = away(n); best = best + (rough(n, 3) - .5) * 1.4

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { attribute, cameraPosition, color, Fn, mix, normalWorld, positionLocal, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { attribute, cameraPosition, color, float, Fn, mix, normalWorld, positionLocal, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { pictures } from './Wild.js'
@@ -110,12 +110,23 @@ export const getTyrePosition = () => Fn(() =>
 })()
 
 export const dirt = uniform(0.08)
+// While one sits in the car that is driven, its shell is left out around the seat: behind the windscreen, in front of "box.x", above
+// "box.z". Bonnet, bed and wheels stay, its shadow too. For the others nothing changes: only the material with axles asks
+export const inside = { isOn: uniform(0), box: uniform(new THREE.Vector4()), glass: uniform(new THREE.Vector4()), dirt }
+const getShell = () => Fn(() =>
+{
+    const { x, y } = positionLocal, { isOn, box, glass } = inside
+    const pane = mix(glass.x, glass.z, y.sub(glass.y).div(glass.w.sub(glass.y).max(0.01)).clamp(0, 1.2))
+    // What stands on the roof reaches over the glass
+    const isAbove = step(glass.w.sub(0.02), y).mul(step(x, glass.x.add(0.25)))
+    return isOn.mul(step(box.x, x)).mul(step(box.z, y)).mul(step(x, pane.add(0.03)).max(isAbove)).oneMinus()
+})()
 export const paint = uniform(new THREE.Color(PAINTS[0]))
 export const getInk = () => { const ink = attribute('ink', 'vec4'); return mix(ink.rgb.max(0).pow(2.2), paint, ink.a.step(0.5)) }
 
 let material = null
 // "positionNode" is for the car that is driven, whose axles move: a second material, with the same paint
-export const getCarMaterial = (positionNode = null) =>
+export const getCarMaterial = (positionNode = null, hasShell = false) =>
 {
     if(material && !positionNode)
         return material
@@ -130,9 +141,16 @@ export const getCarMaterial = (positionNode = null) =>
     const sun = mirrored.dot(lighting.directionUniform).max(0)
     const ink = getInk()
     const mirror = mix(vec3(edge.mul(0.75).add(0.05)), ink, metal.mul(0.8))
-    const shine = sky.mul(mirror).mul(gloss.mul(gloss)).add(sun.pow(gloss.mul(110).add(8)).mul(gloss.pow(3)).mul(1.5)).mul(cover.oneMinus()).mul(open.mul(0.7).add(0.3))
-    const base = mix(ink.mul(metal.mul(0.45).oneMinus()), mix(color('#4a3422'), color('#7a5b3c'), spots.g), cover).mul(open.mul(0.8).add(0.2))
-    const made = new MeshDefaultMaterial({ colorNode: base.add(shine).add(ink.mul(look.w).mul(cover.oneMinus()).mul(1.2)), hasWater: false })
+    let shine = sky.mul(mirror).mul(gloss.mul(gloss)).add(sun.pow(gloss.mul(110).add(8)).mul(gloss.pow(3)).mul(1.5)).mul(cover.oneMinus()).mul(open.mul(0.7).add(0.3))
+    let base = mix(ink.mul(metal.mul(0.45).oneMinus()), mix(color('#4a3422'), color('#7a5b3c'), spots.g), cover).mul(open.mul(0.8).add(0.2))
+    // From the seat the bonnet is right in front of the eyes: less flat colour, more of the sky in its paint
+    if(hasShell)
+    {
+        const near = inside.isOn, coat = edge.mul(0.3).add(0.03).mul(gloss).mul(cover.oneMinus()).mul(near), high = mirrored.y.smoothstep(0, 0.7)
+        base = base.mul(mix(float(1), high.mul(0.1).add(0.66), near))
+        shine = shine.mul(near.mul(0.6).oneMinus()).add(fog.color.mul(mix(float(0.75), float(1.35), high)).mul(coat))
+    }
+    const made = new MeshDefaultMaterial({ colorNode: base.add(shine).add(ink.mul(look.w).mul(cover.oneMinus()).mul(1.2)), hasWater: false, ...positionNode && hasShell ? { alphaNode: getShell() } : {} })
     if(positionNode)
         made.positionNode = positionNode
     else

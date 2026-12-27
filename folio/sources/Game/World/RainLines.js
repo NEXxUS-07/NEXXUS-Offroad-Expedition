@@ -178,6 +178,9 @@ export class RainLines
         this.length = uniform(2)
         this.localTime = uniform(0)
         this.visibleRatio = uniform(0)
+        // Not in the cabin of a car: around "eye" as far as "room"
+        this.eye = uniform(new THREE.Vector2())
+        this.room = uniform(0)
 
         this.material.positionNode = Fn(() =>
         {
@@ -194,6 +197,8 @@ export class RainLines
             newPosition.z.assign(mod(newPosition.z.add(halfSize), this.size).sub(halfSize))
             newPosition.xz.addAssign(this.center)
 
+            const isInside = step(newPosition.xz.sub(this.eye).length(), this.room)
+
             // Thickness
             newPosition.xz.addAssign(this.right.mul(offset.x.mul(this.thickness)))
 
@@ -205,7 +210,7 @@ export class RainLines
             newPosition.y.assign(newPosition.y.clamp(0, this.elevation)) // Clamp between top and bottom
 
             // Visible ratio
-            const visible = step(this.visibleRatio, fract(random.mul(99)))
+            const visible = step(this.visibleRatio, fract(random.mul(99))).max(isInside)
             newPosition.y.addAssign(visible.mul(99))
 
             // Incline

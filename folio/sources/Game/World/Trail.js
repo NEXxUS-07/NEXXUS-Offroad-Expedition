@@ -54,6 +54,7 @@ const REPAIR = 0.2                      // At a checkpoint
 const getTows = ({ mode, stage, isPractice, at }) => mode === 'extreme' ? isPractice || at !== null ? 99 : 0 : mode === 'explore' ? 99 : mode === 'skill' ? 2 : stage === 4 ? TOWS.whole : TOWS.stage
 const EDGE = 3.7                        // Metres from the middle where the car stays on the track, narrower in every stage
 const FILL = 0.5                        // Of a tank at a checkpoint
+const TOGETHER = 4                      // Seconds a start waits at most for a friend who has just arrived too
 const WEAR = { steer: [ [ 0.3, 'Steering bent: it pulls to one side' ], [ 0.65, 'Steering almost gone' ] ], axle: [ [ 0.3, 'Suspension hit: it rocks more and holds less' ], [ 0.65, 'Suspension almost gone' ] ], engine: [ [ 0.35, 'Engine hit: less power' ] ] }
 // What a blow goes into: rough ground wears the suspension, a hit bends the steering
 const ROUGH = { axle: 0.75, steer: 0.25 }, HIT = { steer: 0.5, engine: 0.3, axle: 0.2 }
@@ -434,10 +435,9 @@ export class Trail
     {
         if(!gear || gear === this.gear)
             return
-        const { gear: last } = this
         this.gear = gear
         this.nextLever = 0
-        gear[0] !== 'L' && gear !== 'R' && last !== 'R' ? this.click() : this.feel.wild.gear(false) ? this.game.haptics?.play('road', 1) : this.click()
+        // The lever itself is heard in CabinSounds.js
     }
 
     changeGear()
@@ -1430,8 +1430,8 @@ export class Trail
             this.warn(combo > 1 ? `${text}  x${combo}` : text, 'good')
     }
 
-    // "wait" is in seconds, the same for everybody in the room. "stage" 4 is the whole trail
-    start({ map = 'peak', stage = 4, vehicle = 'truck', car = this.records.choice.car, paint = this.records.choice.paint, was = null, lane = 0, isNight = this.records.choice.isNight, mode = this.records.choice.mode, isPractice = this.records.choice.isPractice, isTogether = false, wait = 9, seed = Math.floor(Math.random() * 1e9), at = null, time = 0, fuel = 1 } = {})
+    // "stage" 4 is the whole trail
+    start({ map = 'peak', stage = 4, vehicle = 'truck', car = this.records.choice.car, paint = this.records.choice.paint, was = null, lane = 0, isNight = this.records.choice.isNight, mode = this.records.choice.mode, isPractice = this.records.choice.isPractice, isTogether = false, seed = Math.floor(Math.random() * 1e9), at = null, time = 0, fuel = 1 } = {})
     {
         const { worlds, story, party, player } = this.game
         this.run && this.stop()
@@ -1450,11 +1450,10 @@ export class Trail
         Object.assign(this.records.choice, { map, stage, car, paint, isNight, mode, isPractice })
         this.save()
         const end_ = MAPS[map].stages.at(- 1).to, { from, to } = { ...MAPS[map].stages[stage] ?? { from: 0, to: end_ }, ...mode === 'explore' && { to: end_ } }
-        const run = this.run = { state: 'waiting', map, stage, mode, tests: [], used: 0, repairs: 0, touch: null, hasRivals: mode === 'race' && !isTogether, whole: end_, vehicle, settings: { ...VEHICLES[vehicle], ...vehicle === 'truck' && CARS[car] }, isTogether, left: isTogether ? Math.max(4.5, wait) : 4.5, end: 0, lane, from, to, at, isNight, seed, keep: Math.max(9, from, at ?? 0), tows: getTows({ mode, stage, isPractice, at }), isPractice, cans: course?.cans ?? CANS, kits: STUFF.kits, patches: STUFF.patches, pour: 0, towed: 0, hurt: 0, winches: 0, saved: [], calm: 2, over: 0, dry: 0, time, lost: 0, place: 1, bots: [] }
+        const run = this.run = { state: 'waiting', map, stage, mode, tests: [], used: 0, repairs: 0, touch: null, hasRivals: mode === 'race' && !isTogether, whole: end_, vehicle, settings: { ...VEHICLES[vehicle], ...vehicle === 'truck' && CARS[car] }, isTogether, left: 4.5, latest: 0, lane, from, to, at, isNight, seed, keep: Math.max(9, from, at ?? 0), tows: getTows({ mode, stage, isPractice, at }), isPractice, cans: course?.cans ?? CANS, kits: STUFF.kits, patches: STUFF.patches, pour: 0, towed: 0, hurt: 0, winches: 0, saved: [], calm: 2, over: 0, dry: 0, time, lost: 0, place: 1, bots: [] }
         run.settings.hurt *= SOFT * (MAPS[map].hard ?? 1)
         // Locked for this drive
         Object.freeze(run.settings)
-        run.end = performance.now() + run.left * 1000
         this.winch.charge = this.other.charge = 1
         this.fuel = fuel
         this.damage = 0
@@ -1484,11 +1483,10 @@ export class Trail
             this.extreme.build(run)
             this.hazards.reset(seed)
             this.hazards.skipTo(at === null ? run.from : at + 14)
-            // Whoever joins later waits for nobody. In a common start the last one to have loaded sets the clock of all, so everybody
-            // sees the whole flight and leaves together
-            const alone = 3.6 + this.arrival.length
-            run.left = isTogether && at === null ? Math.max(alone, (run.end - performance.now()) / 1000) : alone
-            run.end = performance.now() + run.left * 1000
+            // Nobody waits for a friend who still chooses a car or loads: the own flight, three, two, one, and off. Who comes at almost
+            // the same time leaves together with the others, see holdStart()
+            run.left = 3.6 + this.arrival.length
+            run.latest = performance.now() + (run.left + TOGETHER) * 1000
             isTogether && at === null && this.game.party?.link.say({ e: 'trail-here', r: seed })
             vehicle === 'truck' && this.truck.setLook(this.records.choice.car, this.records.choice.paint)
             this.choice.end()
@@ -1881,10 +1879,6 @@ export class Trail
                 run.left = Math.max(run.left, 0.5)
                 return
             }
-            // Somebody is still in the garage
-            const late = run.isTogether && run.left > 5 ? this.game.party?.getLate() : ''
-            if(late && now !== before && now % 3 === 0)
-                hud.say(`${late} ${late.includes(' and ') ? 'choose' : 'chooses'} a car`, 2.4)
             if(now !== before && now > 0 && now <= 3)
             {
                 hud.say(String(now), 0.8)
@@ -1895,6 +1889,8 @@ export class Trail
                 run.state = 'running'
                 player.state = Player.STATE_DEFAULT
                 hud.say('Go!', 1)
+                const late = run.isTogether && run.at === null && this.game.party?.getLate()
+                late && this.warn(`${late} ${late.includes(' and ') ? 'come' : 'comes'} later: drive on`, 'good')
                 audio.groups.get('whistle')?.play(player.position.clone())
             }
             return
@@ -1945,15 +1941,18 @@ export class Trail
         run.isTogether && this.pressOthers(delta)
     }
 
-    // A friend has only just loaded the map: the start waits for the flight there
+    // A friend has just loaded the map too: a start together, when that is only a moment away. A car that drives is never stopped
     holdStart(seed, late = 0)
     {
         const { run } = this
-        if(run?.seed !== seed || run.state === 'running' || run.state === 'done')
+        if(run?.seed !== seed)
+            return
+        // The flight cannot be cut short any more: all leave together
+        run.isCommon = true
+        if(run.state !== 'countdown')
             return
         const left = 3.6 + this.arrival.length - Math.min(late, 3)
-        run.left = Math.max(run.left, left)
-        run.end = Math.max(run.end, performance.now() + left * 1000)
+        run.left = Math.max(run.left, Math.min(left, (run.latest - performance.now()) / 1000))
     }
 
     // A friend comes into a drive that began alone: the rivals make room

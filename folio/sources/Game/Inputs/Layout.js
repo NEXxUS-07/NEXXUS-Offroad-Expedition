@@ -168,6 +168,8 @@ export class Layout
     {
         const { width, height } = this.game.viewport, element = this.items[name], place = this.getPlace(name)
         element.style.translate = element.style.scale = ''
+        // Pedals under the left thumb: the row of buttons goes to the other side, see cockpit.styl
+        name === 'pedal' && document.documentElement.classList.toggle('is-left-handed', place?.x < 0.5)
         if(!place || !element.offsetWidth)
             return
         element.style.scale = place.size

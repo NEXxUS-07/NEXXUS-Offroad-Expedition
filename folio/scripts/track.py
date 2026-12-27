@@ -45,7 +45,7 @@ json.dump(points, open(DATA, 'w'), separators=(',', ':'))
 # No grass between the rails
 picture = np.array(Image.open(f'{WORLD}/terrain/terrain-large.png').convert('RGB')).astype(float)
 picture[..., 1] *= smooth(2.6, 4.2, line(len(picture))[0])
-Image.fromarray(picture.round().astype(np.uint8)).save(f'{WORLD}/terrain/terrain-large.png', optimize=True)
+Image.fromarray(picture.round().astype(np.uint8)).save(f'{WORLD}/terrain/terrain-large.png', optimize=True); Image.open(f'{WORLD}/terrain/terrain-large.png').save(f'{WORLD}/terrain/terrain-large.webp', lossless=True, quality=100, method=6, exact=True)     # The game loads this one
 
 # Maps: 4 pixels a metre, drawn twice as large for soft edges
 for name, bed, rail in (('day', (92, 66, 62), (255, 236, 205)), ('night', (26, 22, 58), (150, 160, 235))):

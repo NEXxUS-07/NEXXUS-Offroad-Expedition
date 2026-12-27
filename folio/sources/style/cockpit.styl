@@ -400,6 +400,26 @@ pane()
         text-shadow none
 
     // Where to hook on
+    // In the cabin the dashboard itself has the dials and switches: see World/Cabin.js
+    html.is-in-cabin:not(.is-mode-touch) & .cluster
+        display none
+
+    // What the hand is on
+    .reach
+        pane()
+        position absolute
+        left 0
+        top 0
+        padding 5px 9px
+        border-radius 8px
+        font-size 12px
+        white-space nowrap
+
+        kbd
+            margin-left 6px
+            color var(--amber)
+            font inherit
+
     .ask
         display none
         position absolute
@@ -1820,6 +1840,40 @@ html.is-mode-touch .car-kit
         left 50%
         width 302px
 
+// In the cabin of a phone the button of the camera looks at the switches, and the row leaves the dials and the slider free
+.car-kit .look
+    display none
+
+html.is-in-cabin.is-mode-touch .car-kit
+    [data-kit=view] svg
+        display none
+
+    [data-kit=view] .look
+        display block
+
+    @media (max-width: 830px) and (min-aspect-ratio: 1/1)
+        left auto
+        right calc(248px + env(safe-area-inset-right))
+        bottom calc(6px + env(safe-area-inset-bottom))
+        width 302px
+        grid-template-columns repeat(7, 38px)
+        transform none
+
+// The pedals are on the left here
+html.is-left-handed.is-in-cabin.is-mode-touch .car-kit
+    @media (max-width: 830px) and (min-aspect-ratio: 1/1)
+        right auto
+        left calc(212px + env(safe-area-inset-left))
+        bottom calc(2px + env(safe-area-inset-bottom))
+
+    @media (min-width: 691px) and (max-width: 830px) and (min-aspect-ratio: 1/1)
+        left calc(228px + env(safe-area-inset-left))
+
+// While it does: the real lever and switches are there instead
+html.is-glancing.is-mode-touch
+    .cockpit .cluster .shifter, .trail .tools, .trail .quest, .trail .flow
+        visibility hidden
+
 // A car has a brake pedal and reverse in its gears: the arrows to go back are for the bike
 html.is-in-car.is-mode-touch .ride-slider .back
     display none
@@ -1843,6 +1897,11 @@ html.is-on-trail.is-mode-touch .party-trigger.is-voice
 html.is-mode-touch .trail .way
     @media (min-width: 761px) and (max-width: 920px)
         width 236px
+        box-sizing border-box
+
+    // Between the camera button and the fuel
+    @media (max-width: 690px) and (min-aspect-ratio: 1/1)
+        width calc(100vw - 452px)
         box-sizing border-box
 
 // The task in small letters on two lines, never cut off
@@ -1879,3 +1938,334 @@ html.is-mode-touch .trail .quest
     -webkit-user-select none
     user-select none
     -webkit-touch-callout none
+
+// The cabin on a phone: two pedals and the car itself. The rest is one small button away
+.ride-buttons .brake .foot
+    display none
+
+.cabin-hud
+    --amber #ff9500
+    position absolute
+    inset env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
+    pointer-events none
+    z-index 2
+    visibility hidden
+
+    html.is-in-cockpit &
+        visibility visible
+
+    // Not a second drawing of the picture: one dark sheet for the blink of an eye
+    &::before
+        content ''
+        position absolute
+        inset -60px
+        background #0b0806
+        opacity 0
+        transition opacity 0.16s
+        visibility visible
+
+    &.is-dark::before
+        opacity 0.72
+        transition-duration 0.1s
+
+    .all
+        position absolute
+        left 12px
+        top 108px
+        width 40px
+        height 40px
+        padding 0
+        border none
+        border-radius 50%
+        background #0f0f0f73
+        color #f4efe6
+        display grid
+        place-items center
+        opacity 0.72
+        pointer-events auto
+        cursor pointer
+        -webkit-tap-highlight-color transparent
+
+        svg
+            width 20px
+            height 20px
+
+        &[aria-pressed=true]
+            color var(--amber)
+            opacity 1
+
+    .sign,
+    .alarms i
+        width 38px
+        height 38px
+        box-sizing border-box
+        border-radius 12px
+        background rgba(15, 15, 15, 0.6)
+        display grid
+        place-items center
+
+        svg
+            width 23px
+            height 23px
+
+    .sign
+        position absolute
+        color var(--amber)
+        opacity 0
+        transform scale(0.94)
+        transition opacity 0.18s, transform 0.18s
+
+        &.is-visible
+            opacity 1
+            transform none
+            transition-duration 0.1s
+
+        b
+            font-size 19px
+            line-height 1
+            font-weight 800
+
+        &[data-name=horn]
+            color #f4efe6
+
+        &[data-name=brake]:not(.is-off)
+            color #ff5a43
+
+        &.is-off
+            color #a09c96
+
+            &::after
+                content ''
+                position absolute
+                width 28px
+                height 2px
+                border-radius 1px
+                background currentColor
+                box-shadow 0 0 0 1px #0f0f0fcc
+                transform rotate(45deg)
+
+        // One to three dots: which of the lamps, how many of the locks
+        &::before
+            content ''
+            position absolute
+            bottom 3px
+            left 50%
+            width 3px
+            height 3px
+            border-radius 50%
+            display none
+            background currentColor
+
+        &[data-level='1']::before, &[data-level='2']::before, &[data-level='3']::before
+            display block
+
+        &[data-level='1']::before
+            margin-left -1.5px
+
+        &[data-level='2']::before
+            margin-left -4.5px
+            box-shadow 6px 0 currentColor
+
+        &[data-level='3']::before
+            margin-left -7.5px
+            box-shadow 6px 0 currentColor, 12px 0 currentColor
+
+    .alarms
+        position absolute
+        top 12px
+        right 62px
+        display flex
+        gap 6px
+
+        i
+            color #ff5a43
+
+    .guide
+        position absolute
+        inset 0
+        opacity 0
+        visibility hidden
+        transition opacity 0.18s
+
+        &.is-visible
+            opacity 1
+            visibility visible
+
+        span
+            position absolute
+            left 0
+            top 0
+            padding 4px 9px
+            border-radius 9px
+            border 1px solid #ff9500b3
+            background rgba(15, 15, 15, 0.72)
+            color #f4efe6
+            font-size 11.5px
+            font-weight 700
+            white-space nowrap
+
+        button
+            position absolute
+            width 84px
+            height 36px
+            padding 0
+            border none
+            border-radius 18px
+            background var(--amber)
+            color #1d1208
+            font inherit
+            font-size 13px
+            font-weight 800
+
+        &.is-visible button
+            pointer-events auto
+
+    @media (prefers-reduced-motion: reduce)
+        .sign, .guide, &::before
+            transition none
+
+// The panel of the car has its place there when all controls are out
+html.is-in-cockpit:not(.is-cockpit-clean) .cabin-hud .all
+    left 168px
+
+// The buttons of the winch are there
+html.is-cockpit-clean .cockpit.is-picking .cluster .shifter,
+html:has(.cockpit.is-picking) .cabin-hud .all,
+html:has(.cockpit.is-out) .cabin-hud .all
+    visibility hidden
+
+html.is-in-cockpit
+    .car-kit, .trail .panel, .trail .gauges, .trail .flow, .ride-slider, .trail .tools > button
+        transition opacity 0.18s, visibility 0.18s
+
+html.is-mode-touch.is-cockpit-clean .trail .way
+    @media (max-width: 690px)
+        width calc(100vw - 268px)
+        max-width 230px
+
+html.is-cockpit-clean
+    .car-kit, .trail .panel, .trail .gauges, .trail .flow, .ride-slider, .trail .tools > button:not(.is-needed)
+        opacity 0
+        visibility hidden
+        pointer-events none
+
+    // What comes up for a moment stands below the map, not on the wheel and the switches
+    .trail .quest-act
+        left calc(60px + env(safe-area-inset-left))
+        top calc(152px + env(safe-area-inset-top))
+        bottom auto
+        min-width 0
+        padding 7px 13px 9px
+        font-size 12.5px
+        transform none
+
+    .touch-buttons
+        inset 0
+        width auto
+        height auto
+
+        .overlay
+            display none
+
+    .touch-buttons .list button
+        height 38px
+        padding 0 14px
+        font-size 25px
+        border-radius 12px
+        background rgba(15, 15, 15, 0.6)
+
+    .touch-buttons .list
+        min-height 0
+        height auto
+        left calc(60px + env(safe-area-inset-left))
+        right auto
+        top calc(110px + env(safe-area-inset-top))
+        bottom auto
+        width auto
+        margin 0
+        transform none
+        justify-content flex-start
+
+    // The gate of the lever over the two pedals: one looks through it
+    .cockpit .cluster
+        --u 1px
+
+        .shifter
+            right calc(30px + env(safe-area-inset-right))
+            bottom calc(120px + env(safe-area-inset-bottom))
+
+            @media (max-height: 350px)
+                --u 0.86px
+                bottom calc(112px + env(safe-area-inset-bottom))
+
+        .gate
+            background #14141459
+            box-shadow inset 0 0 0 1px #f4efe633
+
+            u
+                background #00000080
+
+            b.is-on
+                animation cockpit-gear 0.4s ease-out
+
+    .ride-buttons
+        .pedal, .brake
+            background #14141485
+            color #f4efe6
+            border-radius 18px
+            animation cockpit-pedals 0.3s ease-out
+
+            // Beyond the edge and below there is nothing else to hit
+            &::before
+                inset -6px -8px -22px -6px
+                border-radius 20px
+
+            &::after
+                inset 3px
+                border-radius 15px
+                border-color #f4efe640
+
+            svg
+                width 62%
+                height 62%
+
+            &.is-held
+                background #ff7a1ea6
+                color #ffffff
+                transform perspective(260px) rotateX(20deg) translateY(2px)
+
+        .pedal
+            left -14px
+            top -34px
+            width 68px
+            height 94px
+
+        .brake
+            left -88px
+            top -12px
+            width 66px
+            height 72px
+
+            svg
+                display none
+
+            .foot
+                display block
+
+    @media (prefers-reduced-motion: reduce)
+        .ride-buttons .pedal, .ride-buttons .brake
+            animation none
+
+@keyframes cockpit-pedals
+    from
+        opacity 0
+
+// The letter the lever arrives at
+@keyframes cockpit-gear
+    40%
+        transform scale(1.5)
+        text-shadow 0 0 9px #ff9500
+
+@media (prefers-reduced-motion: reduce)
+    html.is-cockpit-clean .cockpit .cluster .gate b.is-on
+        animation none

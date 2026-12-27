@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { open } from './kit.mjs'
-import { friends } from './friends.mjs'
+import { first, friends } from './friends.mjs'
 import { bank, contacts, grades } from './ground.mjs'
 import { lock } from './lock.mjs'
 import { touch } from './touch.mjs'
+import { cabin, cabinPhone, cabinSounds, cabinWays, cockpit, cockpitMaps, switches } from './cabins.mjs'
 
 const MAPS = [ 'peak', 'amazon', 'safari', 'redrock' ]
 
@@ -110,6 +111,58 @@ const map = async (isPhone) =>
     return kit
 }
 
+// From one of the four maps to the next: the clock of the game goes on, the rider comes down to the ground, and the keys move what is ridden.
+// "isDrive": a drive with a car on each of them, otherwise brought there on the bike. Everything is limited in seconds of the clock
+const arrive = async (isDrive) =>
+{
+    const kit = await open(), { page, run } = kit, notes = []
+    const isWithin = async (what, seconds, check, value) => page.waitForFunction(check, value, { timeout: seconds * 1000, polling: 100 }).catch(async () =>
+    {
+        const state = await run(() => ({ elapsed: game.ticker.elapsed, isCovered: game.worlds.isCovered, isMoving: game.worlds.isMoving, isPanelOpen: game.isPanelOpen ?? false, curtain: game.overlay.mesh.visible, travel: game.world.trail.travel.isOn, run: game.world.trail.run?.state ?? null, over: game.physicalVehicle.position.y - game.terrain.getHeight(game.player.position.x, game.player.position.z) }))
+        throw new Error(`${what}: not within ${seconds} s. ${JSON.stringify(state)}`)
+    })
+    for(const map of [ 'peak', 'safari', 'amazon', 'redrock', ...isDrive ? [] : [ 'peak', 'safari' ] ])
+    {
+        await isWithin(`${map}: can go there`, 20, () => game.worlds.canMove && !game.overlay.mesh.visible)
+        const start = Date.now()
+        if(isDrive)
+            assert.ok(await run((map) => game.world.trail.start({ map, stage: 4, mode: 'explore', isNight: false }), map), `${map}: starts`)
+        else
+            await run((map) => new Promise(resolve => { game.player.respawn(map, resolve) }), map)
+        await isWithin(`${map}: loaded`, 60, ([ map, isDrive ]) => !game.worlds.isMoving && !game.overlay.mesh.visible && !game.world.trail.travel.isOn && (!isDrive || game.world.trail.run?.state === 'running') && (map === 'peak' || !!game.worlds.getLand(map)), [ map, isDrive ])
+        const then = await run(() => game.ticker.elapsed)
+        await isWithin(`${map}: a second of the game`, 15, (then) => game.ticker.elapsed > then + 1, then)
+        await isWithin(`${map}: on the ground`, 15, () => { const { position: p, xzSpeed } = game.physicalVehicle, over = p.y - game.terrain.getHeight(p.x, p.z); return test.isFine() && over > - 0.6 && over < 3 && xzSpeed < 2 })
+        // A jump over the map is not a drive to the edge of it: nobody is asked
+        assert.deepEqual(await run(() => [ document.querySelectorAll('.wall-panel.is-open').length, !!game.worlds.isCovered, !!game.isPanelOpen ]), [ 0, false, false ], `${map}: nothing in the way`)
+        const from = await run(() => { const { x, z } = game.player.position; return [ x, z ] })
+        await page.keyboard.down('KeyW')
+        await isWithin(`${map}: the gas moves it`, 15, ([ x, z ]) => Math.hypot(game.player.position.x - x, game.player.position.z - z) > 3, from).finally(() => page.keyboard.up('KeyW'))
+        notes.push(`${map} ${((Date.now() - start) / 1000).toFixed(0)} s`)
+        isDrive && await run(() => { game.world.trail.stop() })
+    }
+    if(!isDrive)
+    {
+        // Who drives in is still asked. The game rests behind the question, and Escape goes on, wherever the focus is
+        await run(() => { const { gates } = game.world.trail; gates.zone = null; gates.isAsked = false; gates.last.copy(game.player.position) })
+        await isWithin('asked at the edge', 10, () => document.querySelector('.offroad-panel.is-open') && game.worlds.isCovered)
+        await page.waitForTimeout(700)
+        const rests = await run(() => { document.activeElement?.blur(); return game.ticker.elapsed })
+        await page.waitForTimeout(700)
+        assert.equal(await run(() => game.ticker.elapsed), rests, 'Rests behind the panel')
+        await page.keyboard.press('Escape')
+        await isWithin('goes on after Escape', 5, (then) => !document.querySelector('.wall-panel.is-open') && !game.worlds.isCovered && game.ticker.elapsed > then + 0.5, rests)
+        assert.equal(await run(() => game.menu.state === game.menu.constructor.OPEN || game.menu.state === game.menu.constructor.OPENING), false, 'Escape closes the panel only')
+        // Away over the map while it is asked
+        await run(() => { const { gates } = game.world.trail; gates.zone = null; gates.isAsked = false; gates.last.copy(game.player.position) })
+        await isWithin('asked again', 10, () => document.querySelector('.offroad-panel.is-open'))
+        const before = await run(() => { game.player.respawn('landing'); return game.ticker.elapsed })
+        await isWithin('goes on after a jump', 15, (before) => !document.querySelector('.wall-panel.is-open') && !game.overlay.mesh.visible && game.ticker.elapsed > before + 1, before)
+    }
+    kit.note = notes.join(', ')
+    return kit
+}
+
 // Every place of the map: the rider stands on the ground there
 const places = async () =>
 {
@@ -121,7 +174,9 @@ const places = async () =>
         // The rings around the island are loaded behind the curtain
         await page.waitForFunction(() => game.worlds.canMove && !game.overlay.mesh.visible && game.ticker.elapsed)
         await page.waitForFunction(() => { const { x, z } = game.player.position, ring = game.worlds.getRing(x, z); return !ring || game.worlds.getLand(ring) })
-        await page.waitForTimeout(500)
+        // Half a second of the game, a busy computer may draw nothing in half a second of the clock
+        const then = await run(() => game.ticker.elapsed + 0.5)
+        await page.waitForFunction((then) => game.ticker.elapsed > then && !game.overlay.mesh.visible, then)
         const found = await run((name) =>
         {
             const target = game.respawns.getByName(name), { position: p } = game.physicalVehicle
@@ -905,7 +960,7 @@ const quick = async () =>
 
 export const SECTIONS = {
     'landing laptop': () => landing(false), 'landing phone': () => landing(true), documents,
-    'menu laptop': () => menu(false), 'menu phone': () => menu(true), 'map laptop': () => map(false), 'map phone': () => map(true), places,
+    'menu laptop': () => menu(false), 'menu phone': () => menu(true), 'map laptop': () => map(false), 'map phone': () => map(true), places, 'places by bike': () => arrive(false), 'places by car': () => arrive(true),
     'worlds 1': () => worlds([ 'scanner', 'camera', 'vault' ]), 'worlds 2': () => worlds([ 'sea', 'rooftop' ]), 'games 1': () => games([ 'canyon', 'crown' ]), 'games 2': () => games([ 'moto' ]), 'all games laptop': () => allGames(false), 'all games phone': () => allGames(true),
     ...Object.fromEntries(MAPS.flatMap(name => [ [ `${name} day`, () => offroad(name, false) ], [ `${name} night`, () => offroad(name, true) ] ])),
     'cars 1': () => manoeuvres([ 'ridge' ]), 'cars 2': () => manoeuvres([ 's70' ]), 'cars 3': () => manoeuvres([ 'runner' ]), 'cars 4': () => manoeuvres([ 's79' ]),
@@ -913,6 +968,7 @@ export const SECTIONS = {
     'result laptop': () => result(false), 'result phone': () => result(true), steady, boxes,
     ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `grades ${car}`, () => grades(car) ], [ `contacts ${car}`, () => contacts(car) ], [ `bank ${car}`, () => bank(car, { lines: [ - 1.15, 0 ], seeds: [ 1, 2 ] }) ] ])),
     'touch peak': () => touch('peak', [ 1, 3, 5, 10 ]), 'touch amazon': () => touch('amazon'), 'touch redrock': () => touch('redrock'), 'touch safari': () => touch('safari'), quick,
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `cabin ${car}`, () => cabin(car) ], [ `switches ${car}`, () => switches(car) ], [ `cockpit ${car}`, () => cockpit(car) ], [ `cockpit maps ${car}`, () => cockpitMaps(car) ] ])), 'cabin ways': cabinWays, 'cabin phone': cabinPhone, 'cabin sounds laptop': () => cabinSounds(false), 'cabin sounds phone': () => cabinSounds(true),
     lock, winch, recovery, 'convoy panel': convoyPanel, worker, dashboard, memory,
-    'friends direct': () => friends({ hasThird: true }), 'friends 100 ms': () => friends({ trip: 100, shake: 30, loss: 0.02 }), 'friends 250 ms': () => friends({ trip: 250, shake: 60, loss: 0.02 }), 'friends relay': () => friends({ isSlow: true })
+    'friends first': first, 'friends direct': () => friends({ hasThird: true }), 'friends 100 ms': () => friends({ trip: 100, shake: 30, loss: 0.02 }), 'friends 250 ms': () => friends({ trip: 250, shake: 60, loss: 0.02 }), 'friends relay': () => friends({ isSlow: true })
 }

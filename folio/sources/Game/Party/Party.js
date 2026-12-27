@@ -21,7 +21,6 @@ import { FriendsList } from './FriendsList.js'
 import { getName, SCAN } from './names.js'
 import { Plates } from './Plates.js'
 import { getSeat, keepSeat } from './Seat.js'
-import { LONG } from '../World/Arrival.js'
 import { Watch } from './Watch.js'
 
 const COLOURS = [ '#ff5a3c', '#3aa0ff', '#ffc52e', '#b46bff', '#29c7a0', '#ff6fb1', '#f5f0e6', '#7bd13b' ]
@@ -33,11 +32,10 @@ const GUESS = 0.22                      // Seconds a rider goes on when the next
 const HEIGHT = 0.87                     // From the middle of the bike to the ground
 const COUNTDOWN = 5
 const GONE = 4.5                        // Seconds without a word on a direct line: disconnected
-const READY = LONG + 3.3                // Seconds from the last chosen car to the start: loading, then the drone flight
 const QUIET = 8                         // Seconds without a word: the rider has left, or is back under a new number
 const FLYING = 1
 const TRUCK = 2, NAMES = Object.keys(CARS)          // Which of the four cars is in the two bits after it
-const WAIT = { peak: 40, amazon: 45, safari: 50, redrock: 50 }      // Seconds until the start at most: everybody chooses a car first. Sooner when all are there
+const WAIT = { peak: 40, amazon: 45, safari: 50, redrock: 50 }      // Seconds to choose a car after an invitation. The others drive meanwhile
 const PLACES = { scanner: 720, camera: 940, vault: 1160, rooftop: 1400, crown: 1640, drag: 1900, sea: 1770, canyon: 3300, ...Object.fromEntries(WORLD_NAMES.map((name, i) => [ name, MOTO_PLACES[i][2] ])) }      // Small worlds, from their origin
 
 const escape = (text) => String(text).replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`)
@@ -606,7 +604,7 @@ export class Party
         if(!drive || !MAPS[drive.map] || trail.run)
             return
         const { map, stage, mode, isNight, seed, car, was } = drive, last = MAPS[map].stages.at(- 1).to, at = clamp(+ drive.at || 0, 9, last - 30)
-        if(!trail.start({ map, stage, mode, isNight, seed, at, wait: READY, isTogether: true, time: Math.max(0, + drive.time || 0), fuel: Number.isFinite(drive.fuel) ? clamp(drive.fuel, 0, 1) : 0.5, was: was && typeof was === 'object' ? was : null, ...CARS[car] && { car } }))
+        if(!trail.start({ map, stage, mode, isNight, seed, at, isTogether: true, time: Math.max(0, + drive.time || 0), fuel: Number.isFinite(drive.fuel) ? clamp(drive.fuel, 0, 1) : 0.5, was: was && typeof was === 'object' ? was : null, ...CARS[car] && { car } }))
             return
         this.link.say({ e: 'trail-join', r: seed })
     }
@@ -705,7 +703,7 @@ export class Party
         this.drives.add(`${id} ${drive.seed}`)
         // Where the friend is now, not where it was before the garage
         const share = this.riders.get(id).progress ?? 0, at = clamp(from + share * (to - from) - 9, Math.max(9, from), to - 30)
-        trail.start({ map: drive.map, stage: drive.stage, isNight: drive.isNight, mode: drive.mode, isTogether: true, wait: READY, seed: drive.seed, at }) && this.link.say({ e: 'trail-join', r: drive.seed })
+        trail.start({ map: drive.map, stage: drive.stage, isNight: drive.isNight, mode: drive.mode, isTogether: true, seed: drive.seed, at }) && this.link.say({ e: 'trail-join', r: drive.seed })
     }
 
     // World a rider is in, from the place
@@ -1025,7 +1023,6 @@ export class Party
         {
             if(message.r === this.start?.seed)
                 this.start.here.add(peer.id)
-            this.checkStart()
         }
         else if(message.e === 'trail-invite' && this.game.world.trail.run)
             this.link.say({ e: 'trail-no', r: message.r })
@@ -1044,7 +1041,7 @@ export class Party
             const { trail } = this.game.world
             this.start = { seed, here: new Set([ peer.id ]) }
             const end = since + (WAIT[map] - 5) * 1000, refuse = () => { this.link.say({ e: 'trail-no', r: seed }) }
-            const join = () => { this.link.say({ e: 'trail-ready', r: seed }); trail.start({ map, stage, lane: 1 + [ ...this.link.peers.keys() ].indexOf(peer.id) % 6, isNight: message.n === 1, mode: [ 'race', 'explore', 'extreme', 'extreme' ][message.x] ?? 'race', isPractice: message.x === 3, isTogether: true, wait: WAIT[map] - (performance.now() - since) / 1000, seed }); this.checkStart() }
+            const join = () => { this.link.say({ e: 'trail-ready', r: seed }); trail.start({ map, stage, lane: 1 + [ ...this.link.peers.keys() ].indexOf(peer.id) % 6, isNight: message.n === 1, mode: [ 'race', 'explore', 'extreme', 'extreme' ][message.x] ?? 'race', isPractice: message.x === 3, isTogether: true, seed }) }
             // In front of the same questions: comes along as soon as the car is chosen
             if(this.onTrail?.(join, end, refuse))
                 return
@@ -1130,7 +1127,7 @@ export class Party
     {
         const isTogether = this.link.peers.size > 0
         const seed = Math.floor(Math.random() * 1e9)
-        if(!this.game.world.trail.start({ map, stage, isNight, mode, isPractice, isTogether, wait: WAIT[map], seed }))
+        if(!this.game.world.trail.start({ map, stage, isNight, mode, isPractice, isTogether, seed }))
             return false
         this.start = { seed, here: new Set() }
         if(isTogether)
@@ -1143,17 +1140,6 @@ export class Party
     {
         const names = [ ...this.link?.peers.values() ?? [] ].filter(({ id }) => !this.start?.here.has(id)).map(({ name }) => name)
         return names.length > 2 ? `${names[0]} and ${names.length - 1} others` : names.join(' and ')
-    }
-
-    // All are there, or said no: off they go
-    checkStart()
-    {
-        const { run } = this.game.world.trail
-        if(!run?.isTogether || run.state === 'running' || this.getLate())
-            return
-        // Long enough for the drone flight of the last one to choose
-        run.end = Math.min(run.end, performance.now() + READY * 1000)
-        run.left = Math.min(run.left, READY)
     }
 
     enterGame(name, isWaiting = false)

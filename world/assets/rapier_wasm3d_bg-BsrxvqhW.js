@@ -1,0 +1,1 @@
+var e=new URL(`rapier_wasm3d_bg-bb0TTxsO.wasm`,import.meta.url).href;export{e as t};

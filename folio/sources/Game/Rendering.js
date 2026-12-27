@@ -10,7 +10,6 @@ import { Shaders } from './Shaders.js'
 import { cheapDOF } from './Passes/cheapDOF.js'
 import { smoothEdges } from './Passes/smoothEdges.js'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
-import { Inspector } from 'three/addons/inspector/Inspector.js'
 
 // Deeper shadows and richer colours, around a middle grey
 const CONTRAST = 1.12, SATURATION = 1.03
@@ -93,6 +92,7 @@ export class Rendering
 
         if(location.hash.match(/inspector/i))
         {
+            const { Inspector } = await import('three/addons/inspector/Inspector.js')
             this.renderer.inspector = new Inspector()
         }
 

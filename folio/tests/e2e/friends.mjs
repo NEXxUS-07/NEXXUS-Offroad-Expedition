@@ -3,6 +3,54 @@ import assert from 'node:assert/strict'
 import { trace } from './kit.mjs'
 import { launch, serve } from './server.mjs'
 
+// A page with the game in it, nothing is drawn
+const load = async ({ context, site, problems, trip = 0, shake = 0, loss = 0, isSlow = false }) =>
+{
+    const page = await context.newPage()
+    page.setDefaultTimeout(110000)
+    page.on('pageerror', (error) => { problems.push(`page: ${error.message}`) })
+    page.on('console', (message) => { /^\[core\]/.test(message.text()) && problems.push(message.text().slice(0, 300)) })
+    await page.addInitScript(({ trip, shake, loss, isSlow }) =>
+    {
+        if(isSlow)
+        {
+            const { prototype } = RTCPeerConnection, set = prototype.setRemoteDescription
+            prototype.setRemoteDescription = function({ type, sdp }) { return set.call(this, { type, sdp: sdp.replace(/a=candidate.*\r\n/g, '') }) }
+            prototype.addIceCandidate = async () => {}
+        }
+        const { prototype } = RTCDataChannel, send = prototype.send
+        prototype.send = function(data)
+        {
+            const isLoose = this.maxRetransmits === 0
+            if(isLoose && Math.random() < loss)
+                return
+            if(!trip && !loss)
+                return send.call(this, data)
+            const copy = typeof data === 'string' ? data : data.buffer ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data.slice(0)
+            // Order stays where the line promises it
+            const now = performance.now(), at = isLoose ? now + trip / 2 + Math.random() * shake : this.next = Math.max(this.next ?? 0, now + trip / 2 + Math.random() * shake)
+            const go = () => { this.readyState === 'open' && send.call(this, copy) }
+            setTimeout(go, at - now)
+            // Some come twice
+            isLoose && Math.random() < loss && setTimeout(go, at - now + 40)
+        }
+    }, { trip, shake, loss, isSlow })
+    await page.goto(`${site.address}/#skip-webgl`)
+    await page.waitForFunction(() => window.game?.reveal?.step >= 2 && game.warmup.isReady)
+    await page.evaluate(() => { game.quality.follow = () => {}; game.rendering.render = () => {} })
+    return page
+}
+
+const join = (page, room) => page.evaluate(async (room) =>
+{
+    document.querySelector('.js-party-trigger').click()
+    while(!game.party)
+        await new Promise(resolve => setTimeout(resolve, 100))
+    await game.party.join(room ? { room } : { isPrivate: true })
+    game.party.hide()
+    return game.party.link.me.room
+}, room)
+
 /**
  * "trip": milliseconds there and back. "shake": up to so many more. "loss": of what may be lost. "isSlow": no way between the two devices,
  * everything goes over the server
@@ -13,52 +61,8 @@ export const friends = async ({ trip = 0, shake = 0, loss = 0, isSlow = false, h
     const kit = { problems, browser: { close: async () => { await browser.close(); site.stop() } } }
     try
     {
-        const enter = async (context) =>
-        {
-            const page = await context.newPage()
-            page.setDefaultTimeout(110000)
-            page.on('pageerror', (error) => { problems.push(`page: ${error.message}`) })
-            page.on('console', (message) => { /^\[core\]/.test(message.text()) && problems.push(message.text().slice(0, 300)) })
-            await page.addInitScript(({ trip, shake, loss, isSlow }) =>
-            {
-                if(isSlow)
-                {
-                    const { prototype } = RTCPeerConnection, set = prototype.setRemoteDescription
-                    prototype.setRemoteDescription = function({ type, sdp }) { return set.call(this, { type, sdp: sdp.replace(/a=candidate.*\r\n/g, '') }) }
-                    prototype.addIceCandidate = async () => {}
-                }
-                const { prototype } = RTCDataChannel, send = prototype.send
-                prototype.send = function(data)
-                {
-                    const isLoose = this.maxRetransmits === 0
-                    if(isLoose && Math.random() < loss)
-                        return
-                    if(!trip && !loss)
-                        return send.call(this, data)
-                    const copy = typeof data === 'string' ? data : data.buffer ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data.slice(0)
-                    // Order stays where the line promises it
-                    const now = performance.now(), at = isLoose ? now + trip / 2 + Math.random() * shake : this.next = Math.max(this.next ?? 0, now + trip / 2 + Math.random() * shake)
-                    const go = () => { this.readyState === 'open' && send.call(this, copy) }
-                    setTimeout(go, at - now)
-                    // Some come twice
-                    isLoose && Math.random() < loss && setTimeout(go, at - now + 40)
-                }
-            }, { trip, shake, loss, isSlow })
-            await page.goto(`${site.address}/#skip-webgl`)
-            await page.waitForFunction(() => window.game?.reveal?.step >= 2 && game.warmup.isReady)
-            await page.evaluate(() => { game.quality.follow = () => {}; game.rendering.render = () => {} })
-            return page
-        }
+        const enter = (context) => load({ context, site, problems, trip, shake, loss, isSlow })
         const open = async () => { const context = await browser.newContext({ viewport: { width: 480, height: 300 }, serviceWorkers: 'block' }); await trace(context); return enter(context) }
-        const join = (page, room) => page.evaluate(async (room) =>
-        {
-            document.querySelector('.js-party-trigger').click()
-            while(!game.party)
-                await new Promise(resolve => setTimeout(resolve, 100))
-            await game.party.join(room ? { room } : { isPrivate: true })
-            game.party.hide()
-            return game.party.link.me.room
-        }, room)
         // Next to each other on the first metres, everything off that moves a car
         const place = (page, metres) => page.evaluate((metres) =>
         {
@@ -275,4 +279,84 @@ export const friends = async ({ trip = 0, shake = 0, loss = 0, isSlow = false, h
         error.message = `${error.message}\n      so far: ${notes.join(', ')} ${problems.slice(0, 3)}\n      told: ${JSON.stringify(heard)}`
         throw error
     }
+}
+
+// Whoever is there first drives at once, the friend comes when the car is chosen
+export const first = async () =>
+{
+    const site = await serve({ hasRooms: true }), browser = await launch(), problems = [], notes = []
+    const open = async () => { const context = await browser.newContext({ viewport: { width: 480, height: 300 }, serviceWorkers: 'block' }); await trace(context); return load({ context, site, problems }) }
+    const [ A, B ] = await Promise.all([ open(), open() ]), pages = [ A, B ], room = await join(A)
+    await join(B, room)
+    await Promise.all(pages.map(page => page.waitForFunction(() => [ ...game.party.link.peers.values() ].some(peer => peer.isOpen))))
+    // In the garage, until the test says go
+    await B.evaluate(() => { game.party.onTrail = (join) => { window.go = join; return true } })
+    const leave = (map) => A.evaluate(async (map) =>
+    {
+        const { trail } = game.world, { party, player } = game, start = performance.now()
+        window.seen = []
+        const isOn = party.startTrail({ map, stage: 4, isNight: false, mode: 'race' })
+        clearInterval(window.look)
+        window.look = setInterval(() => { trail.run?.state === 'running' && seen.push(player.state) }, 50)
+        window.began = start
+        return isOn
+    }, map)
+    const isOff = (page) => page.waitForFunction(() => game.world.trail.run?.state === 'running', null, { polling: 100 })
+
+    assert.ok(await leave('peak'))
+    await B.waitForFunction(() => window.go)
+    await isOff(A)
+    const took = await A.evaluate(() => (performance.now() - began) / 1000)
+    assert.equal(await B.evaluate(() => game.world.trail.run), null, 'The friend still chooses')
+    assert.ok(took < 30, `${took.toFixed(1)} s until the first one could drive`)
+    // With the key a player presses
+    const press = async (seconds) =>
+    {
+        const at = () => A.evaluate(() => { const { x, z } = game.player.position; return [ x, z ] }), was = await at()
+        await A.keyboard.down('KeyW')
+        await A.waitForTimeout(seconds * 1000)
+        await A.keyboard.up('KeyW')
+        const now = await at()
+        return Math.hypot(now[0] - was[0], now[1] - was[1])
+    }
+    const metres = await press(6)
+    assert.ok(metres > 4, `Only ${metres.toFixed(1)} m with the gas pressed`)
+    const before = await A.evaluate(() => [ game.world.trail.run.time, game.world.trail.metres ])
+    await B.evaluate(() => { go() })
+    await isOff(B)
+    const after = await A.evaluate(() => ({ time: game.world.trail.run.time, metres: game.world.trail.metres, states: [ ...new Set(seen) ], locked: game.player.constructor.STATE_LOCKED, seed: game.world.trail.run.seed }))
+    assert.equal(after.seed, await B.evaluate(() => game.world.trail.run.seed), 'The same drive')
+    assert.ok(after.time > before[0] && after.metres > before[1] - 3 && !after.states.includes(after.locked), `The first car was held when the friend came: ${JSON.stringify(after)}`)
+    const more = await press(4)
+    assert.ok(more > 2, `Only ${more.toFixed(1)} m after the friend came`)
+    await Promise.all(pages.map(page => page.waitForFunction(() => [ ...game.party.riders.values() ].some(rider => rider.isTruck || rider.car))))
+    notes.push(`drives after ${took.toFixed(1)} s without the friend, ${metres.toFixed(0)} m, never held afterwards`)
+
+    // Both with a car already: they leave together, and nobody waits longer than a few seconds
+    const holds = await A.evaluate(async () =>
+    {
+        const { trail } = game.world
+        trail.stop()
+        await new Promise(resolve => setTimeout(resolve, 1500))
+        trail.start({ map: 'peak', stage: 4, mode: 'race', isTogether: true, seed: 11, isNight: false })
+        while(trail.run?.state !== 'countdown')
+            await new Promise(resolve => setTimeout(resolve, 50))
+        const first = trail.run.left
+        await new Promise(resolve => setTimeout(resolve, 1500))
+        const second = trail.run.left
+        trail.holdStart(12)
+        const other = trail.run.left
+        trail.holdStart(11)
+        const third = trail.run.left
+        for(let i = 0; i < 200; i++)
+            trail.holdStart(11)
+        const most = Math.max(trail.run.left, (trail.run.latest - performance.now()) / 1000)
+        trail.run.left = 0.01
+        await new Promise(resolve => setTimeout(resolve, 600))
+        trail.holdStart(11)
+        return { first, second, other, third, most, state: trail.run.state, isFree: game.player.state !== game.player.constructor.STATE_LOCKED }
+    })
+    assert.ok(holds.other <= holds.second && holds.third > holds.second && holds.most <= holds.first + 4 && holds.state === 'running' && holds.isFree, JSON.stringify(holds))
+    notes.push('common start waits 4 s at most')
+    return { problems, note: notes.join(', '), browser: { close: async () => { await browser.close(); site.stop() } } }
 }
