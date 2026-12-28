@@ -22,7 +22,7 @@ export class Lighting
         this.colorUniform = uniform(color('#ffffff'))
         this.intensityUniform = uniform(1)
         this.count = 1
-        this.mapSize = this.game.quality.settings.shadows
+        this.mapSize = Math.max(256, this.game.quality.settings.shadows)
         this.shadowAmplitude = this.game.view.optimalArea.radius
         this.depth = this.game.view.optimalArea.radius * 2
         this.shadowBias = -0.001
@@ -44,11 +44,19 @@ export class Lighting
         this.updateShadow()
         this.setHelpers()
 
-        this.game.quality.events.on('tier', () =>
+        // Another size is one new texture. Off is an empty one that isn't drawn again: no material has to be built anew
+        const follow = () =>
         {
-            this.mapSize = this.game.quality.settings.shadows
-            this.light.shadow.mapSize.set(this.mapSize, this.mapSize)
-        })
+            const { shadow } = this.light, size = this.game.quality.settings.shadows
+            this.isOff = size < 0
+            this.mapSize = this.isOff ? 256 : size
+            shadow.mapSize.set(this.mapSize, this.mapSize)
+            shadow.camera.layers.set(this.isOff ? 31 : 0)
+            shadow.needsUpdate = true
+        }
+        follow()
+        this.game.quality.events.on('tier', follow)
+        this.game.quality.events.on('parts', follow)
 
         this.game.ticker.events.on('tick', () =>
         {
@@ -215,9 +223,9 @@ export class Lighting
         const { shadow } = this.light
         const { quality, load, physicalVehicle } = this.game, isStill = quality.isMobile && physicalVehicle?.xzSpeed < 0.1 && !!this.game.world?.trail?.run
         const every = isStill ? 6 : load.step.shadow + (quality.isMobile ? 2 : 1)
-        shadow.autoUpdate = every === 1 && !this.game.quality.isShadowHeld
+        shadow.autoUpdate = every === 1 && !this.game.quality.isShadowHeld && !this.isOff
         // Without new shadows only in the speed check
-        if(!shadow.autoUpdate && (this.turn = ((this.turn ?? 0) + 1) % every) === 0 && !this.game.quality.isShadowHeld)
+        if(!shadow.autoUpdate && (this.turn = ((this.turn ?? 0) + 1) % every) === 0 && !this.game.quality.isShadowHeld && !this.isOff)
             shadow.needsUpdate = true
 
         // Spherical coordinates

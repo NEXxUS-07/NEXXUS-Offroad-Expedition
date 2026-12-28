@@ -1,1 +1,0 @@
-export{t as getSeat}from"./Seat-nNbUgUjz.js";

@@ -3,7 +3,7 @@ import { NAMES, ORDER } from '../data/screen.js'
 import { Controls } from './Inputs/Controls.js'
 import { Game } from './Game.js'
 import { Quality } from './Quality.js'
-import { DETAILS, GRAPHICS, SHARPNESS } from '../data/graphics.js'
+import { DETAILS, GRAPHICS, PARTS } from '../data/graphics.js'
 import { Ghosts } from './World/Ghosts.js'
 
 export class Options
@@ -39,23 +39,21 @@ export class Options
     setQuality()
     {
         const { quality } = this.game, names = Object.keys(GRAPHICS), find = (name) => this.element.querySelector(`.js-${name}`)
-        const element = find('quality-toggle'), text = element.querySelector('span'), hint = element.querySelector('.tooltip'), sharp = find('sharp-toggle'), detail = find('detail-toggle')
+        const element = find('quality-toggle'), text = element.querySelector('span'), hint = element.querySelector('.tooltip'), detail = find('detail-toggle')
         const update = () =>
         {
             const { preset, custom } = quality
             text.textContent = GRAPHICS[preset].name
             hint.textContent = GRAPHICS[preset].text
-            for(const button of [ sharp, detail ])
-                button.closest('tr').hidden = preset !== 'custom'
-            sharp.querySelector('span').textContent = `${Math.round(SHARPNESS[custom.sharp] * 100)} %`
             detail.querySelector('span').textContent = DETAILS[custom.detail][0]
         }
         update()
 
         element.addEventListener('click', () => { quality.choose(names[(names.indexOf(quality.preset) + 1) % names.length]) })
-        sharp.addEventListener('click', () => { quality.choose('custom', { sharp: (quality.custom.sharp + 1) % SHARPNESS.length }) })
         detail.addEventListener('click', () => { quality.choose('custom', { detail: (quality.custom.detail + 1) % DETAILS.length }) })
         quality.events.on('change', update)
+        this.setSharpness()
+        this.setParts()
 
         // Images per second: a tap or a swipe goes to the next choice, a swipe to the right goes back
         const button = this.element.querySelector('.js-rate-toggle')
@@ -67,22 +65,26 @@ export class Options
             const real = quality.isSteady ? 30 : rate
             const isShort = frame > (rhythm || period) * 1.2
             const wanted = target || Quality.AUTO
-            rateText.textContent = Quality.RATE_NAMES[Quality.RATES.indexOf(target)]
+            rateText.textContent = target || 'Auto'
             if(isShort)
                 tooltip.textContent = `This device reaches about ${Math.round(1 / frame)} here`
             else if(wanted > hertz * 1.05)
                 tooltip.textContent = `Your screen shows ${hertz} at most`
-            else if(target === 70)
-                tooltip.textContent = 'A bit faster: 70 images per second'
+            else if(target === 30)
+                tooltip.textContent = 'Even and cool: the longest on a battery'
+            else if(target > 60)
+                tooltip.textContent = 'Needs a strong device'
             else if(target)
-                tooltip.textContent = 'Smoothest: 90. Needs a strong device'
+                tooltip.textContent = `${target} images per second`
             else
                 tooltip.textContent = real < wanted - 2 ? 'As even as your device can' : 'A steady 60, easy on the battery'
         }
         const move = (step) =>
         {
-            const { RATES } = Quality
-            quality.chooseRate(RATES[(RATES.indexOf(quality.target) + step + RATES.length) % RATES.length])
+            // Only what the screen can show. 70 is from an earlier version
+            const rates = Quality.RATES.filter(rate => rate <= Math.max(60, quality.hertz * 1.05)), { target } = quality
+            const at = rates.includes(target) ? rates.indexOf(target) : step > 0 ? rates.findLastIndex(rate => rate < target) : rates.findIndex(rate => rate > target)
+            quality.chooseRate(rates[(Math.max(0, at) + step + rates.length) % rates.length])
         }
         let start = null, isSwiped = false
         button.addEventListener('pointerdown', (event) => { start = event.clientX; isSwiped = false })
@@ -104,6 +106,78 @@ export class Options
         updateRate()
         quality.events.on('change', updateRate)
         this.game.menu.items.get('options').events.on('open', updateRate)
+    }
+
+    // A part of the real screen, or Auto. What is drawn of it is told below: nothing is taken away in silence
+    setSharpness()
+    {
+        const { quality, viewport } = this.game, row = this.element.querySelector('.js-sharp-row'), range = row.querySelector('input'), auto = row.querySelector('button'), note = row.querySelector('small')
+        const say = () =>
+        {
+            const { asked, real, isLimited, width, height } = quality.getSharpness(viewport.width, viewport.height), percent = (value) => `${Math.round(value * 100)} %`
+            const isAuto = quality.sharp === null
+            auto.classList.toggle('is-on', isAuto)
+            auto.setAttribute('aria-pressed', isAuto)
+            range.classList.toggle('is-auto', isAuto)
+            if(document.activeElement !== range || !timer)
+                range.value = Math.round((isAuto ? Math.max(0.5, Math.min(1, real)) : asked) * 100)
+            range.setAttribute('aria-valuetext', isAuto ? `Automatic, now ${percent(real)}` : percent(asked))
+            note.textContent = isAuto ? `Automatic: now ${percent(real)}, ${width} × ${height}` : isLimited ? `Asked ${percent(asked)}, drawn ${percent(real)}: ${width} × ${height} is the most for this device` : `${percent(asked)} of your screen: ${width} × ${height}`
+        }
+        // While the finger moves only the last value of a moment counts: each new size is a new picture
+        let timer = null
+        const apply = () => { clearTimeout(timer); timer = null; quality.chooseSharp(range.value / 100); say() }
+        range.addEventListener('input', () => { note.textContent = `${range.value} %`; clearTimeout(timer); timer = setTimeout(apply, 140) })
+        range.addEventListener('change', () => { if(timer) apply() })
+        auto.addEventListener('click', () => { clearTimeout(timer); timer = null; quality.chooseSharp(quality.sharp === null ? Math.max(0.5, Math.min(1, Math.round(quality.getSharpness(viewport.width, viewport.height).real * 20) / 20)) : null); say() })
+        quality.events.on('change', say)
+        viewport.events.on('change', say, 9)
+        this.game.menu.items.get('options').events.on('open', say)
+        say()
+    }
+
+    // One thing at a time, folded away until it is asked for. Each of them turns the preset into an own one
+    setParts()
+    {
+        const { quality } = this.game, more = this.element.querySelector('.js-parts-toggle'), rows = [ this.element.querySelector('.js-detail-toggle').closest('tr') ]
+        for(const [ name, { name: title, values, limit, start } ] of Object.entries(PARTS))
+        {
+            const row = document.createElement('tr')
+            row.innerHTML = `<td>${title}<small role="status"></small></td><td><button class="button is-small" data-part="${name}" aria-label="${title}"><span></span></button></td>`
+            const button = row.querySelector('button'), text = row.querySelector('span'), note = row.querySelector('small')
+            // What the device can't do is left out and told, but a choice that was made stays until somebody changes it
+            const isMissing = () => !!limit && !quality[limit.can], getAt = () => quality.preset === 'custom' ? quality.custom[name] : 0
+            const show = () =>
+            {
+                const at = getAt(), isOut = isMissing(), left = values.filter(([ , value ]) => value !== null && !(isOut && value === limit.value))
+                button.disabled = left.length < 2 && values[at][1] !== limit?.value
+                text.textContent = button.disabled ? left[0][0] : values[at][0]
+                note.textContent = isOut ? limit.why : !start ? '' : quality.samples !== quality.wantedSamples ? 'Reload the page to use it' : quality.samples ? '' : start
+            }
+            button.addEventListener('click', () =>
+            {
+                const at = getAt(), choices = values.filter(([ , value ]) => !(isMissing() && value === limit.value)), next = (choices.indexOf(values[at]) + 1) % choices.length
+                quality.choose('custom', { [name]: values.indexOf(choices[next]) })
+            })
+            quality.events.on('change', show)
+            quality.events.on('parts', show)
+            this.game.menu.items.get('options').events.on('open', show)
+            rows.at(- 1).after(row)
+            rows.push(row)
+        }
+        const reset = this.element.querySelector('.js-graphics-reset').closest('tr')
+        rows.at(- 1).after(reset)
+        rows.push(reset)
+        const fold = (isOpen) =>
+        {
+            for(const row of rows)
+                row.hidden = !isOpen
+            more.setAttribute('aria-expanded', isOpen)
+            more.querySelector('span').textContent = isOpen ? 'Hide' : 'Show'
+        }
+        more.addEventListener('click', () => { fold(rows[0].hidden) })
+        fold(quality.preset === 'custom')
+        reset.querySelector('button').addEventListener('click', () => { quality.reset() })
     }
 
     setControls()

@@ -468,6 +468,9 @@ export class PhysicsVehicle
         this.chassis.physical.body.setAngvel({ x: 0, y: 0, z: 0 })
 
         this.position.copy(position)
+        // The first step works the wheels out before the body tells where it points: with the way the car stood before, it got a kick
+        this.quaternion.copy(quaternion)
+        this.setDirections()
         this.game.core?.guard?.forget()
         this.isTruck && this.game.world?.trail?.settle(false)
     }

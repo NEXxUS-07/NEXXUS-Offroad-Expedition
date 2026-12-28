@@ -63,6 +63,10 @@ export class Fog
             this.near.value = lerp(this.near.value, optimalArea.radius * lerp(0.75, 0.95, chase.drone), chase.amount)
             this.far.value = lerp(this.far.value, optimalArea.radius * lerp(1.75, 1.6, chase.drone), chase.amount)
         }
+        // The draw distance that was chosen. The weather and the mist of a place come on top, as for everybody
+        const { distance } = this.game.quality.parts
+        if(distance)
+            this.far.value = this.near.value + (this.far.value - this.near.value) * distance
         this.game.plane?.applyFog(this)
         this.game.climate?.applyFog(this)
         this.game.worlds?.applyFog(this)

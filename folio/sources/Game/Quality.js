@@ -3,7 +3,7 @@ import { Events } from './Events.js'
 import { Game } from './Game.js'
 import { clamp } from './utilities/maths.js'
 import { Places } from '../data/places.js'
-import { GRAPHICS, getGraphics } from '../data/graphics.js'
+import { getGraphics, getParts, getSharp, GRAPHICS, PARTS, SHARPEST } from '../data/graphics.js'
 import { judge } from '../data/pressure.js'
 
 // Seconds to settle, and gap between two images of a fast screen
@@ -39,8 +39,7 @@ export class Quality
     ]
 
     // Images per second to pick from. 0 is Auto: an even 60, which nearly every device can hold
-    static RATES = [ 0, 70, 90 ]
-    static RATE_NAMES = [ 'Auto', 'Medium', 'High' ]
+    static RATES = [ 0, 30, 60, 90, 120 ]
     static AUTO = 60
 
     constructor()
@@ -88,11 +87,13 @@ export class Quality
             saved.learned = null
         this.tier = this.isAuto ? (isTier(saved.learned) ? saved.learned : this.guess()) : saved.choice
         // Before there were more choices: Low is Balanced now
-        this.custom = { sharp: saved.custom?.sharp ?? 1, detail: saved.custom?.detail ?? 0 }
+        this.custom = getParts(saved.custom)
         this.preset = this.isAuto ? 'auto' : saved.preset in GRAPHICS && saved.preset !== 'auto' ? saved.preset : saved.choice ? 'high' : 'balanced'
         // Phones start light and get sharper. The last bit is hard to see on their small pixels, now that the edges are smoothed, but
         // it makes them hot
         this.most = this.graphics.most ?? this.usualMost
+        // Picked by hand: this part of the real screen, everywhere, and nothing but the visitor changes it. null follows the device
+        this.sharp = getSharp(saved, window.devicePixelRatio)
         this.scale = saved.scale >= 0.45 && saved.scale <= 1 ? Math.min(saved.scale, this.most) : this.isMobile ? (this.isWeak() ? 0.55 : this.most) : 1
         let places = null
         try { places = JSON.parse(localStorage.getItem(Quality.PLACES_KEY)) } catch(error) {}
@@ -106,7 +107,8 @@ export class Quality
         if(this.light)
             this.date = saved.date
         // Picked by the visitor: held, and sharpness gives way instead
-        this.target = [ 70, 90 ].includes(saved.target) ? saved.target : 0
+        // 70 is from an earlier version
+        this.target = [ 30, 60, 70, 90, 120 ].includes(saved.target) ? saved.target : 0
         // More was picked, but this phone calculates too long for it: an even 60 until the next try
         this.isHeavy = this.isMobile && isRecent && saved.isHeavy === true
         this.isLimited = false
@@ -114,7 +116,50 @@ export class Quality
         this.rest = 20                              // Seconds before trying all the images again, longer each time
 
         // Smooth edges are chosen once: changing them rebuilds every shader
-        this.samples = this.tier === 1 && !this.isMobile && window.devicePixelRatio < 1.5 ? 4 : 0
+        this.samples = this.wantedSamples
+    }
+
+    // Points for the edges of each pixel, as it is chosen now. Never by itself on a phone
+    get wantedSamples()
+    {
+        const { smooth } = this.parts
+        return smooth === 'fine' && this.canFine || smooth === null && !this.isMobile && this.tier === 1 && window.devicePixelRatio < 1.5 ? 4 : 0
+    }
+
+    // Asked of the graphics chip itself, not of the name of the device: four samples for the kind of picture the game draws. Only asked when
+    // somebody wants it, never on the way to the first picture
+    get canFine()
+    {
+        if(this.hasSamples !== undefined)
+            return this.hasSamples
+        this.hasSamples = false
+        try
+        {
+            const gl = document.createElement('canvas').getContext('webgl2')
+            this.hasSamples = !!gl && !!(gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float')) && [ gl.RGBA16F, gl.DEPTH_COMPONENT24 ].every(format => [ ...gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? [] ].some(count => count >= 4))
+            gl?.getExtension('WEBGL_lose_context')?.loseContext()
+        }
+        catch(error) { this.chipError = error }
+        return this.hasSamples
+    }
+
+    // Water that shows its ground takes a copy of the picture for every image. On a phone only while the ride is smooth without any cut, as
+    // measured by this and by Load.js, and never by itself
+    get canClear()
+    {
+        return !this.isMobile || !this.isWeak() && this.canFine && !this.light && !this.isHeavy && !this.isSteady && (this.game.load?.level ?? 0) < 2
+    }
+
+    get hasClearWater()
+    {
+        const { water } = this.parts
+        return this.isMobile ? water === true : water ?? this.settings.focus
+    }
+
+    // The single things chosen by hand, see PARTS in data/graphics.js. null: as the preset has it
+    get parts()
+    {
+        return Object.fromEntries(Object.keys(PARTS).map(name => [ name, this.preset === 'custom' ? PARTS[name].values[this.custom[name]]?.[1] ?? null : null ]))
     }
 
     get graphics()
@@ -135,7 +180,9 @@ export class Quality
 
     get settings()
     {
-        return this.isShared && !this.tier ? Quality.SHARED : (this.isMobile ? Quality.MOBILE_TIERS : Quality.TIERS)[this.tier]
+        const usual = this.isShared && !this.tier ? Quality.SHARED : (this.isMobile ? Quality.MOBILE_TIERS : Quality.TIERS)[this.tier]
+        const { shadows } = this.preset === 'custom' ? this.parts : {}
+        return shadows ? { ...usual, shadows } : usual
     }
 
     // The one the game would draw with, where a computer has two
@@ -174,8 +221,18 @@ export class Quality
         return 1
     }
 
+    // What was asked for by hand, and what is drawn of it. The limit is the one of the garage: up to 4K, about half of it on phones
+    getSharpness(width, height)
+    {
+        const screen = window.devicePixelRatio, asked = this.sharp ?? 1, most = Math.sqrt(SHARPEST[this.isMobile ? 1 : 0] / Math.max(1, width * height))
+        const ratio = this.sharp === null ? this.getPixelRatio(width, height) : Math.min(screen * asked, most)
+        return { asked, ratio, real: ratio / screen, isLimited: this.sharp !== null && screen * asked > most * 1.005, width: Math.floor(width * ratio), height: Math.floor(height * ratio) }
+    }
+
     getPixelRatio(width, height)
     {
+        if(this.sharp !== null)
+            return this.getSharpness(width, height).ratio
         const { ratio, pixels } = this.settings
         const max = Math.min(window.devicePixelRatio, ratio, Math.sqrt(pixels / Math.max(1, width * height)))
         // In the garage only one thing is drawn: up to 4K, and the showroom takes some of it back where that is too much
@@ -224,7 +281,7 @@ export class Quality
         const { reveal, physicalVehicle, world, player } = this.game
         if(this.show === 'landing' && (world?.trail?.run || reveal?.step === 2 && (physicalVehicle?.xzSpeed > 1 || Math.abs(player?.accelerating) > 0.3)))
             return this.setShow(null)
-        if(this.isIdle || delta > 2 || (this.showWait -= delta) > 0)
+        if(this.sharp !== null || this.isIdle || delta > 2 || (this.showWait -= delta) > 0)
             return
         // Fourteen images, or fewer where they take long
         const gaps = this.showGaps
@@ -247,9 +304,10 @@ export class Quality
     // One of data/graphics.js, "custom" with its own values
     choose(name, custom = null)
     {
-        this.preset = name
+        // The first own choice begins with what is there: nothing else changes with it
         if(custom)
-            Object.assign(this.custom, custom)
+            Object.assign(this.custom, this.preset === 'custom' ? null : { tier: this.tier }, custom)
+        this.preset = name
         const { graphics } = this, tier = graphics.tier ?? this.guess()
         this.isAuto = name === 'auto'
         this.most = graphics.most ?? this.usualMost
@@ -267,6 +325,40 @@ export class Quality
         this.vain = this.vainUntil = 0
         this.game.load.follow()
         this.set(tier, this.places.home)
+        this.events.trigger('parts')
+    }
+
+    // By hand: a part of the screen from a half to all of it, or null for as much as the device can. Nothing else changes with it
+    chooseSharp(sharp)
+    {
+        this.sharp = sharp === null ? null : clamp(Math.round(sharp * 100) / 100, 0.5, 1)
+        // The watch over the speed begins anew: with other pixels it learns other things
+        this.state = this.later = this.next = null
+        this.isSteady = this.isLimited = false
+        this.vain = this.vainUntil = 0
+        this.showScale = 1
+        this.save()
+        this.game.world?.grass?.setDensity()
+        this.game.viewport.refresh()
+        this.events.trigger('change')
+    }
+
+    // As on the first visit
+    reset()
+    {
+        this.custom = getParts()
+        this.sharp = null
+        this.target = 0
+        this.isHeavy = false
+        this.showScale = 1
+        try { localStorage.removeItem('ride-show') } catch(error) {}
+        this.choose('auto')
+    }
+
+    // Is there sharpness that may be taken away? Not where it was picked by hand
+    get canBlur()
+    {
+        return this.sharp === null && this.scale > 0.45
     }
 
     /**
@@ -307,7 +399,7 @@ export class Quality
     {
         if(this.isTest)
             return
-        try { localStorage.setItem(Quality.STORAGE_KEY, JSON.stringify({ [this.isAuto ? 'learned' : 'choice']: this.next?.tier ?? this.tier, scale: this.next?.scale ?? (this.places.name ? this.places.home : this.scale), divider: this.divider, light: this.light, date: this.date ?? (this.isHeavy ? Date.now() : null), target: this.target, preset: this.preset, custom: this.custom, isHeavy: this.isHeavy, version: 10 })); localStorage.setItem(Quality.PLACES_KEY, JSON.stringify(this.places.known)) } catch(error) {}
+        try { localStorage.setItem(Quality.STORAGE_KEY, JSON.stringify({ [this.isAuto ? 'learned' : 'choice']: this.next?.tier ?? this.tier, scale: this.next?.scale ?? (this.places.name ? this.places.home : this.scale), divider: this.divider, light: this.light, date: this.date ?? (this.isHeavy ? Date.now() : null), target: this.target, sharp: this.sharp, preset: this.preset, custom: this.custom, isHeavy: this.isHeavy, version: 10 })); localStorage.setItem(Quality.PLACES_KEY, JSON.stringify(this.places.known)) } catch(error) {}
     }
 
     // What is really held of the wish
@@ -319,13 +411,16 @@ export class Quality
     // Seconds between two images. 0 is as fast as the screen
     get rhythm()
     {
-        if(this.isSteady || this.isIdle)
+        if(this.isSteady || this.isIdle || this.goal === 30)
             return 1 / 30
+        // Chosen by hand: that many, on every screen that has more
+        if(this.goal && this.isUneven)
+            return 1 / this.goal
         if(!(this.period < SETTLE.fast))
             return 0
         const { step } = this
         if(this.isUneven)
-            return 1 / (this.goal || Quality.AUTO)
+            return 1 / Quality.AUTO
         return step > 1 ? this.period * step : 0
     }
 
@@ -335,12 +430,19 @@ export class Quality
         return this.goal ? this.getDivider(this.goal) : Math.max(this.divider, this.getDivider(Quality.AUTO))
     }
 
-    // 90 on a screen of 120: three images out of four. 60 on a screen of 90: two out of three. 70 fits no usual screen but 144
+    // 90 on a screen of 120: three images out of four. 60 on a screen of 90: two out of three. What was chosen by hand is held to three
+    // parts in a hundred, the automatic one takes an even rhythm near 60 instead
     get isUneven()
     {
-        const shown = this.hertz / this.step
-        const { goal } = this
-        return goal === 90 ? shown > 100 : goal === 70 ? shown > 78 || shown < 66 && this.hertz > 78 : shown > 80
+        const { goal, hertz } = this, shown = hertz / this.step
+        return goal ? hertz > goal * 1.03 && Math.abs(shown - goal) > goal * 0.03 : shown > 80
+    }
+
+    // The longest gap that is still on purpose
+    get longest()
+    {
+        const usual = this.rhythm || this.period || 1 / 60
+        return this.isUneven ? Math.ceil(usual / this.period - 0.01) * this.period : usual
     }
 
     // A screen can only leave out whole images. The nearest even rhythm, rather a bit faster than much slower
@@ -517,7 +619,7 @@ export class Quality
         this.canRise = false
         // 11 milliseconds for one image, and half of them already gone before anything is drawn. 45, then 70, then 50 feels
         // much worse than 60 all the time. Fewer pixels wouldn't change it
-        if(this.isMobile && this.target && !this.isHeavy && (this.work > 6 || state.tries >= 2 || this.scale < 0.6))
+        if(this.isMobile && this.target && !this.isHeavy && (this.work > 6 || state.tries >= 2 || this.scale < 0.6 || this.sharp !== null))
         {
             this.isHeavy = true
             this.date = Date.now()
@@ -545,7 +647,7 @@ export class Quality
             state.isVain = true
             return change(this.tier, state.sharp)
         }
-        if(this.scale > 0.49)
+        if(this.canBlur && this.scale > 0.49)
             change(this.tier, Math.max(0.45, this.scale - 0.15))
     }
 
@@ -639,7 +741,7 @@ export class Quality
         // Long and short gaps on purpose: the average counts
         const { isUneven } = this
         const gaps = state.deltas, usual = this.rhythm || this.period || 1 / 60
-        const { kind, middle, late: share } = this.pressure = judge(gaps, usual, isUneven ? Math.ceil(usual / this.period - 0.01) * this.period : usual)
+        const { kind, middle, late: share } = this.pressure = judge(gaps, usual, this.longest)
         // Every third image late feels as slow as it is on average, though most of them are in time
         const isMissing = kind === 'missed' && !(this.period < SETTLE.fast)
         const frame = isUneven || isMissing ? time / length : middle
@@ -700,7 +802,7 @@ export class Quality
                     return
                 }
                 const least = this.sharpEnough
-                if(!state.isFed && !this.isBusy && this.scale > least + 0.04)
+                if(!state.isFed && !this.isBusy && this.canBlur && this.scale > least + 0.04)
                 {
                     state.sharp ??= this.scale
                     return change(this.tier, Math.max(least, this.scale - 0.15))
@@ -762,7 +864,7 @@ export class Quality
                 this.next = { tier: this.tier - 1, scale: 1 }
                 this.save()
             }
-            if(this.scale > 0.45)
+            if(this.canBlur)
             {
                 // One step, and then a look at what it was good for
                 state.probe = { sharp: this.scale, frame, late: share, count: 0, sum: 0, lates: 0 }
@@ -780,7 +882,7 @@ export class Quality
             state.tried = null
 
         // A bit sharper: at the start while the bike rests, or for the next visit after a long smooth ride
-        if(this.scale >= this.most || !this.canRise)
+        if(this.sharp !== null || this.scale >= this.most || !this.canRise)
             return
         const isResting = (this.game.physicalVehicle?.xzSpeed ?? 0) < 1
         if(isSettling && isResting && !state.tried && state.calm > 2.5)

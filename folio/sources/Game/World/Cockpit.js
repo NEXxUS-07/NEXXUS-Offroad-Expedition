@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { KN } from './Recovery/Line.js'
 import gsap from 'gsap'
+import { Menu } from '../Menu.js'
 import { Game } from '../Game.js'
 import { clamp } from '../utilities/maths.js'
 
@@ -191,7 +192,9 @@ export class Cockpit
             const { gear } = trail, at = SHIFTS.indexOf(gear), next = SHIFTS[clamp(at + step, 0, SHIFTS.length - 1)]
             next === gear || trail.setGear(next)
         }
-        const isShifting = (event) => event.shiftKey && kit.isOn && !this.game.isPanelOpen && !this.game.modals.current?.isOpen
+        // A panel or the menu came up in the middle: what the mouse does from then on is for that
+        const isCovered = () => this.game.isPanelOpen || this.game.modals.current?.isOpen || this.game.menu.state === Menu.OPEN || this.game.menu.state === Menu.OPENING
+        const isShifting = (event) => event.shiftKey && kit.isOn && !isCovered()
         let rolled = 0, last = 0, hand = null, held = - Infinity
         addEventListener('wheel', (event) =>
         {
@@ -225,7 +228,7 @@ export class Cockpit
             if(!hand)
                 return
             // Let go outside of the window
-            if(!(event.buttons & 2) || !kit.isOn)
+            if(!(event.buttons & 2) || !kit.isOn || isCovered())
                 return drop(false)
             event.stopImmediatePropagation()
             hand.x += event.movementX
@@ -246,7 +249,7 @@ export class Cockpit
             held = performance.now()
             isClick && !hasMoved && change(- 1)
         }
-        addEventListener('mouseup', (event) => { if(hand && event.button === 2) { event.stopImmediatePropagation(); drop(true) } }, true)
+        addEventListener('mouseup', (event) => { if(hand && event.button === 2) { event.stopImmediatePropagation(); drop(kit.isOn && !isCovered()) } }, true)
         addEventListener('blur', () => { hand && drop(false) })
         addEventListener('contextmenu', (event) => { (isShifting(event) || hand || performance.now() - held < 300) && event.preventDefault() }, true)
         inputs.events.on('engine', ({ active }) => { if(active && kit.isOn) kit.turnKey() })
@@ -569,7 +572,7 @@ export class Cockpit
         this.set('camera', chase.isDrone ? 'Drone' : { far: 'Trail', close: 'Close', low: 'Low', spot: 'Above', wheel: 'Wheels', underbody: 'Axles', front: 'Bonnet', interior: 'Cabin' }[chase.carView])
         this.set('key', isOff ? 'Start' : 'Engine')
         const { run } = trail
-        this.set('tows', run ? run.mode === 'explore' ? 'Expedition' : run.mode === 'extreme' ? run.tows ? 'Practice' : 'Extreme' : `Tows ${run.tows}` : 'Free ride')
+        this.set('tows', run ? run.drill ? 'Practice' : run.mode === 'explore' ? 'Expedition' : run.mode === 'extreme' ? run.tows ? 'Practice' : 'Extreme' : `Tows ${run.tows}` : 'Free ride')
         const states = { ...this.getStates(), view: chase.isFront || chase.isDrone }
         for(const name in states)
             acts[name].classList.toggle('is-on', !!states[name])

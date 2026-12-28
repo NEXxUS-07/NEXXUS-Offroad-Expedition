@@ -284,6 +284,7 @@ export class Rendering
         this.focus = this.focusPass.amount.value
 
         // Low: edges smoothed by one cheap pass
+        const smooth = (node) => fxaa(renderOutput(node, this.renderer.toneMapping, this.renderer.outputColorSpace))
         const outputs = [
             () =>
             {
@@ -293,24 +294,31 @@ export class Rendering
                     this.edges = smoothEdges(scenePassColor)
                     return grade(this.edges.node.add(this.bloomPass))
                 }
-                const node = grade(scenePassColor.add(this.bloomPass))
-                return fxaa(renderOutput(node, this.renderer.toneMapping, this.renderer.outputColorSpace))
+                return smooth(grade(scenePassColor.add(this.bloomPass)))
             },
-            () => grade(this.focusPass.add(this.bloomPass))
+            () => grade(this.focusPass.add(this.bloomPass)),
+            // Low without the pass over the edges, and High with it: only when chosen by hand
+            () => grade(scenePassColor.add(this.bloomPass)),
+            () => smooth(grade(this.focusPass.add(this.bloomPass)))
         ]
         const nodes = []
         const update = () =>
         {
-            const tier = this.game.quality.settings.focus ? 1 : 0
-            const node = nodes[tier] ??= outputs[tier]()
+            const { quality } = this.game, { isMobile, settings } = quality, hasFocus = settings.focus
+            this.smooth = quality.parts.smooth
+            // Four samples for a point need another start: until then the pass does it
+            const wish = this.smooth === 'fine' ? (quality.samples ? 'off' : 'fast') : this.smooth ?? (hasFocus ? 'off' : 'fast'), isSmooth = wish === 'fast'
+            const kind = isMobile ? 0 : hasFocus ? (isSmooth ? 3 : 1) : isSmooth ? 0 : 2
+            const node = nodes[kind] ??= outputs[kind]()
             if(node === this.postProcessing.outputNode)
                 return
             this.postProcessing.outputNode = node
-            this.postProcessing.outputColorTransform = tier === 1 || this.game.quality.isMobile
+            this.postProcessing.outputColorTransform = !isSmooth || isMobile
             this.postProcessing.needsUpdate = true
         }
         update()
         this.game.quality.events.on('tier', update)
+        this.game.quality.events.on('parts', update)
 
         // Debug
         if(this.game.debug.active)
@@ -378,8 +386,16 @@ export class Rendering
 
     resize()
     {
-        this.renderer.setSize(this.game.viewport.width, this.game.viewport.height)
-        this.renderer.setPixelRatio(this.game.viewport.pixelRatio)
+        // Each of the two makes the picture anew: only what is different
+        const { width, height, pixelRatio } = this.game.viewport, { size } = this
+        if(!size || size.width !== width || size.height !== height)
+        {
+            this.renderer.setDrawingBufferSize(width, height, pixelRatio)
+            Object.assign(this.renderer.domElement.style, { width: `${width}px`, height: `${height}px` })
+        }
+        else if(size.pixelRatio !== pixelRatio)
+            this.renderer.setPixelRatio(pixelRatio)
+        this.size = { width, height, pixelRatio }
         this.isResized = true
         this.refresh?.reset()
     }
@@ -392,7 +408,7 @@ export class Rendering
         const { amount } = this.focusPass
         // Given up last but one, when a phone is at its limit
         if(this.edges)
-            this.edges.amount.value = this.game.load.level < 3 ? 1 : 0
+            this.edges.amount.value = this.smooth === 'off' || this.smooth === 'fine' && this.game.quality.samples || !this.smooth && this.game.load.level >= 3 ? 0 : 1
         amount.value += ((this.game.view.chase.active ? 0 : this.focus) - amount.value) * (1 - Math.exp(- this.game.ticker.delta * 6.3))
 
         // this.renderer.render(this.game.scene, this.game.view.camera)

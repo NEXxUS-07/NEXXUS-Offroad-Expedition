@@ -26,6 +26,7 @@ import { Airfield } from './Airfield.js'
 import { VisitorWall } from './VisitorWall.js'
 import { Train } from './Train.js'
 import { Lighthouse } from './Lighthouse.js'
+import { Headquarters } from './Headquarters.js'
 import { Animals } from './Animals.js'
 import { Grid } from './Grid.js'
 import { Intro } from './Intro.js'
@@ -123,6 +124,8 @@ export class World
         this.lanterns = new Lanterns()
         await breathe()
         this.scenery = new Scenery()
+        await breathe()
+        this.headquarters = new Headquarters()
         await breathe()
         this.areas = new Areas()
         await this.areas.build()

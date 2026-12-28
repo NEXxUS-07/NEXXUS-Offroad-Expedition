@@ -1,0 +1,1 @@
+export{t as getSeat}from"./Seat-T_WW_tdF.js";

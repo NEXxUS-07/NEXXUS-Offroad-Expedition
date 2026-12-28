@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict'
+import { open } from './kit.mjs'
+
+const state = (run) => run(() =>
+{
+    const card = document.querySelector('.info-card'), { welcome, view, world } = game
+    return { isOpen: card.classList.contains('is-visible'), title: card.querySelector('h2').textContent, text: card.querySelector('p').textContent, acts: [ ...card.querySelectorAll('.acts button') ].map(button => button.textContent), state: welcome.state, film: !!view.flight.reel, step: welcome.school.isOn ? welcome.school.index : null, run: world.trail.run && { map: world.trail.run.map, state: world.trail.run.state } }
+})
+const until = (page, name, what, value, timeout = 45000) => page.waitForFunction(what, value, { timeout, polling: 50 }).catch(async () => { throw new Error(`${name}: ${JSON.stringify(await state((what) => page.evaluate(what)))}`) })
+const isShown = (title) => document.querySelector('.info-card.is-visible h2')?.textContent === title
+// The page again, as the next visit
+const come = async ({ page, run }) =>
+{
+    await page.reload()
+    await page.waitForFunction(() => { window.game?.warmup?.isReady && game.reveal.skip?.(); return window.game?.reveal?.step >= 2 && game.warmup.isReady }, null, { timeout: 90000 })
+    await run(() => { game.quality.follow = () => {}; game.rendering.render = () => {} })
+}
+
+const getPress = (page, isPhone) => async (words) =>
+{
+    const button = page.locator('.info-card .acts button', { hasText: words }).first()
+    // Nobody can press it in the first quarter of a second
+    await page.waitForTimeout(320)
+    isPhone ? await button.tap() : await button.click()
+}
+
+/**
+ * The first visit and the driving school. With keys and mouse, or with a finger
+ */
+export const visit = async (isPhone) =>
+{
+    const kit = await open({ isPhone, hash: '' }), { page, run } = kit, press = getPress(page, isPhone)
+    const film = await state(run)
+    assert.deepEqual([ film.film, film.isOpen ], [ true, false ], 'First the flight, alone')
+    // Any key or a tap ends it
+    isPhone ? await page.touchscreen.tap(400, 200) : await page.keyboard.press('Escape')
+    assert.equal((await state(run)).film, false, 'It can be left at once')
+    await until(page, 'welcome', isShown, 'Welcome to the expedition')
+    assert.deepEqual((await state(run)).acts, [ 'Driving school', 'First drive', 'Look around' ])
+    assert.equal(await run(() => document.querySelector('.info-card').contains(document.activeElement)), false, 'Nothing takes the focus')
+    for(const { width, height, x, y } of [ await page.locator('.info-card').boundingBox() ])
+        assert.ok(x >= 0 && y >= 0 && x + width <= page.viewportSize().width && y + height <= page.viewportSize().height, 'The card is on the screen')
+
+    // The school: gas, both sides, brake, one zone
+    if(isPhone)
+        await press('Driving school')
+    else
+        await page.waitForTimeout(320), await page.keyboard.press('Enter')
+    await until(page, 'school', () => game.welcome.school.index === 0 && !game.welcome.school.isWaiting)
+    const steps = await run(() =>
+    {
+        const { school } = game.welcome, seen = [ school.index ], { position } = game.player, z = position.z
+        const ride = (seconds, each) => test.go(seconds, () => { each(); return seen.at(- 1) === school.index || (seen.push(school.index), false) })
+        ride(8, () => { test.pads = { go: 0.6 } })
+        let time = 0
+        ride(12, () => { time += 1 / 60; const { xzSpeed } = game.physicalVehicle; test.pads = { go: xzSpeed < 1.6 ? 0.6 : 0, brake: xzSpeed > 3 ? 1 : 0, steer: Math.cos(time * 6) * 0.5 } })
+        ride(12, () => { test.pads = game.physicalVehicle.xzSpeed > 3.5 || test.isBraking ? (test.isBraking = true, { brake: 1 }) : { go: 0.7 } })
+        test.pads = {}
+        return { seen, off: Math.abs(position.z - z), x: position.x, sides: school.sides, done: school.done }
+    })
+    assert.deepEqual(steps.seen, [ 0, 1, 2, 3 ], `The steps follow the ride: ${JSON.stringify(steps)}`)
+    assert.deepEqual((await state(run)).acts, [ 'First drive', 'Done' ])
+    await press('Done')
+    assert.equal((await state(run)).isOpen, false)
+
+    kit.note = `${steps.seen.length} steps`
+    return kit
+}
+
+// The next visit: what is new, one after the other, and never twice
+export const news = async (isPhone) =>
+{
+    const kit = await open({ isPhone, hash: '', memory: { 'ride-welcome': '1' } }), { page, run } = kit, press = getPress(page, isPhone)
+    assert.equal((await state(run)).film, false, 'The flight is for the first visit')
+    await until(page, 'news', isShown, 'Expedition headquarters')
+    // The camera glides from the ride to the sign, also with few images a second: never by way of the middle of the map
+    const off = await run(() =>
+    {
+        const { flight } = game.view, { shot } = flight, camera = { position: flight.eye.clone().set(...shot.eye), quaternion: game.view.camera.quaternion.clone(), lookAt() {} }, was = { share: flight.share, eye: flight.eye.clone(), mark: flight.mark.clone() }, out = []
+        for(const delta of [ 1 / 60, 1 / 30, 0.1 ])
+        {
+            flight.share = 0
+            flight.mark.set(0, 0, 0)
+            flight.applyShot(camera, null, delta)
+            out.push(Math.hypot(flight.mark.x - shot.aim[0], flight.mark.z - shot.aim[2]))
+        }
+        flight.share = was.share
+        flight.eye.copy(was.eye)
+        flight.mark.copy(was.mark)
+        return out
+    })
+    assert.ok(off.every(value => value < 0.01), `The camera looks ${off} metres beside the headquarters`)
+    // The picture moves a few seconds and then stands still, and not at all for who wants it calm
+    const moves = () => run(() => document.querySelector('.info-card .preview').getAnimations({ subtree: true }).map(one => one.effect.getTiming().iterations))
+    const titles = []
+    for(let i = 0; i < 4; i++)
+    {
+        if(i === 1)
+            await page.emulateMedia({ reducedMotion: 'reduce' })
+        else if(i === 2)
+            await page.emulateMedia({ reducedMotion: 'no-preference' })
+        const all = i === 1 ? [] : (await page.waitForFunction(() => document.querySelector('.info-card .preview').getAnimations({ subtree: true }).length === 1).then(moves))
+        assert.ok(i === 1 ? !(await moves()).length : all[0] < 4, `Picture ${i}: ${all}`)
+        const { title, acts } = await state(run)
+        titles.push(title)
+        assert.ok(acts.includes('Try now') && acts.includes('Show me how'))
+        if(!i)
+        {
+            const { text } = await state(run)
+            await press('Show me how')
+            assert.notEqual((await state(run)).text, text)
+        }
+        assert.ok(await page.waitForFunction(() => document.querySelector('.info-card img').naturalWidth > 0, null, { timeout: 5000 }), 'It has its picture')
+        await press(i < 3 ? 'Next' : 'Done')
+    }
+    assert.equal(new Set(titles).size, 4)
+    assert.equal((await state(run)).isOpen, false)
+
+    // The diamonds nobody is at are one drawing, and the one somebody comes to moves by itself
+    const marks = () => run(() => { const { items, resting } = game.interactivePoints, near = items.filter(item => item.group.visible && item.isShown); return { near: near.length, resting: resting.count, own: near.filter(item => item.diamond.visible).length, isDrawn: resting.visible } })
+    await until(page, 'resting diamonds', () => { const { items, resting } = game.interactivePoints, near = items.filter(item => item.group.visible && item.isShown); return near.length > 5 && resting.count === near.length })
+    assert.equal((await marks()).own, 0)
+    await run(() => { game.interactivePoints.items.find(item => item.isResting && item.group.visible).reveal() })
+    await page.waitForTimeout(300)
+    const open_ = await marks()
+    assert.deepEqual([ open_.own, open_.resting, open_.isDrawn ], [ 1, open_.near - 1, true ])
+    await run(() => { game.interactivePoints.items.find(item => item.state === 4).conceal() })
+    await until(page, 'all rest again', () => { const { items, resting } = game.interactivePoints; return items.every(item => !item.isShown || item.isResting) && !items.some(item => item.diamond.visible) && resting.count > 5 })
+
+    // Again from the board, as often as wanted. Not by who races past, and once for two taps
+    assert.deepEqual(await run(async () =>
+    {
+        const { headquarters } = game.world, { physicalVehicle } = game, speed = physicalVehicle.xzSpeed, done = []
+        physicalVehicle.xzSpeed = 9
+        done.push(headquarters.press('news'))
+        physicalVehicle.xzSpeed = speed
+        done.push(headquarters.press('news'), headquarters.press('news'))
+        return done
+    }), [ false, true, false ])
+    await until(page, 'news from the board', isShown, 'Expedition headquarters')
+    await press('Skip')
+    await come(kit)
+    await page.waitForTimeout(3500)
+    assert.equal((await state(run)).isOpen, false, 'Not a second time, and nothing is asked for nothing')
+    kit.note = titles.join(', ')
+    return kit
+}
+
+// Who has driven before: two presses on a drive are one drive, and away in the middle of it is not the end of it
+export const back = async (isPhone) =>
+{
+    const kit = await open({ isPhone, hash: '', memory: { 'ride-welcome': '1', 'ride-news': '9.8' } }), { page, run } = kit, press = getPress(page, isPhone)
+    const drives = await run(() =>
+    {
+        const { trail } = game.world, { start } = trail, { welcome } = game
+        let count = 0
+        trail.start = (...all) => { count++; return start.apply(trail, all) }
+        welcome.drive(welcome.first)
+        welcome.drive(welcome.first)
+        return count
+    })
+    assert.equal(drives, 1)
+    await until(page, 'first drive', () => game.world.trail.run?.state === 'running')
+    assert.deepEqual(await run(() => { const { map, stage, mode, isNight } = game.world.trail.run; return [ map, stage, mode, isNight, game.world.trail.records.choice.car ] }), [ 'peak', 0, 'explore', false, 'ridge' ])
+
+    // Away in the middle of a drive, from the second checkpoint on it can go on: with the same fuel, damage and tyres
+    const left = await run(() =>
+    {
+        const { trail } = game.world
+        trail.run.saved = [ 0, 1 ]
+        trail.run.keep = trail.map.checks[1]
+        Object.assign(trail, { fuel: 0.137, damage: 0.31, psi: 14, goal: 14, gear: 'L-', locks: 2, corners: [ 0.2, 0, 0.4, 0 ] })
+        game.physicalVehicle.car.items[2].isFlat = true
+        game.resume.keepLater()
+        return { at: Math.round(trail.run.keep), choice: { ...trail.records.choice } }
+    })
+    await come(kit)
+    await until(page, 'welcome back', isShown, 'Welcome back')
+    assert.deepEqual((await state(run)).acts, [ 'Continue', 'From the start', 'Change setup' ])
+    await press('Continue')
+    await until(page, 'continued', () => game.world.trail.run?.state === 'running')
+    const now = await run(() => { const { trail } = game.world; return { keep: trail.run.keep, fuel: trail.fuel, damage: trail.damage, tyres: [ trail.psi, trail.goal, trail.corners, trail.repair.flats ], train: [ trail.gear, trail.locks ], saved: localStorage.getItem('ride-checkpoint') } })
+    assert.equal(now.keep, left.at)
+    assert.ok(now.fuel <= 0.1371 && now.fuel > 0.12, `The fuel is what it was: ${now.fuel}`)
+    assert.ok(Math.abs(now.damage - 0.31) < 0.02, `So is the damage: ${now.damage}`)
+    assert.deepEqual(now.tyres, [ 14, 14, [ 0.2, 0, 0.4, 0 ], [ 2 ] ], 'So are the tyres')
+    assert.deepEqual(now.train, [ 'L-', 2 ], 'So are the gear and the locks')
+    assert.equal(now.saved, null, 'It is taken up once')
+    kit.note = `back at ${left.at} m with ${Math.round(now.fuel * 100)} % fuel`
+    return kit
+}
+
+/**
+ * One obstacle alone: the same start again and again, a result from the car, and nothing else is touched
+ */
+export const practice = async (map, name, isPhone = false) =>
+{
+    const kit = await open({ isPhone, hash: '#skip' }), { page, run } = kit
+    await run((map) => { game.world.trail.practice.choose(map) }, map)
+    const button = page.locator('.practice-panel.is-open .list button', { hasText: name }).first()
+    await button.waitFor()
+    const before = await run(() => ({ records: JSON.stringify(game.world.trail.records), coins: game.upgrades.coins, store: JSON.stringify(Object.keys(localStorage).filter(key => key !== 'ride-practice').sort()) }))
+    isPhone ? await button.tap() : await button.click()
+    await until(page, 'practice', () => game.world.trail.run?.state === 'running', null, 100000)
+    await run(() =>
+    {
+        const { trail } = game.world, { position } = game.player
+        test.car = () => ({ fuel: trail.fuel, damage: trail.damage, metres: Math.round(trail.metres), corners: [ ...trail.corners ], flats: trail.repair.flats.length, time: trail.run.time, meter: trail.practice.meter.time })
+        test.ride = (seconds) => test.go(seconds, () =>
+        {
+            const aim = trail.getPlace(trail.metres + 5), { forward, forwardSpeed } = game.physicalVehicle, x = aim.x - position.x, z = aim.z - position.z
+            test.pads = { go: forwardSpeed < 2.2 ? 0.8 : 0.1, steer: Math.max(- 1, Math.min(1, - Math.atan2(forward.x * z - forward.z * x, forward.x * x + forward.z * z) * 2)) }
+            return trail.run?.state === 'running'
+        })
+        test.hold()
+    })
+    // The curtain in between runs by the clock of the page, the ride by that of the test
+    const goBack = async (act) =>
+    {
+        await run(act)
+        for(let i = 0; i < 60 && await run(() => { test.pads = {}; test.go(0.1); return game.world.trail.isTowing }); i++)
+            await page.waitForTimeout(150)
+        return run(() => { test.go(1.5); return test.car() })
+    }
+    const first = await run(() => { test.go(1.5); const car = test.car(); test.ride(3); return car })
+    // Everything that can be worse is worse, then back by hand
+    const again = await goBack(() => { const { trail } = game.world; Object.assign(trail, { fuel: 0.2, damage: 0.6, corners: [ 0.5, 0, 0, 0.5 ] }); trail.tow() })
+    const tries = await run(() => { const { trail } = game.world; test.ride(90); return { state: trail.run?.state, result: trail.practice.result, metres: trail.metres, to: trail.run?.to } })
+    for(const one of [ first, again ])
+        assert.ok(one.fuel > 0.99 && one.damage < 0.02 && !one.flats && one.corners.every(value => value < 0.02), `A whole car: ${JSON.stringify(one)}`)
+    assert.ok(Math.abs(first.metres - again.metres) <= 1, `The same start: ${JSON.stringify([ first, again ])}`)
+    assert.ok(tries.result?.isDone, `Through it: ${JSON.stringify(tries)}`)
+    const card = await state(run)
+    assert.ok(card.isOpen && card.acts.includes('Again') && card.title.startsWith(name), JSON.stringify(card))
+    const after = await run(() => ({ records: JSON.stringify(game.world.trail.records), coins: game.upgrades.coins, store: JSON.stringify(Object.keys(localStorage).filter(key => key !== 'ride-practice').sort()) }))
+    assert.deepEqual(after, before, 'No star, coin or record moves')
+    const own = await run(() => JSON.parse(localStorage.getItem('ride-practice')))
+    assert.equal(own[map][name].tries, 1)
+    // Again at once, then away: nothing of it is left
+    await page.waitForTimeout(300)
+    await goBack(() => { game.welcome.card.press(0) })
+    assert.equal(await run(() => game.world.trail.run?.state), 'running')
+    await run(() => { game.world.trail.practice.leave(); test.go(1); return null })
+    assert.deepEqual(await run(() => [ game.world.trail.run, document.documentElement.classList.contains('is-drill'), document.querySelector('.info-card').classList.contains('is-visible') ]), [ null, false, false ])
+    const { time, clean, spin } = tries.result
+    kit.note = `${map} ${name}: ${time} s, ${clean} % clean, wheelspin ${spin} %`
+    return kit
+}

@@ -1,3 +1,4 @@
+import { isOutside } from '../../data/headquarters.js'
 import * as THREE from 'three/webgpu'
 import { color } from 'three/tsl'
 import { uniform } from '../utilities/uniform.js'
@@ -12,7 +13,7 @@ export class Bushes
 
         this.colorANode = uniform(color('#b4b536'))
         this.colorBNode = uniform(color('#d8cf3b'))
-        this.foliage = new Foliage(this.game.resources.bushesReferences.scene.children, this.colorANode, this.colorBNode)
+        this.foliage = new Foliage(this.game.resources.bushesReferences.scene.children.filter(isOutside), this.colorANode, this.colorBNode)
 
         // Debug
         if(this.game.debug.active)

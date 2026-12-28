@@ -203,7 +203,7 @@ export class Flow
     update(delta)
     {
         const { trail, game, element } = this, { run } = trail, { physicalVehicle: vehicle } = game
-        const isOn = run?.state === 'running' && trail.truck.isOn && !game.party?.watch.isOn
+        const isOn = run?.state === 'running' && !run.drill && trail.truck.isOn && !game.party?.watch.isOn
         if(isOn !== this.isOn)
         {
             this.isOn = isOn

@@ -9,7 +9,7 @@ const store = () =>
     const items = {}
     return Object.defineProperties(items, Object.fromEntries(Object.entries({
         getItem: (key) => items[key] ?? null, setItem: (key, value) => { items[key] = String(value) }, removeItem: (key) => { delete items[key] }
-    }).map(([ name, value ]) => [ name, { value } ])))
+    }).map(([ name, value ]) => [ name, { value, configurable: true } ])))
 }
 globalThis.localStorage = store()
 const own = { a: store(), b: store() }
@@ -39,6 +39,50 @@ test('a seat whose tab is gone is offered, one that is still in use is not', () 
     })
     later(16 * 60000, () => assert.equal(on('b', seats.getSeat), null))
     assert.equal(Object.keys(localStorage).length, 0)
+})
+
+test('a full storage does not cost the seat of the tab before', () =>
+{
+    on('a', () => seats.keepSeat({ room: '44444', name: 'a', drive: { map: 'peak' } }))
+    later(8000, () =>
+    {
+        const seat = on('b', seats.getSeat), { setItem } = localStorage
+        Object.defineProperty(localStorage, 'setItem', { value: () => { throw new DOMException('full', 'QuotaExceededError') }, configurable: true })
+        try { on('b', () => seats.takeSeat({ room: seat.room, name: 'a', drive: seat.drive }, seat.key)) }
+        finally { Object.defineProperty(localStorage, 'setItem', { value: setItem, configurable: true }) }
+        assert.equal(on('b', seats.getSeat)?.room, '44444')
+        on('b', () => seats.takeSeat({ room: seat.room, name: 'a', drive: seat.drive }, seat.key))
+        assert.equal(Object.keys(localStorage).length, 1)
+        on('b', () => seats.keepSeat(null))
+    })
+    assert.equal(Object.keys(localStorage).length, 0)
+})
+
+test('a duplicated tab is another rider, a reload and the way back are the same one', async () =>
+{
+    const { claimTab } = await import('../sources/Game/Party/tab.js')
+    const open = (storage, type = 'navigate') =>
+    {
+        const on = {}, page = { performance: { getEntriesByType: () => [ { type } ] }, addEventListener: (name, act) => { on[name] = act } }
+        return { isCopy: claimTab(page, storage), on }
+    }
+    const names = (storage) => [ storage.getItem('ride-tab'), storage.getItem('ride-session') ], one = store()
+    const first = open(one)
+    one.setItem('ride-tab', 'aaaa')
+    one.setItem('ride-session', '{"id":"x"}')
+    // The browser copies everything while the first one is still there
+    const copy = store()
+    for(const key of Object.keys(one))
+        copy.setItem(key, one[key])
+    assert.deepEqual([ first.isCopy, open(copy).isCopy, names(copy), names(one) ], [ false, true, [ null, null ], [ 'aaaa', '{"id":"x"}' ] ])
+    // Reloaded, by the browser or by the game, and back from another site
+    first.on.pagehide()
+    assert.equal(open(one, 'reload').isCopy, false)
+    assert.equal(open(one, 'reload').isCopy, false)
+    const again = open(one, 'reload')
+    again.on.pagehide()
+    assert.equal(open(one).isCopy, false)
+    assert.deepEqual(names(one), [ 'aaaa', '{"id":"x"}' ])
 })
 
 test('the seat of the version before is still found', () =>

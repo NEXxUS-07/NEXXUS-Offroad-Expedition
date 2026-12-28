@@ -328,7 +328,7 @@ export class WaterSurface
         // Quality
         const update = () =>
         {
-            const output = this.game.quality.settings.focus ? blurredOutput : baseOutput
+            const output = this.game.quality.hasClearWater ? blurredOutput : baseOutput
             if(output === material.outputNode)
                 return
             material.outputNode = output
@@ -336,6 +336,7 @@ export class WaterSurface
         }
         update()
         this.game.quality.events.on('tier', update)
+        this.game.quality.events.on('parts', update)
 
         // const baseOutput = material.outputNode
         // material.outputNode = Fn(() =>

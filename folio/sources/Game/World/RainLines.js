@@ -232,7 +232,7 @@ export class RainLines
         this.mesh.renderOrder = 1
         this.game.scene.add(this.mesh)
         // Half the drops on phones
-        const update = () => { this.geometry.setDrawRange(0, this.count * 6 * (this.game.quality.level === 0 ? 1 : 0.45) | 0) }
+        const update = () => { this.geometry.setDrawRange(0, this.count * 6 * (this.game.quality.parts.weather ?? (this.game.quality.level === 0 ? 1 : 0.45)) | 0) }
         update()
         this.game.quality.events.on('change', update)
     }

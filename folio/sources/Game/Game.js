@@ -22,6 +22,7 @@ import { Culling } from './Culling.js'
 import { Fog } from './Fog.js'
 import { DayCycles } from './Cycles/DayCycles.js'
 import { Weather } from './Weather.js'
+import { Welcome } from './Welcome.js'
 import { Resume } from './Resume.js'
 import { Climate } from './Climate.js'
 import { Noises } from './Noises.js'
@@ -101,7 +102,7 @@ export class Game
     {
         try
         {
-            const response = await fetch(`terrain/heights.bin?cb=11${tries ? `&again=${Date.now()}` : ''}`, { signal: AbortSignal.timeout(12000 * (tries + 1)) })
+            const response = await fetch(`terrain/heights.bin?cb=12${tries ? `&again=${Date.now()}` : ''}`, { signal: AbortSignal.timeout(12000 * (tries + 1)) })
             if(!response.ok)
                 throw new Error('No heights')
             return await response.arrayBuffer()
@@ -167,7 +168,7 @@ export class Game
             [ 'bikeColorTexture', 'bike/color.webp?cb=1', 'texture', (resource) => { resource.flipY = false; resource.colorSpace = THREE.SRGBColorSpace; resource.anisotropy = 8 } ],
             [ 'bikeSurfaceTexture', 'bike/orm.webp?cb=1', 'texture', (resource) => { resource.flipY = false; resource.anisotropy = 4 } ],
             [ 'bikeDecalsTexture', 'bike/decals.webp?cb=1', 'texture', (resource) => { resource.flipY = false; resource.colorSpace = THREE.SRGBColorSpace; resource.anisotropy = 16 } ],
-            [ 'terrainTexture', 'terrain/terrain-large.webp?cb=10', 'texture', (resource) => { resource.flipY = false; resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
+            [ 'terrainTexture', 'terrain/terrain-large.webp?cb=11', 'texture', (resource) => { resource.flipY = false; resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
             [ 'floorSlabsTexture',                     `floor/slabs.${compressedTextureExtension}`,                                     compressedTextureFormat, (resource) => { resource.wrapS = THREE.RepeatWrapping; resource.wrapT = THREE.RepeatWrapping; resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
             [ 'birchTreesVisualModel',                 `birchTrees/birchTreesVisual${compressedModelSuffix}.glb${cb}`,                       'gltf' ],
             [ 'birchTreesReferencesModel',             `birchTrees/birchTreesReferences${compressedModelSuffix}.glb${cb}`,                   'gltf' ],
@@ -177,6 +178,7 @@ export class Game
             [ 'cherryTreesReferencesModel',            `cherryTrees/cherryTreesReferences${compressedModelSuffix}.glb${cb}`,                 'gltf' ],
             [ 'sceneryModel',                          `scenery/scenery${compressedModelSuffix}.glb${cb}`,                                   'gltf' ],
             [ 'areasModel',                            `areas/areas${compressedModelSuffix}.glb?cb=2`,                                       'gltf' ],
+            [ 'headquartersModel', 'headquarters/headquarters.glb?cb=1', 'gltf', undefined, 'optional' ],
             [ 'poleLightsModel',                       `poleLights/poleLights${compressedModelSuffix}.glb${cb}`,                             'gltf' ],
             [ 'whisperFlameTexture',                   `whispers/whisperFlame.${compressedTextureExtension}${cb}`,                           compressedTextureFormat, (resource) => { resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
             [ 'satanStarTexture',                      `areas/satanStar.${compressedTextureExtension}${cb}`,                                 compressedTextureFormat, (resource) => { resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
@@ -212,7 +214,7 @@ export class Game
             [ 'paletteTexture',             `palette.${compressedTextureExtension}${cb}`,                   compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; resource.colorSpace = THREE.SRGBColorSpace; } ],
 
         ])
-        this.respawns = new Respawns(import.meta.env.VITE_PLAYER_SPAWN || 'landing')
+        this.respawns = new Respawns(import.meta.env.VITE_PLAYER_SPAWN || 'headquarters')
         this.view = new View()
         this.stick = new Stick()
         this.controls = new Controls()
@@ -309,6 +311,7 @@ export class Game
         await breathe()
         this.climate = new Climate()
         this.resume = new Resume()
+        this.welcome = new Welcome()
         Rescue.run(this.notifications)
         await breathe()
 

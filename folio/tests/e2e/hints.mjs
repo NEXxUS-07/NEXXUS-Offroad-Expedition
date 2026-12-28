@@ -174,6 +174,28 @@ export const mouseGears = async () =>
     await page.waitForTimeout(200)
     assert.equal(await gear(), 'L+')
     await page.keyboard.up('Shift')
+    // Something opens while the lever is held: from then on the mouse belongs to that, and the gear stays
+    for(const [ name, show, hide ] of [
+        [ 'panel', () => { game.isPanelOpen = true }, () => { game.isPanelOpen = false } ],
+        [ 'menu', () => { game.menu.open('options') }, () => { game.menu.close() } ]
+    ])
+    {
+        await run(() => { game.world.trail.setGear('A') })
+        await page.mouse.move(x, y)
+        await page.keyboard.down('Shift')
+        await page.mouse.down({ button: 'right' })
+        await run(show)
+        await page.mouse.move(x, y + 40, { steps: 8 })
+        assert.equal(await gear(), 'A', `${name}: the mouse still moves the lever`)
+        await page.mouse.up({ button: 'right' })
+        assert.equal(await gear(), 'A', `${name}: letting go is no click`)
+        await page.mouse.wheel(0, 120)
+        await page.waitForTimeout(200)
+        assert.equal(await gear(), 'A', `${name}: the wheel still moves the lever`)
+        await page.keyboard.up('Shift')
+        await run(hide)
+        await page.waitForFunction(() => game.menu.state === game.menu.constructor.CLOSED && !game.isPanelOpen)
+    }
     assert.equal(await run(() => document.querySelector('.gate.is-held')), null)
     assert.deepEqual(kit.problems, [])
     kit.note = 'A N R N L L+ A with the mouse, a click and the wheel as before'

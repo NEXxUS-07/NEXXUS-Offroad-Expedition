@@ -83,7 +83,7 @@ export class OffroadPanel
                     <div class="stages"></div>
                     <p class="route"></p>
                     <p class="note" role="status"></p>
-                    <div class="row"><button class="night" data-night aria-pressed="false">${icon('<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>')}<span>Night</span></button><button class="night" data-practice aria-pressed="false">${icon('<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4.500h4.500"/>')}<span>Practice</span></button><button class="car" data-garage>${ARROW}<span>Garage</span></button><button class="go" data-start>Start</button></div>
+                    <div class="row"><button class="night" data-night aria-pressed="false">${icon('<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>')}<span>Night</span></button><button class="night" data-practice aria-pressed="false">${icon('<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4.500h4.500"/>')}<span>Practice</span></button><button class="night" data-drills>${icon('<path d="M3 18h18M6 18l4-9 3 5 2-3 3 7"/>')}<span>Obstacles</span></button><button class="car" data-garage>${ARROW}<span>Garage</span></button><button class="go" data-start>Start</button></div>
                 </div>
             </div>`
         this.game.domElement.append(element)
@@ -117,6 +117,12 @@ export class OffroadPanel
                 return this.go()
             if('night' in rest)
                 this.choice.isNight = !this.choice.isNight
+            else if('drills' in rest)
+            {
+                const { map } = this.choice
+                this.hide()
+                return import('./PracticePanel.js').then(({ PracticePanel }) => { PracticePanel.show(map) })
+            }
             else if('practice' in rest)
                 this.choice.isPractice = !this.choice.isPractice
             else if('garage' in rest)

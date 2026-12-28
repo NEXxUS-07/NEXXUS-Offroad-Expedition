@@ -240,7 +240,9 @@ export class Foliage
         this.mesh.userData.places = this.instanceMatrix.array.slice()
 
         // Only draw what can be seen
-        this.game.culling.add([ { mesh: this.mesh, attribute: this.instanceMatrix } ], this.instanceMatrix.array.slice(), this.transformMatrices.map(matrix => matrix.getMaxScaleOnAxis() * 1.6), [ this.originsAttribute ])
+        const item = this.game.culling.add([ { mesh: this.mesh, attribute: this.instanceMatrix } ], this.instanceMatrix.array.slice(), this.transformMatrices.map(matrix => matrix.getMaxScaleOnAxis() * 1.6), [ this.originsAttribute ])
+        // Bushes can be left out by choice. The leaves of a tree belong to its trunk
+        item.isPlant = !this.seeThrough
     }
 
     update()

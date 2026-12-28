@@ -105,8 +105,8 @@ export class Grass
     // Full, or fewer and wider blades on a phone that is already at its limit
     setDensity()
     {
-        const { isMobile, scale } = this.game.quality
-        const density = Math.min(isMobile && scale < 0.65 ? 0.5 : 1, this.game.load.step.grass)
+        const { isMobile, scale, sharp, parts } = this.game.quality
+        const density = parts.plants ?? Math.min(isMobile && scale < 0.65 && sharp === null ? 0.5 : 1, this.game.load.step.grass)
         this.geometry.setDrawRange(0, Math.floor(this.count * density) * 3)
         if(this.bladeWidth)
             this.bladeWidth.value = 0.1 * (1 + this.surfaceOverflow * 0.4) / Math.sqrt(density)

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { ride } from './help/pace.mjs'
 import { judge } from '../sources/data/pressure.js'
 import { Sea } from '../sources/Game/Worlds/sea-math.js'
@@ -156,4 +157,46 @@ test('The sea: hidden only where the ground covers all of its sheet or behind th
     sea.clear()
     assert.equal(sea.isSeen(0, 0, 40, all), true)
     assert.equal(new Sea(() => NaN, 0).isSeen(0, 0, 5, all), true)
+})
+
+// The limiter of Rendering.js itself, with a trembling clock. Rendering.js needs a browser, so only this method is taken out of it
+const limiter = new Function(`return function ${/^    (isTooSoon\(time\)\s*\{[\s\S]*?^    \})/m.exec(readFileSync(new URL('../sources/Game/Rendering.js', import.meta.url), 'utf8'))[1]}`)()
+
+test('Images per second as chosen, on every usual screen: 60 on 144 is 60, not 72', () =>
+{
+    const quality = ride({ gap: even, seconds: 1 }).quality
+    quality.watch = () => {}
+    for(const hertz of [ 60, 75, 90, 100, 120, 144, 165, 240 ])
+        for(const cap of [ 30, 60, 90, 120 ])
+        {
+            quality.chooseRate(cap)
+            quality.period = 1 / hertz
+            const rendering = { game: { quality }, isTooSoon: limiter }
+            let seed = 7, count = 0, last = null, longest = 0
+            for(let i = 0; i < hertz * 20; i++)
+            {
+                seed = seed * 16807 % 2147483647
+                const time = 1e6 + i * 1000 / hertz + (seed / 2147483647 - 0.5) * 1.2
+                if(rendering.isTooSoon(time))
+                    continue
+                longest = Math.max(longest, last === null ? 0 : time - last)
+                last = time
+                count++
+            }
+            const wanted = Math.min(cap, hertz), shown = count / 20
+            assert.ok(Math.abs(shown - wanted) <= wanted * 0.031, `${cap} on ${hertz}: ${shown}`)
+            // No gap is longer than the next image of the screen
+            assert.ok(longest < Math.ceil(hertz / wanted - 0.04) * 1000 / hertz + 1.4, `${cap} on ${hertz}: a gap of ${longest}`)
+        }
+})
+
+test('Long and short gaps of a chosen number of images are no missed ones', () =>
+{
+    for(const [ hertz, target ] of [ [ 75, 60 ], [ 144, 60 ], [ 144, 90 ], [ 165, 90 ], [ 100, 90 ], [ 240, 90 ] ])
+    {
+        let due = 0, at = 0
+        const gap = () => { const from = at; due += 1000 / target; do at += 1000 / hertz; while(at < due - 500 / hertz); return at - from }
+        const { sizes, load, quality } = ride({ hertz, gap, saved: { 'ride-graphics': JSON.stringify({ version: 10, learned: 1, scale: 1, target }) } })
+        assert.deepEqual([ sizes, load.level, quality.target ], [ [], 0, target ], `${target} on ${hertz}`)
+    }
 })

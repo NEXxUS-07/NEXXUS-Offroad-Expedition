@@ -37,6 +37,7 @@ export class Map
         { name: 'Cookie', respawnName: 'cookie', offset: { x: -0.01, y: -0.005 } },
         { name: 'Lab', respawnName: 'lab', offset: { x: -0.015, y: 0 } },
         { name: 'Landing', respawnName: 'landing', offset: { x: 0.01, y: 0 } },
+        { name: 'Headquarters', icon: 'flag', respawnName: 'headquarters', isNew: true, offset: { x: 0, y: 0 } },
         { name: 'Projects', respawnName: 'projects', offset: { x: 0, y: -0.01 } },
         { name: 'Social', respawnName: 'social', offset: { x: -0.005, y: -0.02 } },
         { name: 'Canyon race and bombs', icon: 'flame', respawnName: 'desert', offset: { x: 0.05, y: -0.015 } },

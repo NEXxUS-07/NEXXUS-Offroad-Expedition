@@ -50,6 +50,7 @@ export class Culling
         this.small = Math.max(this.minSize, this.game.load.step.small)
         this.time = (this.time ?? 0) + this.game.ticker.delta
 
+        const plants = this.game.quality.parts.plants ?? 1
         const place = this.game.worlds?.current?.item.name ?? null
         for(const item of this.items)
         {
@@ -63,6 +64,7 @@ export class Culling
                 continue
             }
             item.isAway = false
+            item.share = item.isPlant ? plants : 1
             const { visible, count } = item
             if(item.isDirty || !item.places)
                 this.setPlaces(item)
@@ -134,8 +136,11 @@ export class Culling
         }
     }
 
-    isSeen({ places }, i, room)
+    isSeen({ places, share }, i, room)
     {
+        // Always the same ones, spread evenly
+        if(share < 1 && i * 0.618034 % 1 >= share)
+            return false
         const { eye, small } = this, at = i * 4, x = places[at], y = places[at + 1], z = places[at + 2], radius = places[at + 3], reach = radius + room
         const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, away = dx * dx + dy * dy + dz * dz, most = eye.far + reach
         if(away >= most * most && (x - eye.fx) ** 2 + (z - eye.fz) ** 2 >= eye.area)

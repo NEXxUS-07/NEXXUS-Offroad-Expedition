@@ -124,8 +124,15 @@ const replay = async (kit, map, kind, at, isQuick) =>
         trail.settle()
         trail.box.reset()
         Object.assign(trail, { index: Math.floor(at / 3), metres: at, damage: 0, fuel: 1 })
+        // Nor a bent axle of the drive before
+        trail.corners.fill(0)
         test.pads = {}
-        test.go(1.5)
+        // Put down anywhere, the first step of the physics is the same: nothing of where the car stood before may turn it
+        test.go(1 / 60)
+        const { x: rx, y: ry, z: rz } = body.angvel(), kick = [ rx, ry, rz ], first = JSON.stringify({ steps: game.ticker.steps.count, left: game.ticker.steps.left, place: Object.values(body.translation()), state: game.player.state, wheels: vehicle.car.items.map(wheel => [ wheel.inContact, wheel.length, wheel.load, wheel.clog, wheel.damp ]) })
+        test.go(1.5 - 1 / 60)
+        const solid = () => game.physics.world.colliders.len(), bare = solid()
+        let more = 0
         felt.length = 0
         let least = Infinity, most = 0, wasThere = false
         test.go(16, () =>
@@ -143,14 +150,18 @@ const replay = async (kit, map, kind, at, isQuick) =>
                         least = Math.min(least, Math.hypot(state.x - position.x, state.z - position.z))
                         most = Math.max(most, Math.hypot(state.x - position.x, state.z - position.z))
                     }
+            more = Math.max(more, solid() - bare)
             wasThere ||= hazards.snake.some(mesh => mesh.visible) || hazards.nuts.some(nut => nut.isOn)
         })
-        return { path, felt: [ ...felt ], damage: trail.damage, wasThere, least, metres: trail.metres, why: JSON.stringify([ hazards.next, hazards.active?.kind, hazards.active?.head, trail.isLive, trail.run?.state ]) }
+        return { path, kick, how: first, more, felt: [ ...felt ], damage: trail.damage, wasThere, least, metres: trail.metres, why: JSON.stringify([ hazards.next, hazards.active?.kind, hazards.active?.head, trail.isLive, trail.run?.state ]) }
     }, [ kind, isThere, at, isQuick ])
     await drive(false)
     const first = await drive(false), without = await drive(false), here = await drive(true)
     assert.ok(here.wasThere, `${kind} at ${at}: nothing came, drove to ${here.metres.toFixed(0)}, ${here.why}`)
     assert.deepEqual(here.felt, [], `${kind} can be felt by the car`)
+    for(const one of [ first, without, here ])
+        assert.ok(one.kick.every((value, i) => Math.abs(value - first.kick[i]) < 0.001), `${kind}: put down with ${one.kick.map(value => value.toFixed(4))}, before with ${first.kick.map(value => value.toFixed(4))}\n${one.how}\n${first.how}`)
+    kind !== 'nuts' && assert.equal(here.more, without.more, `${kind}: something solid came with it`)
     // Rough ground makes no two drives the same to the centimetre: the two without it say how much. A push would be metres
     const getApart = (one, two) => one.path.reduce((most, value, i) => Math.max(most, Math.abs(value - two.path[i])), 0), own = getApart(first, without), apart = Math.min(getApart(here, without), getApart(here, first))
     assert.ok(apart <= Math.max(3, own * 1.25), `${kind}: the same drive is ${apart.toFixed(4)} m apart, ${own.toFixed(4)} without it`)

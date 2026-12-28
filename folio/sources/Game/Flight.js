@@ -21,6 +21,68 @@ export class Flight
         this.base = new THREE.Quaternion()
         this.offset = new THREE.Vector3()
         this.aim = new THREE.Vector3()
+        this.shot = null            // A place the camera looks at from elsewhere, see show()
+        this.share = 0              // Of it, the rest is the usual camera
+        this.eye = new THREE.Vector3()
+        this.mark = new THREE.Vector3()
+    }
+
+    /**
+     * Somewhere else for a moment: { eye, aim }, both [x, y, z]. From one to the next it glides, and without one it comes back to the ride.
+     * Null for who wants no motion: then nothing moves at all
+     */
+    show(shot)
+    {
+        if(shot && matchMedia('(prefers-reduced-motion: reduce)').matches)
+            return false
+        this.shot = shot
+        return true
+    }
+
+    // Several of them, one after the other. Riding off, any key or a tap ends it, see Welcome.js
+    film(shots, end)
+    {
+        if(!this.show(shots[0]))
+            return false
+        this.isOn = false
+        this.share = 1
+        this.eye.set(...shots[0].eye)
+        this.mark.set(...shots[0].aim)
+        this.reel = { shots, end, time: 0, at: 0 }
+        return true
+    }
+
+    endFilm()
+    {
+        const { reel } = this
+        this.reel = this.shot = null
+        reel?.end?.()
+    }
+
+    applyShot(camera, focus, delta)
+    {
+        const { reel } = this
+        if(reel && (reel.time += delta) > reel.shots[reel.at].seconds)
+        {
+            reel.time = 0
+            ++reel.at < reel.shots.length ? this.shot = reel.shots[reel.at] : this.endFilm()
+        }
+        // The first image of it, however long that one took: by its share, less than 38 images a second glided in from the middle of the map
+        const isFirst = !this.share
+        this.share = Math.max(0, Math.min(1, this.share + (this.shot ? delta / 1.3 : - delta / 1.5)))
+        if(!this.share)
+            return
+        if(this.shot)
+        {
+            const { eye, aim } = this.shot, ease = isFirst ? 1 : 1 - Math.exp(- delta * (reel ? 1.1 : 2.6))
+            this.eye.lerp(this.offset.set(...eye), ease)
+            this.mark.lerp(this.offset.set(...aim), ease)
+        }
+        const k = this.share * this.share * (3 - 2 * this.share)
+        this.base.copy(camera.quaternion)
+        camera.position.lerp(this.eye, k)
+        camera.lookAt(this.mark)
+        camera.quaternion.slerp(this.base, 1 - k)
     }
 
     start()
@@ -34,9 +96,15 @@ export class Flight
 
     apply(camera, focus)
     {
+        const { ticker, physicalVehicle, tour, plane } = this.game, delta = Math.min(ticker.delta, 0.1)
+        if(this.shot || this.share)
+        {
+            if(tour?.isActive || plane?.isActive || this.game.worlds?.current)
+                this.reel = this.shot = null, this.share = 0
+            this.applyShot(camera, focus, delta)
+        }
         if(!this.isOn)
             return
-        const { ticker, physicalVehicle, tour, plane } = this.game, delta = Math.min(ticker.delta, 0.1)
         if(tour?.isActive || plane?.isActive)
             return void (this.isOn = false)
         this.pace += (((physicalVehicle?.xzSpeed ?? 0) > 1 ? 2.6 : 1) - this.pace) * Math.min(1, delta * 3)

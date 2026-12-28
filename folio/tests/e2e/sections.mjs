@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { sharpness } from './sharp.mjs'
+import { back, news, practice, visit } from './expedition.mjs'
 import { open } from './kit.mjs'
 import { first, friends, reach } from './friends.mjs'
 import { bank, contacts, grades, normals, slopes } from './ground.mjs'
@@ -6,6 +8,7 @@ import { lock } from './lock.mjs'
 import { touch } from './touch.mjs'
 import { cabins as brokenCabins, missing, ride as brokenRide } from './faults.mjs'
 import { panels, turning } from './handset.mjs'
+import { reverse } from './reverse.mjs'
 import { wildlife } from './wildlife.mjs'
 import { places as waysPlaces, points, split, voices } from './ways.mjs'
 import { laptop as screenLaptop, phone as screenPhone } from './screens.mjs'
@@ -76,8 +79,9 @@ const menu = async (isPhone) =>
             names.push(preset)
             if(level < least || level > cap || game.quality.scale > most + 0.001 || ![ 0, 1 ].includes(tier))
                 throw new Error(`${preset} is not kept: details ${level}, sharpness ${game.quality.scale}`)
-            if((preset === 'custom') === document.querySelector('.js-sharp-toggle').closest('tr').hidden)
-                throw new Error('The own values are shown at the wrong time')
+            // It was only there for "custom": on a phone nobody found it
+            if(!document.querySelector('.js-sharp-row').offsetHeight || document.querySelector('.js-sharp-row input').disabled)
+                throw new Error(`The sharpness can't be chosen with ${preset}`)
         }
         return names
     })
@@ -1020,6 +1024,7 @@ export const SECTIONS = {
     ...Object.fromEntries(MAPS.flatMap(map => [ [ `ways ${map}`, () => waysPlaces(map) ], [ `points ${map}`, () => points(map) ] ])), 'ways split': split, 'ways voices': voices,
     ...Object.fromEntries([ 'safari', 'amazon', 'redrock' ].map(map => [ `wildlife ${map}`, () => wildlife(map) ])),
     'contacts normals': normals,
+    ...Object.fromEntries(MAPS.map((map, i) => [ `reverse ${i + 1}`, () => reverse(map) ])),
     'realism-hints laptop': () => hints(false, 'redrock', 'runner'), 'realism-hints phone': () => hints(true, 'peak', 's70'), 'mouse gears': () => mouseGears(),
     ...Object.fromEntries([ 'safari', 'amazon', 'redrock' ].map(map => [ `realism-animals ${map}`, () => creatures(map) ])),
     // Each car and each map once on a laptop and once on a phone
@@ -1030,6 +1035,9 @@ export const SECTIONS = {
     'realism-fallback laptop safari': () => fallback('safari', 's70'), 'realism-fallback phone amazon': () => fallback('amazon', 'ridge', true),
     'realism-budget laptop amazon': () => budget('amazon', 's70'), 'realism-budget laptop safari': () => budget('safari', 's79'), 'realism-budget phone redrock': () => budget('redrock', 'ridge', true), 'realism-budget phone peak': () => budget('peak', 'runner', true),
     'game picker laptop': () => picker(false), 'game picker phone': () => picker(true),
+    'welcome first laptop': () => visit(false), 'welcome first phone': () => visit(true), 'welcome news laptop': () => news(false), 'welcome news phone': () => news(true), 'welcome back laptop': () => back(false), 'welcome back phone': () => back(true),
+    'practice peak': () => practice('peak', 'Steep climb'), 'practice redrock': () => practice('redrock', 'Rock slabs', true),
+    'sharpness laptop': () => sharpness(false), 'sharpness phone': () => sharpness(true),
     'realism-settings laptop': settings(false), 'realism-settings phone': settings(true),
     'realism-underbody laptop': underbody(false, 'peak', [ 'ridge', 's70' ]), 'realism-underbody phone': underbody(true, 'redrock', [ 'runner', 's79' ]),
     // Before a release only, no job of GitHub asks for these: every car on every map, day and night, on a laptop and on a phone. All lines of the bank. Twenty changes

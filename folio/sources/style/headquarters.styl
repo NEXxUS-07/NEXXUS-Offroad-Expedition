@@ -1,0 +1,291 @@
+// The small card at the top of the island, see Card.js. One flat black, one orange button
+.info-card
+    position absolute
+    left 50%
+    top calc(84px + env(safe-area-inset-top))
+    z-index 9
+    box-sizing border-box
+    display flex
+    gap 12px
+    width max-content
+    max-width unquote('min(430px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)))')
+    padding 12px 14px
+    border-radius 16px
+    background #191a1c
+    box-shadow inset 0 0 0 1px #34363a
+    color #ffffff
+    font-family "Nunito", sans-serif
+    transform translateX(-50%)
+    visibility hidden
+    opacity 0
+    pointer-events none
+    transition opacity .16s, visibility 0s .16s
+
+    &.is-visible
+        visibility visible
+        opacity 1
+        pointer-events auto
+        transition opacity .16s
+
+    .preview
+        position relative
+        flex none
+        width 132px
+        height 99px
+        border-radius 10px
+        overflow hidden
+        background #2a2b2f
+
+        &[hidden]
+            display none
+
+        img, canvas
+            display block
+            width 100%
+            height 100%
+            object-fit cover
+
+        // The same picture in 33 x 25 points, for the look at the sharpness
+        canvas
+            position absolute
+            inset 0
+            image-rendering pixelated
+            visibility hidden
+
+        // Twice, a few seconds each, then it stands still. Only moved and cut, so nothing is painted again
+        &[data-move="headquarters"] img
+            animation card-out 3.6s ease-in-out 2
+        &[data-move="practice"] img
+            animation card-in 2.4s ease-in 3
+        &[data-move="school"] img
+            animation card-along 3.6s ease-in-out 2 alternate
+        &[data-move="sharpness"] canvas
+            visibility visible
+            clip-path inset(0 0 0 100%)
+            animation card-clear 3.2s ease-in-out 2
+
+    .words
+        min-width 0
+
+    h2
+        margin 0
+        padding-right 34px
+        font 800 17px / 1.2 "Nunito", sans-serif
+
+    p
+        margin 2px 0 9px
+        padding-right 14px
+        color #c4c8cf
+        font-size 13px
+        font-weight 600
+        line-height 1.32
+
+    .steps
+        display flex
+        gap 4px
+        margin-bottom 9px
+
+        &:empty
+            display none
+
+        i
+            width 18px
+            height 4px
+            border-radius 2px
+            background #3c3e43
+
+            &.is-on
+                background #ff8a2c
+
+    .acts
+        display flex
+        flex-wrap wrap
+        gap 7px
+
+    button
+        min-height 40px
+        padding 8px 13px 9px
+        border 0
+        border-radius 11px
+        background #2d2f33
+        color #ffffff
+        font inherit
+        font-size 13px
+        font-weight 800
+        white-space nowrap
+        cursor pointer
+        touch-action manipulation
+
+        &.is-main
+            background #ff8a2c
+            color #1d1410
+
+        &:focus-visible
+            outline 2px solid #ffffff
+            outline-offset 2px
+
+        @media (hover: hover)
+            &:hover
+                filter brightness(1.12)
+
+    .shut
+        position absolute
+        right 2px
+        top 2px
+        width 44px
+        height 44px
+        padding 15px
+        background none
+
+        &[hidden]
+            display none
+
+        svg
+            display block
+            width 14px
+
+html.is-on-trail .info-card
+    display none
+
+// A phone on its side: beside the buttons, not above them
+@media (max-height: 480px)
+    .info-card
+        top calc(50px + env(safe-area-inset-top))
+        padding 9px 12px
+        max-width unquote('min(400px, calc(100vw - 24px))')
+
+        .preview
+            width 104px
+            height 84px
+
+        p
+            margin-bottom 6px
+            font-size 12px
+
+        .steps
+            margin-bottom 6px
+
+        button
+            min-height 38px
+            padding 6px 11px 7px
+
+@media (max-width: 480px)
+    .info-card
+        width calc(100vw - 24px)
+
+        &.has-image
+            flex-direction column
+
+            .preview
+                width 100%
+                height 120px
+
+@media (prefers-reduced-motion: reduce)
+    .info-card
+        transition none !important
+
+        .preview img, .preview canvas
+            animation none !important
+
+@keyframes card-out
+    from
+        transform scale(1.7) translate(-8%, 6%)
+    70%, to
+        transform none
+
+@keyframes card-in
+    from
+        transform none
+    80%, to
+        transform scale(1.55)
+
+@keyframes card-along
+    from
+        transform scale(1.4) translateX(13%)
+    to
+        transform scale(1.4) translateX(-13%)
+
+@keyframes card-clear
+    from, 15%
+        clip-path inset(0 0 0 0)
+    75%, to
+        clip-path inset(0 0 0 100%)
+
+// After a try the card is there on the trail too, below its bar
+html.is-on-trail.is-drill .info-card
+    display flex
+    top calc(118px + env(safe-area-inset-top))
+
+@media (max-height: 480px)
+    html.is-on-trail.is-drill .info-card
+        top calc(64px + env(safe-area-inset-top))
+
+.wall-panel.practice-panel
+    z-index 13
+
+    .sheet
+        display block
+        box-sizing border-box
+        width 100%
+        max-width 620px
+        padding 16px
+
+    h2
+        margin 0
+        font 800 20px / 1.2 "Nunito", sans-serif
+
+    p
+        margin 3px 0 12px
+        color #c4c8cf
+        font-size 13px
+        font-weight 600
+
+    .note:empty
+        display none
+
+    .lands
+        display flex
+        gap 6px
+        margin-bottom 10px
+        overflow-x auto
+
+    .list
+        display grid
+        grid-template-columns repeat(auto-fill, minmax(150px, 1fr))
+        gap 7px
+
+    .lands button,
+    .list button
+        min-height 44px
+        padding 8px 13px 9px
+        border 0
+        border-radius 11px
+        background #2d2f33
+        color #ffffff
+        font inherit
+        font-size 14px
+        font-weight 800
+        white-space nowrap
+        cursor pointer
+        touch-action manipulation
+
+        &:focus-visible
+            outline 2px solid #ffffff
+            outline-offset 2px
+
+    .lands button[aria-pressed="true"]
+        background #ff8a2c
+        color #1d1410
+
+    .list button
+        display grid
+        gap 1px
+        text-align left
+
+        span
+            color #a9aeb6
+            font-size 12px
+            font-weight 700
+
+        &.is-known span
+            color #ffb067

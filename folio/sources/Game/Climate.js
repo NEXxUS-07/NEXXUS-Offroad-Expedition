@@ -208,6 +208,9 @@ export class Climate
         const { filters } = game.inputs
         if(hint.state === 'done' || game.reveal.step !== 2)
             return
+        // One thing at a time: who was welcomed knows where the games are
+        if(game.welcome?.isBusy)
+            return this.endHint()
         if(game.party?.isOn || game.story?.isActive)
             return this.endHint()
         // Not in the middle of something else

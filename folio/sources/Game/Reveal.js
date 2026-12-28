@@ -203,7 +203,7 @@ export class Reveal
             )
 
             this.game.tour.leaveIntro()
-            isQuick || this.game.view.flight.start()
+            isQuick || this.game.welcome?.film() || this.game.view.flight.start()
             gsap.to(this.game.view, { drift: 0, duration: 1.4 / speedMultiplier, ease: 'power2.inOut', overwrite: true })
             const title = this.game.domElement.querySelector('.js-start-title')
             title.classList.add('is-leaving')

@@ -48,7 +48,7 @@ export class Dares
     update(delta)
     {
         const { trail } = this.game.world, { run } = trail
-        if(run?.map !== 'redrock' || run.state !== 'running')
+        if(run?.map !== 'redrock' || run.state !== 'running' || run.drill)
         {
             for(const dare of this.list)
                 dare.state = 'wait'

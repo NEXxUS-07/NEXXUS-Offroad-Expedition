@@ -5,10 +5,14 @@ import { uniform } from './utilities/uniform.js'
 import gsap from 'gsap'
 import { Inputs } from './Inputs/Inputs.js'
 
+const matrix = new THREE.Matrix4()
+
 export class InteractivePoints
 {
     static ALIGN_LEFT = 1
     static ALIGN_RIGHT = 2
+
+    static MOST = 64                // Resting diamonds in one drawing. More than that are drawn one by one
 
     static STATE_HIDDEN = 3
     static STATE_OPEN = 4
@@ -35,6 +39,7 @@ export class InteractivePoints
         this.setSounds()
         this.setGeometries()
         this.setMaterials()
+        this.setResting()
         this.setKeyIcon()
         this.setInputs()
 
@@ -91,6 +96,72 @@ export class InteractivePoints
             this.game.debug.addThreeColorBinding(this.debugPanel, this.backColor.value, 'backColor')
             this.game.debug.addThreeColorBinding(this.debugPanel, this.frontColor.value, 'lineColor')
         }
+    }
+
+    // The black square with its white line. All the numbers can be moved
+    getDiamond(threshold, lineThickness, lineOffset)
+    {
+        return Fn(() =>
+        {
+            const _uv = uv()
+            const distance = max(_uv.x.sub(0.5).abs(), _uv.y.sub(0.5).abs()).mul(2)
+
+            // Line
+            const lineDistance = threshold.sub(distance).sub(lineOffset).abs()
+            const line = step(lineDistance, lineThickness.mul(0.5))
+
+            // Discard
+            distance.greaterThan(threshold).discard()
+
+            // Fogged back color
+            const foggedBackColor = this.game.fog.strength.mix(this.backColor, this.game.fog.color)
+
+            // Final color
+            const finalColor = mix(foggedBackColor, this.frontColor, line)
+            return vec4(vec3(finalColor), 1)
+        })()
+    }
+
+    // The diamonds nobody is at look the same and stand still: one drawing for all of them. Whichever moves has its own, see create()
+    setResting()
+    {
+        const material = new THREE.MeshLambertNodeMaterial({ transparent: true, depthTest: true })
+        material.outputNode = this.getDiamond(float(0.25), float(0.15), float(0.175))
+        this.resting = new THREE.InstancedMesh(this.geometries.plane, material, InteractivePoints.MOST)
+        this.resting.name = 'restingPoints'
+        this.resting.renderOrder = 7
+        this.resting.frustumCulled = false
+        this.resting.count = 0
+        this.resting.visible = false
+        this.resting.items = []
+        this.game.scene.add(this.resting)
+    }
+
+    updateResting(isTurned)
+    {
+        const { resting, items } = this, last = resting.items
+        let count = 0, isNew = isTurned
+        for(const item of items)
+        {
+            const isIn = item.isResting && count < InteractivePoints.MOST
+            item.diamond.visible = item.isShown && !isIn
+            if(!isIn || !item.group.visible)
+                continue
+            isNew ||= last[count] !== item
+            last[count++] = item
+        }
+        if(!isNew && count === resting.count)
+            return
+        last.length = resting.count = count
+        resting.visible = count > 0
+        for(let i = 0; i < count; i++)
+        {
+            const { group, diamond } = last[i]
+            group.updateMatrix()
+            diamond.updateMatrix()
+            resting.setMatrixAt(i, matrix.multiplyMatrices(group.matrix, diamond.matrix))
+        }
+        resting.instanceMatrix.needsUpdate = true
     }
 
     setKeyIcon()
@@ -299,25 +370,7 @@ export class InteractivePoints
         const lineThickness = uniform(0.150)
         const lineOffset = uniform(0.175)
 
-        diamondMaterial.outputNode = Fn(() =>
-        {
-            const _uv = uv()
-            const distance = max(_uv.x.sub(0.5).abs(), _uv.y.sub(0.5).abs()).mul(2)
-
-            // Line
-            const lineDistance = threshold.sub(distance).sub(lineOffset).abs()
-            const line = step(lineDistance, lineThickness.mul(0.5))
-
-            // Discard
-            distance.greaterThan(threshold).discard()
-
-            // Fogged back color
-            const foggedBackColor = this.game.fog.strength.mix(this.backColor, this.game.fog.color)
-
-            // Final color
-            const finalColor = mix(foggedBackColor, this.frontColor, line)
-            return vec4(vec3(finalColor), 1)
-        })()
+        diamondMaterial.outputNode = this.getDiamond(threshold, lineThickness, lineOffset)
 
         // Mesh
         const diamond = new THREE.Mesh(
@@ -343,6 +396,8 @@ export class InteractivePoints
         item.recoveryState = state
         item.materials = materials
         item.group = group
+        item.diamond = diamond
+        item.isShown = item.isResting = false
         this.items.push(item)
 
         /**
@@ -398,12 +453,13 @@ export class InteractivePoints
             item.state = InteractivePoints.STATE_HIDDEN
 
             item.intersect.active = false
+            item.isResting = false
 
             gsap.to(threshold, { value: 0, ease: 'back.in(4.5)', duration: 0.6, overwrite: true })
             gsap.to(lineThickness, { value: 0.150, ease: 'back.in(4.5)', duration: 0.6, overwrite: true })
             gsap.to(lineOffset, { value: 0.175, ease: 'back.in(4.5)', duration: 0.6, overwrite: true, onComplete: () =>
             {
-                diamond.visible = false
+                item.isShown = false
                 // key.visible = false
                 label.visible = false
             } })
@@ -434,7 +490,8 @@ export class InteractivePoints
 
             item.intersect.active = true
 
-            diamond.visible = true
+            item.isShown = true
+            item.isResting = false
             label.visible = true
 
             group.add(this.keyIcon)
@@ -478,7 +535,8 @@ export class InteractivePoints
 
             item.intersect.active = true
             
-            diamond.visible = true
+            item.isShown = true
+            item.isResting = false
 
             const ease = previousState === InteractivePoints.STATE_HIDDEN ? 'power2.out' : 'back.in(4.5)'
 
@@ -487,6 +545,7 @@ export class InteractivePoints
             gsap.to(lineOffset, { value: 0.175, ease: ease, duration: 0.6, delay: 0.2, overwrite: true, onComplete: () =>
             {
                 label.visible = false
+                item.isResting = true
 
                 // Materials
                 for(const material of item.materials)
@@ -555,7 +614,7 @@ export class InteractivePoints
             {
                 item.state = state
                 item.intersect.active = false
-                diamond.visible = true
+                item.isShown = item.isResting = true
                 // key.visible = true
                 threshold.value = 0.25
             }
@@ -580,7 +639,8 @@ export class InteractivePoints
     {
         // Labels face the camera
         const { chase, spherical } = this.game.view
-        if(this.angle !== (chase.theta ?? spherical.theta))
+        const isTurned = this.angle !== (chase.theta ?? spherical.theta)
+        if(isTurned)
         {
             this.angle = chase.theta ?? spherical.theta
             for(const item of this.items)
@@ -614,6 +674,7 @@ export class InteractivePoints
                     if(itemDistance < distance && item.state !== InteractivePoints.STATE_HIDDEN)
                     {
                         activeItem = item
+                        distance = itemDistance
                     }
                 }
                 else
@@ -653,6 +714,7 @@ export class InteractivePoints
                 this.activeItem = null
             }
         }
+        this.updateResting(isTurned)
     }
 
     temporaryHide()

@@ -61,7 +61,7 @@ export class Jobs
     getRun()
     {
         const { run } = this.game.world.trail
-        return run?.map === this.map && [ 'countdown', 'running', 'done' ].includes(run.state) ? run : null
+        return run?.map === this.map && !run.drill && [ 'countdown', 'running', 'done' ].includes(run.state) ? run : null
     }
 
     updateJobs(delta)

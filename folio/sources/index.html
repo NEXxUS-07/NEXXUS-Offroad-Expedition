@@ -630,14 +630,21 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr hidden>
+                                        <tr class="js-sharp-row sharp-row">
                                             <td>
-                                                Sharpness
+                                                Sharpness <small role="status"></small>
                                             </td>
                                             <td>
-                                                <button class="js-sharp-toggle button is-small">
-                                                    <span></span>
-                                                </button>
+                                                <input type="range" min="50" max="100" step="5" aria-label="Sharpness of the picture, in parts of your screen">
+                                                <button class="button is-small">Auto</button>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td>
+                                                Single effects
+                                            </td>
+                                            <td>
+                                                <button class="js-parts-toggle button is-small" aria-expanded="false"><span>Show</span></button>
                                             </td>
                                         </tr>
                                         <tr hidden>
@@ -648,6 +655,14 @@
                                                 <button class="js-detail-toggle button is-small">
                                                     <span></span>
                                                 </button>
+                                            </td>
+                                        </tr>
+                                        <tr hidden>
+                                            <td>
+                                                Graphics as at first
+                                            </td>
+                                            <td>
+                                                <button class="js-graphics-reset button is-small">Reset</button>
                                             </td>
                                         </tr>
                                         <tr>

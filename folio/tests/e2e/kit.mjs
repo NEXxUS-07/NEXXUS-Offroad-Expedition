@@ -42,11 +42,11 @@ export const getFile = (name) =>
 /**
  * "isDrawn": pictures are really drawn. Without a graphics chip that takes most of the time, so only what is looked at is
  */
-export const open = async ({ isPhone = false, width = 640, height = 360, address = '/', isGame = true, isDrawn = false, hash = '#skip-webgl', block = null, settings = null } = {}) =>
+export const open = async ({ isPhone = false, width = 640, height = 360, address = '/', isGame = true, isDrawn = false, hash = '#skip-webgl', block = null, settings = null, memory = null, scale = 1 } = {}) =>
 {
     const { chromium, devices } = await getPlaywright()
     const browser = await chromium.launch({ args: [ '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc', '--enable-precise-memory-info' ] })
-    const context = await browser.newContext({ serviceWorkers: 'block', ...isPhone ? { ...devices['Pixel 7 landscape'], deviceScaleFactor: 1 } : { viewport: { width, height } } })
+    const context = await browser.newContext({ serviceWorkers: 'block', ...isPhone ? { ...devices['Pixel 7 landscape'], deviceScaleFactor: scale } : { viewport: { width, height }, deviceScaleFactor: scale } })
     await trace(context)
     const page = await context.newPage(), problems = []
     page.setDefaultTimeout(60000)
@@ -61,6 +61,8 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     })
     // The graphics of an earlier visit
     settings && await page.addInitScript((value) => { localStorage.setItem('ride-graphics', value) }, settings)
+    // What an earlier visit left. Only once: what the page does with it stays
+    memory && await page.addInitScript((items) => { if(sessionStorage.getItem('test-memory')) return; sessionStorage.setItem('test-memory', 1); for(const key in items) localStorage.setItem(key, items[key]) }, memory)
     await page.route('**/*', (route) =>
     {
         const url = new URL(route.request().url())
@@ -79,7 +81,8 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
         return kit
     // Without a graphics chip the opening is drawn by the processor: 18 s here in a small window, 49 in a wide one with a trace, and twice that on a shared
     // computer. It goes on the moment the game is ready, and says how far it came when it is not
-    await page.waitForFunction(() => window.game?.reveal?.step >= 2 && game.warmup.isReady, null, { timeout: 180000 }).catch(async (error) =>
+    // Without "skip" somebody has to press the title away, like every visitor
+    await page.waitForFunction(() => { window.game?.warmup?.isReady && game.reveal.skip?.(); return window.game?.reveal?.step >= 2 && game.warmup.isReady }, null, { timeout: 180000 }).catch(async (error) =>
     {
         throw new Error(`The game did not start: ${JSON.stringify(await page.evaluate(() => ({ step: window.game?.reveal?.step ?? null, warmup: window.game?.warmup?.progress ?? null, isReady: window.game?.warmup?.isReady ?? null })))}. ${error.message}`)
     })

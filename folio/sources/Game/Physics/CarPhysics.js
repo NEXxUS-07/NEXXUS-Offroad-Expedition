@@ -14,6 +14,7 @@ const RAYS = [ - 0.84, - 0.62, - 0.4, - 0.2, 0, 0.2, 0.4, 0.62, 0.84 ]   // Alon
 const MIDDLE_RAY = 4
 const ABOVE = 0.45                              // The rays begin this far over the hub
 const SAG = 0.25                                // How far the springs give under the weight, if the car says nothing else
+const EDGE = 0.05                              // Metres a spring may be shorter from one step to the next without the wheel having moved
 const TRAVEL = { up: 0.36, down: 0.3 }          // From where it stands
 const CELL = 0.3, RUTS = 9000
 const SOLID = 0xffff << 16 | 0xffff & ~ CAR_GROUP          // For the rays of the wheels: no tyre climbs on the car of a friend
@@ -52,6 +53,7 @@ export class CarPhysics
         this.local = vector()
         this.back = new THREE.Quaternion()
         this.middle = vector()
+        this.real = new THREE.Quaternion()
         this.ruts = new Map()
         this.soil = new Soil()
         this.lengths = RAYS.map(() => 0)
@@ -310,11 +312,18 @@ export class CarPhysics
             out += weight * RAYS[i]
         }
         out = clamp(out / sum, - 0.8, 0.8)
-        // The jump of one frame is not a jump of the spring
+        // The jump of one frame is not a jump of the spring. It is never longer than it hangs down: the arm of the wheel follows from it, and
+        // in a car that turns over one made the other longer, up to 160 metres. That corner carried nothing any more
         const now = Math.max(best, this.stand - TRAVEL.up - 0.1)
-        wheel.length = was ? Math.max(now, wheel.length - 0.16) : now
         const down = Math.sqrt(1 - out * out), lean = clamp(tilt, - 0.6, 0.6)
         wheel.normal.copy(up).multiplyScalar(down).addScaledVector(ahead, - out).addScaledVector(sideward, lean).normalize()
+        // Only as far as the wheel itself came against it: a post or an edge that is suddenly under a slow tyre would load the spring with a
+        // push nobody made, and threw a car over that backed into it
+        wheel.point.copy(hub).addScaledVector(up, - Math.max(0, now) - radius * down).addScaledVector(ahead, out * radius)
+        const closing = Math.max(0, - this.getSpeed(wheel.arm.copy(wheel.point).sub(this.middle), wheel.normal)) / Math.max(0.35, wheel.normal.dot(up))
+        const least = Math.min(wheel.length, rest) - EDGE - closing * this.time
+        // A number that is none ends here, it would stay in the spring
+        wheel.length = least > now ? least : now
         const deep = Math.max(0, wheel.length) + radius * down
         wheel.point.copy(hub).addScaledVector(up, - deep).addScaledVector(ahead, out * radius)
         wheel.arm.copy(wheel.point).sub(this.middle)
@@ -404,7 +413,7 @@ export class CarPhysics
     {
         const { vehicle, items, game } = this, { ticker, player } = game
         const { body } = vehicle.chassis.physical, { settings } = vehicle.wheels
-        const time = Math.min(0.12, ticker.deltaScaled), steps = clamp(Math.ceil(time / SUBSTEP), 4, 24), h = time / steps
+        const time = this.time = Math.min(0.12, ticker.deltaScaled), steps = clamp(Math.ceil(time / SUBSTEP), 4, 24), h = time / steps
         if(!time)
             return
         // On its roof it digs in: a rope rolls it over instead of dragging it along
@@ -420,7 +429,9 @@ export class CarPhysics
         this.back.copy(vehicle.quaternion).invert()
         this.speed.copy(body.linvel())
         this.turning.copy(body.angvel())
-        this.middle.copy(body.worldCom())
+        // From where it is now: the world only knows the middle after its next step, so a car that was just put down had arms as long as the
+        // way it came, and the first push of its wheels turned it
+        this.middle.copy(body.localCom()).applyQuaternion(this.real.copy(body.rotation())).add(body.translation())
         // Where the wheels are while it stands: the same for soft and hard springs
         this.stand = 0.9 + vehicle.rise * 0.6
         for(const wheel of items)

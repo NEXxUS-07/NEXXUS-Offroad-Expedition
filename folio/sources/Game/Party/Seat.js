@@ -40,21 +40,25 @@ export function getSeat()
     catch(error) { return null }
 }
 
-// "key": the seat of another tab that was offered here, and is taken or refused now
+// "key": the seat of another tab that was offered here, and is taken or refused now. False when the browser didn't write it down
 export function keepSeat(seat, key = null)
 {
     try
     {
         const own = `${KEY}-${getTab()}`
         seat ? localStorage.setItem(own, JSON.stringify({ ...seat, date: Date.now() })) : localStorage.removeItem(key ?? own)
+        return true
     }
-    catch(error) {}
+    // A full storage: what was there before stays
+    catch(error) { return false }
 }
 
 // Somebody is back on it. From another tab it belongs to this one now
 export function takeSeat(seat, key)
 {
-    keepSeat(seat)
+    // Not written: then the old one is the only way back, and stays
+    if(!keepSeat(seat))
+        return
     try { key && key !== `${KEY}-${getTab()}` && localStorage.removeItem(key) } catch(error) {}
 }
 

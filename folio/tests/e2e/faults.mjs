@@ -144,7 +144,7 @@ export const missing = async () =>
     for(const map of [ 'redrock', 'safari' ])
     {
         await kit?.browser.close()
-        kit = await open({ block: /\.mp3$|\/tornado\/|\/redrock\/stone\.webp$|\/vehicle\/interior\// })
+        kit = await open({ block: /\.mp3$|\/tornado\/|\/headquarters\/|\/redrock\/stone\.webp$|\/vehicle\/interior\// })
         const { page, run } = kit
         await kit.trail(map, { car: 'ridge' })
         // The seat has no cabin to show: the view outside stays, and the pedals with it
@@ -167,6 +167,6 @@ export const missing = async () =>
         wrong.push(...kit.problems)
     }
     kit.problems.splice(0, Infinity, ...wrong.filter(text => !/404|No cabin for|Could not load|asset|missing:|decode|sound/i.test(text)))
-    kit.note = `without sounds, storms, stones and cabins: ${notes.join(', ')}`
+    kit.note = `without the headquarters, sounds, storms, stones and cabins: ${notes.join(', ')}`
     return kit
 }

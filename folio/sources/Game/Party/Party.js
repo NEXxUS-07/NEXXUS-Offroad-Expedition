@@ -21,6 +21,7 @@ import { FriendsList } from './FriendsList.js'
 import { getName, SCAN } from './names.js'
 import { Plates } from './Plates.js'
 import { getSeat, getSeatDrive, keepSeat, takeSeat } from './Seat.js'
+import { claimTab } from './tab.js'
 import { Watch } from './Watch.js'
 
 const COLOURS = [ '#ff5a3c', '#3aa0ff', '#ffc52e', '#b46bff', '#29c7a0', '#ff6fb1', '#f5f0e6', '#7bd13b' ]
@@ -84,6 +85,7 @@ export class Party
         }
         catch(error) {}
 
+        claimTab()
         this.link = new Link({
             change: () => { this.refresh() },
             gone: (id) => { this.miss(id); this.removeRider(id) },

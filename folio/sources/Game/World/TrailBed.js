@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Game } from '../Game.js'
 import { clamp, lerp } from '../utilities/maths.js'
 import { addGrain, buildStone, getScanMaterial, getWoodMaterial, whenScans } from './Scans.js'
+import { getMetres } from './edge.js'
 import { KINDS } from '../../data/offroad.js'
 
 const STEP = 3, CELL = 0.55, HALF = 2.7     // Metres: a point of the trail, a square of the bed, the bed to each side
@@ -297,7 +298,7 @@ export class TrailBed
         const flat = Math.max(0, 1 - rut * 6)
         // Not even: ripples only here and there
         const lumps = Math.sin(x * 2.7 + Math.sin(z * 1.9) * 1.3) * Math.sin(z * 3.1 + Math.sin(x * 1.7) * 1.4)
-        const waves = bed.waves ? Math.sin((x * this.way.x + z * this.way.z) * 8.2) * clamp(Math.sin(x * 0.31) + Math.sin(z * 0.27), 0, 1) : 0
+        const waves = bed.waves ? Math.sin(getMetres(this.trail.points, this.trail.index, x, z) * 8.2) * clamp(Math.sin(x * 0.31) + Math.sin(z * 0.27), 0, 1) : 0
         // Mud and snow close over what lies deep
         return Math.max(0, high - rut) + (lumps * bed.lumps + waves * bed.waves) * flat
     }
@@ -424,8 +425,6 @@ export class TrailBed
         if(!this.isReady)
             return
         this.isOn = true
-        const { points, index } = trail, a = points[Math.max(0, index - 1)], b = points[Math.min(points.length - 1, index + 1)], long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-        this.way = { x: (b[0] - a[0]) / long, z: (b[1] - a[1]) / long }
         // New ones along the trail, the nearest first
         if(Math.hypot(x - this.at.x, z - this.at.z) > 1.8)
         {

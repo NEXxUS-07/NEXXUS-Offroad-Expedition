@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
 import { respawns } from '../data/biomes.js'
+import { SITES, START, toWorld } from '../data/headquarters.js'
 
 export class Respawns
 {
@@ -96,6 +97,10 @@ export class Respawns
         // Desert
         for(const [ name, x, z, rotation ] of respawns)
             this.items.set(name, { name, position: new THREE.Vector3(x, 5.5, z), rotation })
+        // The headquarters, and its driving school
+        this.items.set('headquarters', { name: 'headquarters', position: new THREE.Vector3(START.x, 4, START.z), rotation: START.rotation })
+        const [ x, z ] = toWorld(SITES.school, - 10.4, 0)
+        this.items.set('school', { name: 'school', position: new THREE.Vector3(x, 4, z), rotation: 0 })
         // Where the road goes into the jungle
         this.items.set('amazon', { name: 'amazon', position: new THREE.Vector3(322, 4, - 42), rotation: 0.45 })
         // The first metres of the Safari
