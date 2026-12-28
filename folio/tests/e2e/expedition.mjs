@@ -12,7 +12,8 @@ const isShown = (title) => document.querySelector('.info-card.is-visible h2')?.t
 const come = async ({ page, run }) =>
 {
     await page.reload()
-    await page.waitForFunction(() => { window.game?.warmup?.isReady && game.reveal.skip?.(); return window.game?.reveal?.step >= 2 && game.warmup.isReady }, null, { timeout: 90000 })
+    // The rest of the island is prepared in small steps for a visitor who drives. Nobody does here: at once, as in kit.mjs
+    await page.waitForFunction(() => { window.game?.warmup?.isReady && game.reveal.skip?.(); if(window.game?.warmup?.isOpen) game.warmup.isHurry = true; return window.game?.reveal?.step >= 2 && game.warmup.isReady }, null, { timeout: 90000 })
     await run(() => { game.quality.follow = () => {}; game.rendering.render = () => {} })
 }
 

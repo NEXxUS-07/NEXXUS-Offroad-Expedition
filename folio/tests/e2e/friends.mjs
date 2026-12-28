@@ -36,7 +36,8 @@ const load = async ({ context, site, problems, trip = 0, shake = 0, loss = 0, is
         }
     }, { trip, shake, loss, isSlow })
     await page.goto(`${site.address}/#skip-webgl`)
-    await page.waitForFunction(() => window.game?.reveal?.step >= 2 && game.warmup.isReady)
+    // The rest of the island is prepared in small steps for a visitor who drives. Nobody does here: at once, as in kit.mjs
+    await page.waitForFunction(() => { if(window.game?.warmup?.isOpen) game.warmup.isHurry = true; return window.game?.reveal?.step >= 2 && game.warmup.isReady })
     await page.evaluate(() => { game.quality.follow = () => {}; game.rendering.render = () => {} })
     return page
 }

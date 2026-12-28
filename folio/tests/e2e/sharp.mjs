@@ -191,7 +191,8 @@ export const sharpness = async (isPhone) =>
     assert.ok(Math.abs(again.ratio - 0.75) < 0.01, JSON.stringify(again))
     // All that is left needs no picture of a certain size: a computer without a graphics chip paints each pixel four times here
     await page.setViewportSize({ width: 320, height: 160 })
-    await page.waitForFunction(() => game.reveal?.step >= 2 && game.warmup.isReady, null, { timeout: 100000 })
+    // The rest of the island is prepared in small steps for a visitor who drives. Nobody does here: at once, as in kit.mjs
+    await page.waitForFunction(() => { if(window.game?.warmup?.isOpen) game.warmup.isHurry = true; return game.reveal?.step >= 2 && game.warmup.isReady }, null, { timeout: 100000 })
     const reset = await run(() => { document.querySelector('.js-graphics-reset').click(); const { sharp, preset, target, custom } = game.quality; return { sharp, preset, target, custom } })
     assert.deepEqual([ reset.sharp, reset.preset, reset.target ], [ null, 'auto', 0 ])
     kit.note = notes.join(', ')
