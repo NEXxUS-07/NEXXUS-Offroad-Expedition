@@ -5,7 +5,6 @@ import { InteractivePoints } from '../InteractivePoints.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { PARKED, POINTS, SITES, SOLID, toWorld } from '../../data/headquarters.js'
 import { MAPS } from '../../data/offroad.js'
-import { CARS } from '../../data/cars.js'
 import { Warmup } from '../Warmup.js'
 import projects from '../../data/projects.js'
 
@@ -209,7 +208,7 @@ export class Headquarters
         else if(action === 'convoy')
             (await import('./OffroadPanel.js')).OffroadPanel.show(null, true)
         else if(action === 'garage')
-            this.askGarage()
+            this.game.inspection.open()
         else if(action === 'studio')
             menu.open('home')
         else if(action === 'records')
@@ -222,19 +221,6 @@ export class Headquarters
         else if(action === 'school')
             welcome.school.start()
         world.effects.burst('dust', this.game.player.position, 4, 1, 1)
-    }
-
-    // The bike or the car that stands there, or another car
-    askGarage()
-    {
-        const { welcome, menu, world: { trail } } = this.game, { car } = trail.records.choice, { isOn } = trail.truck, leave = (act) => () => { welcome.leave(); act() }
-        const { x, z } = this.game.player.position
-        welcome.from = { x, z }
-        welcome.say({
-            title: 'Garage', text: `${isOn ? 'You drive' : 'Ready to go'}: ${CARS[car].title}. ${CARS[car].feature}.`,
-            acts: [ isOn ? [ 'Ride the bike', leave(() => { trail.choice.toBike() }) ] : [ 'Take the car', leave(() => { this.takeCar() }) ], [ 'Other cars', leave(async () => { (await import('./OffroadPanel.js')).OffroadPanel.show(null, false) }) ], [ 'Bike and colours', leave(() => { menu.open('garage') }) ] ],
-            close: () => { welcome.leave() }
-        })
     }
 
     /**
@@ -267,24 +253,6 @@ export class Headquarters
         catch(error) { this.look = null; this.carFailed = true; this.game.core.errors.add('car in the garage', error) }
     }
 
-    async takeCar()
-    {
-        const { trail } = this.game.world, { car, paint } = trail.records.choice, { loadCars } = await import('./Cars.js')
-        if(this.isTaking || trail.truck.isOn)
-            return
-        this.isTaking = true
-        try { await loadCars(car) }
-        catch(error) { this.game.core.errors.add('car at the garage', error) }
-        this.isTaking = false
-        if(trail.run || trail.truck.isOn)
-            return
-        trail.truck.setLook(car, paint)
-        trail.truck.set(true)
-        trail.damage = 0
-        trail.choice.free()
-        trail.choice.ask(false)
-    }
-
     update()
     {
         const { reveal, warmup, player, ticker } = this.game
@@ -296,7 +264,7 @@ export class Headquarters
             if(this.car.group.visible !== isParked || this.isStanding !== isParked)
                 this.car.group.visible = isParked, this.setParked(isParked)
         }
-        if(reveal.step < 2 || !warmup.isReady)
+        if(reveal.step < 2 || !warmup.isOpen)
             return
         if(!this.isPainted)
         {

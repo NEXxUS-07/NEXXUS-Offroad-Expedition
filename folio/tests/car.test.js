@@ -13,11 +13,11 @@ const make = (car = 'ridge', gear = 'A', hold = true) =>
     const vehicle = { forwardSpeed: 0, handbrake: false, wheels: { inContactCount: 4 } }, player = { braking: 0 }
     const trail = { gear, assists: { hold }, feel: { wild: { gear() {} } }, game: { physicalVehicle: vehicle, player } }
     const box = new Gearbox(trail), settings = { ...VEHICLES.truck, ...CARS[car] }
-    const step = (delta, { gas = 0, brake = 0, slope = 0, support = 1, wheels = 4, wheel = 0, isRunning = true } = {}) =>
+    const step = (delta, { gas = 0, brake = 0, slope = 0, support = 1, wheels = 4, wheel = 0, isRunning = true, ...more } = {}) =>
     {
         player.braking = brake
         vehicle.wheels.inContactCount = wheels
-        box.update(delta, { gas, wheel, load: 0.02, settings, slope, support, isRunning })
+        box.update(delta, { gas, wheel, load: 0.02, settings, slope, support, isRunning, ...more })
     }
     return { box, trail, vehicle, player, step }
 }
@@ -149,3 +149,69 @@ for(const [ degrees, holds ] of [ [ 0, true ], [ 5, true ], [ 8, true ], [ 10, f
                 step(1 / 60, { slope: slope.update(1 / 60, { pitch: value, support: 1, wheels: 4, measured: value }) })
             assert.equal(box.isHeld, holds)
         })
+
+/** The automatic brake */
+const drive = (box, step, vehicle, { from = 0, kmh = 0, ...state }, seconds) =>
+{
+    vehicle.forwardSpeed = kmh / 7.2
+    for(let i = 0; i < seconds * 60; i++)
+        step(1 / 60, state)
+    return box.isHeld
+}
+// Placed, then driven off: nothing of the placing is left
+const rolling = (gear, hold) =>
+{
+    const made = make('ridge', gear, hold)
+    made.go = (state, seconds = 1) => drive(made.box, made.step, made.vehicle, state, seconds)
+    made.go({ kmh: 9, gas: gear === 'R' ? - 0.4 : 0.4 })
+    return made
+}
+for(const gear of [ 'A', 'L+', 'L', 'L-', 'R' ])
+    test(`${gear}: gas let go and an engine that stalls close nothing, a stop with the brake does, a touch of it does not`, () =>
+    {
+        const { go } = rolling(gear)
+        assert.equal(go({ kmh: 0.5 }, 6), false)
+        assert.equal(go({ kmh: 0, isRunning: false }, 3), false)
+        go({ kmh: 0, brake: 1 }, 0.1)
+        assert.equal(go({ kmh: 0 }), false)
+        assert.equal(go({ kmh: 5, brake: 1 }, 1), false, 'Never while it drives')
+        assert.equal(go({ kmh: 0.3, brake: 1 }, 0.2), true)
+        assert.equal(go({ kmh: 0 }, 5), true)
+    })
+test('neutral, the setting, the air and a car on its side: never', () =>
+{
+    assert.equal(rolling('N').go({ brake: 1, isUnattended: true }, 2), false)
+    assert.equal(rolling('A', false).go({ brake: 1, isUnattended: true }, 2), false)
+    assert.equal(rolling('A').go({ brake: 1, wheels: 0, support: 0 }, 2), false)
+    assert.equal(rolling('A').go({ brake: 1, isUpright: false }, 2), false)
+    assert.equal(rolling('A').go({ isUnattended: true }, 0.2), true, 'A menu is open')
+})
+test('braked on a hill it holds as steep as the ground carries, and Extreme keeps 8 degrees', () =>
+{
+    const slope = Math.sin(15 * Math.PI / 180)
+    assert.equal(rolling('A').go({ slope, brake: 1, limit: 0.34 }), true)
+    assert.equal(rolling('A').go({ slope, brake: 1, limit: 0.14 }), false, 'Ice')
+    assert.equal(rolling('A').go({ slope, brake: 1 }), false, 'Extreme')
+})
+for(const [ gear, way ] of [ [ 'A', 1 ], [ 'R', - 1 ] ])
+    test(`hill start in ${gear}: open when the engine carries the car, softly, and not closed again at once`, () =>
+    {
+        const { box, go } = rolling(gear), slope = 0.2 * way, gas = 0.6 * way
+        go({ slope, brake: 1, limit: 0.34 })
+        assert.equal(go({ slope, gas, push: 0.1, limit: 0.34 }, 0.4), true)
+        assert.equal(go({ slope, gas, push: 0.25, limit: 0.34 }, 1 / 60), false)
+        assert.ok(box.grasp > 0.8, 'Not with a jerk')
+        go({ slope, gas, push: 0.25 }, 0.3)
+        assert.equal(box.grasp, 0)
+        assert.equal(go({ kmh: 0, isUnattended: true }, 0.1), false)
+        // Downhill the engine has nothing to carry
+        const down = rolling(gear)
+        down.go({ slope: - slope, brake: 1, limit: 0.34 })
+        assert.equal(down.go({ slope: - slope, gas, push: 0, limit: 0.34 }, 1 / 60), false)
+    })
+test('an engine that is too weak: after a second the car rolls, it is not kept for ever', () =>
+{
+    const { go } = rolling('A')
+    go({ slope: 0.2, brake: 1, limit: 0.34 })
+    assert.equal(go({ slope: 0.2, gas: 1, push: 0.1, limit: 0.34 }, 1.2), false)
+})

@@ -193,7 +193,7 @@ export class Cockpit
             next === gear || trail.setGear(next)
         }
         // A panel or the menu came up in the middle: what the mouse does from then on is for that
-        const isCovered = () => this.game.isPanelOpen || this.game.modals.current?.isOpen || this.game.menu.state === Menu.OPEN || this.game.menu.state === Menu.OPENING
+        const isCovered = () => this.game.isPanelOpen || this.game.inspection.isOn || this.game.modals.current?.isOpen || this.game.menu.state === Menu.OPEN || this.game.menu.state === Menu.OPENING
         const isShifting = (event) => event.shiftKey && kit.isOn && !isCovered()
         let rolled = 0, last = 0, hand = null, held = - Infinity
         addEventListener('wheel', (event) =>
@@ -258,7 +258,7 @@ export class Cockpit
         // Also what the switches of the cabin do: see World/Cabin.js
         const press = this.press = {
             start: () => { kit.turnKey() },
-            brake: () => { kit.park(!kit.isParked) },
+            brake: () => { kit.pullBrake() },
             winch: () => { this.toggle() },
             // The places of the camera in a car, the seat last, then from above
             view: () =>

@@ -428,7 +428,7 @@ export class LabArea extends Area
                 this.images.textureNew.needsUpdate = true
                 gsap.to(this.images.loadProgress, { value: 1, duration: 1, overwrite: true })
 
-                this.images.loadSibling()
+                this.game.start.later(this.images.loadSibling)
             }
         }
 
@@ -506,7 +506,7 @@ export class LabArea extends Area
 
             if(resource.loaded)
             {
-                this.images.loadSibling()
+                this.game.start.later(this.images.loadSibling)
                 this.images.loadProgress.value = 1
             }
             else

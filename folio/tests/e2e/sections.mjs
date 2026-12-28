@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { sharpness } from './sharp.mjs'
 import { back, news, practice, visit } from './expedition.mjs'
 import { open } from './kit.mjs'
+import { brakes, garage } from './standing.mjs'
+import { early, restore } from './start.mjs'
 import { first, friends, reach } from './friends.mjs'
 import { bank, contacts, grades, normals, slopes } from './ground.mjs'
 import { lock } from './lock.mjs'
@@ -1037,6 +1039,8 @@ export const SECTIONS = {
     'game picker laptop': () => picker(false), 'game picker phone': () => picker(true),
     'welcome first laptop': () => visit(false), 'welcome first phone': () => visit(true), 'welcome news laptop': () => news(false), 'welcome news phone': () => news(true), 'welcome back laptop': () => back(false), 'welcome back phone': () => back(true),
     'practice peak': () => practice('peak', 'Steep climb'), 'practice redrock': () => practice('redrock', 'Rock slabs', true),
+    'start restore laptop': () => restore(false), 'start restore phone': () => restore(true), 'start early laptop': () => early(false), 'start early phone': () => early(true),
+    'standing garage laptop': () => garage(false), 'standing garage phone': () => garage(true), 'standing brakes peak': () => brakes('peak', 'ridge'), 'standing brakes amazon': () => brakes('amazon', 's70'), 'standing brakes safari': () => brakes('safari', 'runner'), 'standing brakes redrock': () => brakes('redrock', 's79'),
     'sharpness laptop': () => sharpness(false), 'sharpness phone': () => sharpness(true),
     'realism-settings laptop': settings(false), 'realism-settings phone': settings(true),
     'realism-underbody laptop': underbody(false, 'peak', [ 'ridge', 's70' ]), 'realism-underbody phone': underbody(true, 'redrock', [ 'runner', 's79' ]),

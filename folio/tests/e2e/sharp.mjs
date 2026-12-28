@@ -183,9 +183,14 @@ export const sharpness = async (isPhone) =>
     // The next visit
     await page.reload()
     await page.waitForFunction(() => window.game?.quality && game.rendering?.renderer?.backend && game.viewport?.width)
+    // As after the first seconds, which begin with less: they have their own check in start.mjs
+    await page.waitForFunction(() => game.start && game.load && game.lighting)
+    await run(() => { game.start.finish() })
     const again = await run(() => ({ sharp: game.quality.sharp, ratio: game.viewport.pixelRatio / devicePixelRatio, preset: game.quality.preset, shadows: game.quality.settings.shadows, samples: game.quality.samples }))
     assert.deepEqual([ again.sharp, again.preset, again.samples ], [ 0.75, 'custom', 4 ])
     assert.ok(Math.abs(again.ratio - 0.75) < 0.01, JSON.stringify(again))
+    // All that is left needs no picture of a certain size: a computer without a graphics chip paints each pixel four times here
+    await page.setViewportSize({ width: 320, height: 160 })
     await page.waitForFunction(() => game.reveal?.step >= 2 && game.warmup.isReady, null, { timeout: 100000 })
     const reset = await run(() => { document.querySelector('.js-graphics-reset').click(); const { sharp, preset, target, custom } = game.quality; return { sharp, preset, target, custom } })
     assert.deepEqual([ reset.sharp, reset.preset, reset.target ], [ null, 'auto', 0 ])

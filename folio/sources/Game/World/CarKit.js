@@ -98,7 +98,7 @@ export class CarKit
 
         const press = {
             start: () => { this.turnKey() },
-            brake: () => { this.park(!this.isParked) },
+            brake: () => { this.pullBrake() },
             lights: () => { this.changeLights() },
             view: () => { this.cabin.isShown && view.chase.isSteady() ? this.cabin.look(!this.cabin.glance.isOn) : view.chase.toggle() },
             radio: () => { radio?.live.toggle() },
@@ -186,6 +186,45 @@ export class CarKit
         this.horn = { gain, tones }
     }
 
+    // The lever: who lets it go wants the car free, also from the automatic brake
+    pullBrake()
+    {
+        this.willPark = false
+        this.park(!this.isParked)
+        this.isParked || this.trail.box.take(false)
+    }
+
+    // Stopped by the key and standing on its wheels: the driver has parked. Once for each time, and never against a rope
+    parkAlone(delta)
+    {
+        const { trail, rope } = this, { physicalVehicle: vehicle } = this.game
+        if(this.isRunning || this.starting > 0)
+            this.willPark = false
+        if(!this.willPark)
+            return
+        const isStill = trail.box.kmh < 1.2 && vehicle.wheels.inContactCount > 2 && vehicle.upward.y > 0.6 && !trail.winch.isOn && !trail.other.isOn && !rope.partner
+        this.still = isStill ? (this.still ?? 0) + delta : 0
+        if(this.still > 0.4)
+        {
+            this.willPark = false
+            this.isParked = true
+        }
+    }
+
+    // A small sign: P for the parking brake, or the automatic one
+    showBrake()
+    {
+        const sign = this.isParked ? 'P' : this.trail.box.isHeld ? 'AUTO HOLD' : ''
+        if(sign === this.sign)
+            return
+        this.sign = sign
+        const element = this.brakeSign ??= this.game.domElement.querySelector('.js-brake-sign')
+        element.textContent = sign
+        element.hidden = !sign
+        element.classList.toggle('is-parked', this.isParked)
+        element.setAttribute('aria-label', this.isParked ? 'Parking brake on' : 'Auto hold')
+    }
+
     park(isParked)
     {
         if(this.isParked === isParked)
@@ -218,7 +257,8 @@ export class CarKit
         if(!this.isRunning)
             return this.trail.run?.drowned > 0 ? this.trail.warn('The engine is under water: winch out first', 'hit') : this.ignite()
         this.stall()
-        this.isCut = true
+        this.isCut = this.willPark = true
+        this.still = 0
         this.trail.run && this.trail.warn('Engine off', 'gust')
         this.game.audio.groups.get('click')?.play()
         this.game.haptics?.play('tap')
@@ -250,7 +290,9 @@ export class CarKit
         this.isOn = isOn
         this.cockpit.setOn(isOn)
         this.isRunning = false
-        this.isParked = this.isHeld = this.isChosen = false
+        this.isParked = this.isHeld = this.isChosen = this.willPark = false
+        this.brakeSign && (this.brakeSign.hidden = true)
+        this.sign = null
         this.lights = 0
         this.starting = 0
         this.element.classList.toggle('is-visible', isOn)
@@ -300,8 +342,13 @@ export class CarKit
             }
         }
         // Gas lets it go, as a driver does
-        if(this.isParked && this.trail.box.raw > 0.2 && this.trail.gear !== 'N' && (!run || run.state === 'running'))
+        this.parkAlone(delta)
+        if(this.isParked && this.isRunning && this.trail.box.raw > 0.2 && this.trail.gear !== 'N' && (!run || run.state === 'running'))
+        {
             this.park(false)
+            this.trail.box.take(true)
+        }
+        this.showBrake()
         vehicle.handbrake = this.isHeld || this.isParked || this.game.party?.watch.isOn ? 1 : 0
 
         if(!this.isChosen)

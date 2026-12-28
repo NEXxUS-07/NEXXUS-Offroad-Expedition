@@ -7,6 +7,7 @@ export default class Keyboard
         this.events = new Events()
 
         this.pressed = []
+        this.ignored = new Set()        // Held since before something ended: they count again when they are pressed again
 
         // Trigger up when tab visibility changes to visible
         window.addEventListener('blur', () =>
@@ -26,6 +27,10 @@ export default class Keyboard
             if(document.activeElement.matches('input, textarea, [contenteditable]') && _event.code !== 'Escape')
                 return
                 
+            if(_event.repeat && this.ignored.has(_event.code))
+                return
+            this.ignored.delete(_event.code)
+
             this.pressed.push(_event.code, _event.key)
             this.events.trigger('down', [ _event.code, _event.key ])
         })
@@ -45,7 +50,13 @@ export default class Keyboard
             if(indexKey !== -1)
                 this.pressed.splice(indexKey, 1)
 
+            this.ignored.delete(_event.code)
             this.events.trigger('up', [ _event.code, _event.key ])
         }, { capture: true })
+    }
+
+    ignoreHeld()
+    {
+        this.ignored = new Set(this.pressed)
     }
 }

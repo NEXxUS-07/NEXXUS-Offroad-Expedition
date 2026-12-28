@@ -45,11 +45,11 @@ export class Lighting
         this.setHelpers()
 
         // Another size is one new texture. Off is an empty one that isn't drawn again: no material has to be built anew
-        const follow = () =>
+        const follow = this.follow = () =>
         {
             const { shadow } = this.light, size = this.game.quality.settings.shadows
             this.isOff = size < 0
-            this.mapSize = this.isOff ? 256 : size
+            this.mapSize = this.isOff ? 256 : this.game.start?.getShadows(size) ?? size
             shadow.mapSize.set(this.mapSize, this.mapSize)
             shadow.camera.layers.set(this.isOff ? 31 : 0)
             shadow.needsUpdate = true

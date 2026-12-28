@@ -16,6 +16,10 @@ const ENGINE = 0.15                 // What a turning engine without gas holds b
 // The transfer case has more than any tyre holds: too much foot spins the wheels
 const SLOW = 5                      // The slowest of the walking speeds, km/h: from here up the box lets nobody into reverse or low range
 const HOLD = 0.14, LEAVE = 0.165      // The automatic brake holds up to 8 degrees, and lets go over 9.5
+const BRAKED = 0.3                  // Seconds on the brake, or it was only a touch
+const CLOSES = 0.12, OPENS = 0.25   // Seconds it takes to close and to open
+const AGAIN = 0.5                   // Seconds before it may close again after it let go
+const CLIMB = 1                     // Seconds it waits for the engine on a hill, at most
 const CARRIED = 0.5                 // Of its weight on the wheels, before the brake can hold it
 const CREEP = 0.055                 // What an idling engine pushes through the converter, in parts of the weight
 // One engine for all places of the lever: they differ in the gears they use, not in torque
@@ -48,9 +52,14 @@ export class Gearbox
         this.place = this.trail.gear
         this.isLow = this.place[0] === 'L'
         this.waits = null
+        this.reach = HOLD           // How steep it may be where it holds now
         this.isHeld = false         // The automatic brake of a car that stands: only when its wheels carry it
         this.isParked = true        // Just placed here: it closes with the first good stand, without waiting
-        this.isCoupled = this.isTooSteep = false
+        this.isCoupled = this.isTooSteep = this.wasBraking = false
+        this.grasp = 0              // How far that brake is closed, 0 to 1
+        this.braked = 0             // Seconds the driver has been braking
+        this.open = 0               // Seconds it stays open after it let go
+        this.start = 0              // Seconds it waits for the engine on a hill
         this.idle = 0
         this.train?.reset()
     }
@@ -135,7 +144,7 @@ export class Gearbox
      * needs: the speed the foot asks for ("goal"), how fast it gets there ("gain"), and the most the engine pushes or holds back, both
      * in parts of the weight
      */
-    update(delta, { gas, wheel, load, settings, isFree = false, isOpen = false, isRunning = true, weak = 1, share = 0, slope = 0, support = 1, mass = 2.5 })
+    update(delta, { gas, wheel, load, settings, isFree = false, isOpen = false, isRunning = true, weak = 1, share = 0, slope = 0, support = 1, mass = 2.5, isUpright = true, isUnattended = false, limit = HOLD, push = Infinity })
     {
         const { physicalVehicle: vehicle, player } = this.trail.game
         this.settings = settings
@@ -180,23 +189,8 @@ export class Gearbox
         const isBraking = player.braking > 0.05 || vehicle.handbrake
         const isStanding = vehicle.wheels.inContactCount > 1 && support > CARRIED, isAir = vehicle.wheels.inContactCount === 0 || support < 0.05
         this.idle = foot > 0.02 || !isGeared || isAir ? 0 : this.idle + delta
-        // The automatic brake takes over only from a car that stands on its wheels, and keeps it until there is gas, neutral or a hill that
-        // is too steep. A stalled engine doesn't open it: it is a brake, not the engine
-        const { isWanted } = this, steep = Math.abs(slope), wasTooSteep = this.isTooSteep
-        this.isTooSteep = false
-        // In the air there is nothing to hold, and the landing begins anew
-        if(foot > 0.02 || this.place === 'N' || !isWanted || kmh > 4 || isAir)
-            this.isHeld = false
-        else if(kmh < 1.2 && (isBraking || !isGeared || this.isParked || this.idle > 1.5) && isStanding && steep < HOLD)
-            this.isHeld = true
-        else if(steep > LEAVE)
-        {
-            this.isTooSteep = isStanding && !isBraking && kmh > 0.4 && kmh < 4 && (this.isHeld || wasTooSteep || this.wasBraking)
-            this.isHeld = false
-        }
-        this.wasBraking = isBraking && !isAir
-        if(foot > 0.02 || kmh > 4 || isStanding && this.isParked && kmh < 1.2)
-            this.isParked = false
+        this.hold(delta, { foot, way, kmh, slope, isBraking, isStanding, isAir: isAir || !isUpright, isUnattended, limit, push })
+        const { isWanted } = this
         const isCreeping = isGeared && foot <= 0.02 && !isBraking && !this.isHeld && kmh < 8 && !(isWanted && this.idle > 4)
         if(isCreeping)
         {
@@ -223,6 +217,55 @@ export class Gearbox
 
         // Diesel, in litres an hour: an idling engine sips, a working one drinks by its turns and by how hard it pushes
         this.flow = isRunning ? 0.9 + this.rpm / FULL * (1 + (isGeared ? foot > 0.02 ? share * (this.place === 'L+' ? 25 : 17) : 0 : pedal * 3)) : 0
+    }
+
+    /**
+     * The automatic brake, not the parking brake of CarKit.js. It takes over from a driver who braked to a stop, from a car that was just
+     * placed, and from one nobody looks after: a menu is open or the connection is gone. Gas that is let go and an engine that stalls are no
+     * reason. Neutral opens it always. It is only a brake: what the tyres don't hold slides, and a car that slides has it no more.
+     * On a hill it waits until the engine carries the car, then it opens softly
+     */
+    hold(delta, { foot, way, kmh, slope, isBraking, isStanding, isAir, isUnattended, limit, push })
+    {
+        const steep = Math.abs(slope), wasTooSteep = this.isTooSteep, isDeliberate = this.braked >= BRAKED
+        // Where the driver braked, as steep as the ground carries. By itself never more than a parked car needs
+        const most = isDeliberate ? Math.max(HOLD, limit) : HOLD
+        this.reach = this.isHeld ? this.reach : most
+        this.isTooSteep = false
+        this.open = Math.max(0, this.open - delta)
+        this.braked = isBraking && !isAir ? this.braked + delta : 0
+        // In the air there is nothing to hold, and the landing begins anew
+        if(this.place === 'N' || !this.isWanted || kmh > 4 || isAir)
+            this.isHeld = false
+        else if(foot > 0.02)
+        {
+            this.start = this.isHeld ? this.start + delta : 0
+            if(this.isHeld && !(slope * way > 0.04 && push < slope * way && this.start < CLIMB))
+            {
+                this.isHeld = false
+                this.open = AGAIN
+            }
+        }
+        else if(kmh < 1.2 && this.open === 0 && (isDeliberate || this.isParked || isUnattended) && isStanding && steep < most)
+            this.isHeld = true
+        else if(steep > this.reach * LEAVE / HOLD)
+        {
+            this.isTooSteep = isStanding && !isBraking && kmh > 0.4 && kmh < 4 && (this.isHeld || wasTooSteep || this.wasBraking)
+            this.isHeld = false
+        }
+        this.wasBraking = isBraking && !isAir
+        if(foot > 0.02 || kmh > 4 || this.isHeld)
+            this.isParked = false
+        this.grasp = clamp(this.grasp + (this.isHeld ? delta / CLOSES : - delta / OPENS), 0, 1)
+    }
+
+    // The driver takes the parking brake off: with the foot on the gas this one stands in until the engine carries the car
+    take(isStarting)
+    {
+        this.isHeld = isStarting && this.isWanted && this.place !== 'N'
+        this.grasp = this.isHeld ? 1 : this.grasp
+        this.open = this.isHeld ? 0 : AGAIN
+        this.braked = this.start = 0
     }
 
     // After the small steps of the physics: what the engine really did, for the dials, the sound and the tank

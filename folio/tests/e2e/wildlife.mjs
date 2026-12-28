@@ -128,9 +128,13 @@ const replay = async (kit, map, kind, at, isQuick) =>
         trail.corners.fill(0)
         test.pads = {}
         // Put down anywhere, the first step of the physics is the same: nothing of where the car stood before may turn it
-        test.go(1 / 60)
+        // An image may have no step of the physics in it, when the last one left too little time over
+        let images = 0
+        do
+            test.go(1 / 60)
+        while(++images < 4 && !game.ticker.steps.count)
         const { x: rx, y: ry, z: rz } = body.angvel(), kick = [ rx, ry, rz ], first = JSON.stringify({ steps: game.ticker.steps.count, left: game.ticker.steps.left, place: Object.values(body.translation()), state: game.player.state, wheels: vehicle.car.items.map(wheel => [ wheel.inContact, wheel.length, wheel.load, wheel.clog, wheel.damp ]) })
-        test.go(1.5 - 1 / 60)
+        test.go(1.5 - images / 60)
         const solid = () => game.physics.world.colliders.len(), bare = solid()
         let more = 0
         felt.length = 0

@@ -9,12 +9,15 @@
     font-family "Nunito", sans-serif
     opacity 0
     visibility hidden
+    // While it fades the pedals below it are used already
+    pointer-events none
     transition opacity 0.45s, visibility 0.45s
 
     // At once, so that nothing empty is seen before it
     &.is-on
         opacity 1
         visibility visible
+        pointer-events auto
         transition-duration 0.12s
 
     img

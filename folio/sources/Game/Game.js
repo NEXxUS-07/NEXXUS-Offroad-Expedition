@@ -74,7 +74,9 @@ import { Plane } from './Plane.js'
 import { Worlds } from './Worlds/Worlds.js'
 import { Radio } from './Radio.js'
 import { Haptics } from './Haptics.js'
+import { Start } from './Start.js'
 import { Studio } from './Studio.js'
+import { Inspection } from './World/Inspection.js'
 import { Controls } from './Inputs/Controls.js'
 import { MiniMap } from './MiniMap.js'
 import { breathe } from './utilities/breathe.js'
@@ -131,6 +133,7 @@ export class Game
         this.quality = new Quality()
         this.server = new Server()
         this.ticker = new Ticker()
+        this.start = new Start()
         this.load = new Load()
         this.time = new Time()
         this.dayCycles = new DayCycles()
@@ -302,6 +305,7 @@ export class Game
         this.garage = new Garage()
         await breathe()
         this.studio = new Studio()
+        this.inspection = new Inspection()
         await breathe()
         this.tour = new Tour()
         await breathe()

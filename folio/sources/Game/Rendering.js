@@ -240,7 +240,8 @@ export class Rendering
     {
         const { menu, reveal, quality, worlds, world } = this.game
         // Every device rests while a picture covers all of it: what is loaded behind it gets the whole machine
-        const isResting = reveal?.step === 2 && (worlds?.isCovered || world?.trail?.travel.isOn || quality.isMobile && (menu?.state === Menu.OPEN || this.game.isPanelOpen))
+        // The rest of the island is made ready behind it, see Warmup.js
+        const isResting = reveal?.step === 2 && this.game.warmup.isReady && (worlds?.isCovered || world?.trail?.travel.isOn || quality.isMobile && (menu?.state === Menu.OPEN || this.game.isPanelOpen))
         if(!isResting || this.isResized)
             this.awake = 8
         return isResting && -- this.awake < 0
@@ -381,7 +382,12 @@ export class Rendering
             if(!document.hidden && !this.game.ticker.isFrozen && (this.game.reveal?.step === 2 || this.game.quality.show && this.game.reveal?.step >= 0 && this.game.warmup?.isReady) && !filters.has('menu') && !filters.has('modal'))
                 this.game.quality.follow(delta)
         }, 0)
-        this.game.ticker.events.on('tick', () => { this.game.quality.setWork(performance.now() - last) }, 999)
+        // Only of a ride: the shaders and maps that are made ready before it take a hundred times as long, and a phone was held for too slow
+        this.game.ticker.events.on('tick', () =>
+        {
+            const { reveal, warmup, worlds, quality } = this.game
+            reveal?.step === 2 && warmup?.isReady && !worlds?.isCovered && quality.setWork(performance.now() - last)
+        }, 999)
     }
 
     resize()

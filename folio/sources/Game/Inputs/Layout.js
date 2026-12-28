@@ -43,7 +43,8 @@ export class Layout
         let left = 0
         this.game.ticker.events.on('tick', () =>
         {
-            if(!this.isSettled || (left -= this.game.ticker.delta) > 0)
+            // The time first: asking for the size of a button makes the browser lay out the page, for every image
+            if((left -= this.game.ticker.delta) > 0 || !this.isSettled)
                 return
             left = 0.4
             this.settle()

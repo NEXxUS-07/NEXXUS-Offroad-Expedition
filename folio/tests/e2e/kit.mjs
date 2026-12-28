@@ -42,7 +42,7 @@ export const getFile = (name) =>
 /**
  * "isDrawn": pictures are really drawn. Without a graphics chip that takes most of the time, so only what is looked at is
  */
-export const open = async ({ isPhone = false, width = 640, height = 360, address = '/', isGame = true, isDrawn = false, hash = '#skip-webgl', block = null, settings = null, memory = null, scale = 1 } = {}) =>
+export const open = async ({ isPhone = false, width = 640, height = 360, address = '/', isGame = true, isDrawn = false, hash = '#skip-webgl', block = null, settings = null, memory = null, scale = 1, isStart = false } = {}) =>
 {
     const { chromium, devices } = await getPlaywright()
     const browser = await chromium.launch({ args: [ '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc', '--enable-precise-memory-info' ] })
@@ -82,10 +82,12 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     // Without a graphics chip the opening is drawn by the processor: 18 s here in a small window, 49 in a wide one with a trace, and twice that on a shared
     // computer. It goes on the moment the game is ready, and says how far it came when it is not
     // Without "skip" somebody has to press the title away, like every visitor
-    await page.waitForFunction(() => { window.game?.warmup?.isReady && game.reveal.skip?.(); return window.game?.reveal?.step >= 2 && game.warmup.isReady }, null, { timeout: 180000 }).catch(async (error) =>
+    await page.waitForFunction(() => { window.game?.warmup?.isReady && game.reveal.skip?.(); if(window.game?.warmup?.isOpen) game.warmup.isHurry = true; return window.game?.reveal?.step >= 2 && game.warmup.isReady }, null, { timeout: 180000 }).catch(async (error) =>
     {
         throw new Error(`The game did not start: ${JSON.stringify(await page.evaluate(() => ({ step: window.game?.reveal?.step ?? null, warmup: window.game?.warmup?.progress ?? null, isReady: window.game?.warmup?.isReady ?? null })))}. ${error.message}`)
     })
+    // As it is after the first seconds, unless they are what is looked at
+    isStart || await kit.run(() => { game.start?.finish() })
     if(!isDrawn)
         await kit.run(() => { game.quality.follow = () => {}; game.rendering.render = () => {} })
     // SLOW=130: each image takes at least so many milliseconds, as on the shared computers of the checks at times. Until the clock is held

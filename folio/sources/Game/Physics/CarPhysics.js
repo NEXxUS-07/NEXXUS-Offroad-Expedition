@@ -406,6 +406,12 @@ export class CarPhysics
         }
     }
 
+    // As the car is set up now
+    getStand()
+    {
+        return 0.9 + this.vehicle.rise * 0.6
+    }
+
     /**
      * "drive": what Trail.js and Gearbox.js ask for. Forces in parts of the weight, speeds in metres per second of the physics
      */
@@ -433,7 +439,7 @@ export class CarPhysics
         // way it came, and the first push of its wheels turned it
         this.middle.copy(body.localCom()).applyQuaternion(this.real.copy(body.rotation())).add(body.translation())
         // Where the wheels are while it stands: the same for soft and hard springs
-        this.stand = 0.9 + vehicle.rise * 0.6
+        this.stand = this.getStand()
         for(const wheel of items)
             wheel.rest = this.stand + wheel.sag
 
@@ -485,7 +491,7 @@ export class CarPhysics
         }
         const inner = mass * WHEEL
         // By the speed of the car over the ground, not by wheels that may stand while it slides
-        const isHeld = drive.isHeld && Math.abs(this.speed.dot(forward)) < 0.6
+        const grasp = Math.abs(this.speed.dot(forward)) < 0.6 ? 0.5 * (drive.hold ?? 0) : 0
         const { most, goal, gain, band, engineBrake, train = null } = drive
         this.pedal = press(this.pedal, drive.brake, time)
         let slipping = 0, held = 0, given = 0
@@ -584,7 +590,7 @@ export class CarPhysics
                 const wheel = items[i], { arm, along, across, ground } = wheel
                 let spin = wheel.spin + wanted * weight / 4 * h / inner
                 const foot = this.pedal * (wheel.isFront ? 0.3 : 0.2) * wheel.ease * getForce(wheel.hot, wheel.damp)
-                const brake = (foot + (drive.handbrake && (!wheel.isFront || Math.abs(mean) < 0.5) ? 0.5 : 0) + (isHeld ? 0.5 : 0)) * weight * h
+                const brake = (foot + (drive.handbrake && (!wheel.isFront || Math.abs(mean) < 0.5) ? 0.5 : 0) + grasp) * weight * h
                 if(!wheel.inContact || wheel.load <= 0)
                 {
                     wheel.hold = 0

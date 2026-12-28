@@ -81,12 +81,12 @@
     <link rel="preload" href="/world/palette.ktx?cb=1" as="fetch" crossorigin>
     
     <link rel="canonical" href="https://nexxus-expedition.vercel.app/">
-  <script type="module" crossorigin src="./assets/index-DGLaK_J_.js"></script>
+  <script type="module" crossorigin src="./assets/index-C1W7Hujt.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-XKyaHtl9.js">
   <link rel="modulepreload" crossorigin href="./assets/three.webgpu-CEevS82g.js">
   <link rel="modulepreload" crossorigin href="./assets/rapier_wasm3d_bg-BsrxvqhW.js">
-  <link rel="modulepreload" crossorigin href="./assets/Game-D0EkkCOX.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-q1ny3OBV.css">
+  <link rel="modulepreload" crossorigin href="./assets/Game-c67tZ_Yc.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-pFXVvEb0.css">
 </head>
 <body>
 
@@ -197,6 +197,19 @@
             <div class="js-studio-stage stage"></div>
             <div class="js-studio-curtain curtain"></div>
             <button class="js-studio-close studio-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+            <!-- The garage of the headquarters, see World/Inspection.js -->
+            <div class="js-inspection inspection">
+                <div class="cars" role="group" aria-label="Choose a car" hidden></div>
+                <div class="row" role="group" aria-label="Garage">
+                    <button data-inspect="horn" aria-label="Horn (H)" title="Horn (H)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21,6C21,11 12,11 12,11C12,11 6,11 5,11C4,11 3,10 3,10H2V14H3C3,14 4,13 5,13C5.2,13 5.7,13 6.3,13C5.5,13.5 5,14.2 5,15C5,16.8 7.3,18 10.5,18C13.7,18 16,16.8 16,15C16,14.4 15.7,13.8 15.2,13.3C17.8,13.8 21,15 21,18H22V6H21M10.5,16.7C8.2,16.7 6.4,15.9 6.4,15C6.4,14.1 8.2,13.3 10.5,13.3C12.8,13.3 14.6,14.1 14.6,15C14.6,15.9 12.8,16.7 10.5,16.7Z"/></svg></button>
+                    <button data-inspect="engine" aria-label="Engine on and off (I)" title="Engine on and off (I)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7,4V6H10V8H7L5,10V13H3V10H1V18H3V15H5V18H8L10,20H18V16H20V19H23V9H20V12H18V8H12V6H15V4H7Z"/></svg></button>
+                    <button data-inspect="lights" aria-label="Headlights (J)" title="Headlights (J)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13,4.8C9,4.8 9,19.2 13,19.2C17,19.2 22,16.5 22,12C22,7.5 17,4.8 13,4.8M13.1,17.2C12.7,16.8 12,15 12,12C12,9 12.7,7.2 13.1,6.8C16,6.9 20,8.7 20,12C20,15.3 16,17.1 13.1,17.2M2,5H9.5C9.3,5.4 9,5.8 8.9,6.4C8.8,6.6 8.8,6.8 8.7,7H2V5M8,11H2V9H8.2C8.1,9.6 8.1,10.3 8,11M8.7,17C8.9,17.8 9.2,18.4 9.6,19H2.1V17H8.7M8.2,15H2V13H8C8.1,13.7 8.1,14.4 8.2,15Z"/></svg></button>
+                    <button data-inspect="seat" aria-label="Sit inside, and out again (C)" title="Sit inside, and out again (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.400"/><path d="M3.300 10.500 9.700 11.500M20.700 10.500 14.300 11.500M12 14.500V21"/></svg></button>
+                    <button data-inspect="cars" aria-label="Other cars" title="Other cars" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 11l1.500-4.500h11L19 11m-1.500 5a1.500 1.500 0 1 1 0-3 1.500 1.500 0 0 1 0 3m-11 0a1.500 1.500 0 1 1 0-3 1.500 1.500 0 0 1 0 3M18.900 6c-.2-.6-.8-1-1.400-1h-11c-.7 0-1.200.4-1.400 1L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8z"/></svg></button>
+                    <button data-inspect="map" aria-label="Map (M)" title="Map (M)"><img src="ui/map.svg" alt="" loading="lazy"></button>
+                    <button data-inspect="screen" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+                </div>
+            </div>
             <div class="js-garage garage">
                 <div class="head"><div class="title">Garage</div><button class="js-garage-alone alone" aria-pressed="false">Only the bike</button></div>
                 <div class="tabs" role="tablist"><button class="js-garage-tab" data-tab="upgrades" role="tab">Upgrades</button><button class="js-garage-tab" data-tab="colours" role="tab">Colours</button><div class="purse" aria-label="Your coins"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.500" fill="#ffb31c"/><circle cx="12" cy="12" r="7" fill="#fff0a0"/></svg><span class="js-garage-coins">0</span></div></div>
@@ -326,6 +339,7 @@
         </div>
 
         <!-- The dashboard of a car and the points for its winch: see World/Cockpit.js -->
+        <span class="js-brake-sign brake-sign" role="status" hidden></span>
         <div class="js-cockpit cockpit">
             <div class="js-gear-pad gear-pad" role="group" aria-label="Gears" hidden></div>
             <div class="cluster" role="group" aria-label="Dashboard">
@@ -766,11 +780,11 @@
                                         </tr>
                                         <tr>
                                             <td>
-                                                Hill hold
+                                                Auto hold
                                             </td>
                                             <td>
                                                 <button class="js-assist-toggle button is-small has-tooltip" data-assist="hold">
-                                                    <div class="tooltip">A car that stands stays, up to 8 degrees</div>
+                                                    <div class="tooltip">After braking to a stop the car stays until there is gas</div>
                                                     <span>On</span>
                                                 </button>
                                             </td>

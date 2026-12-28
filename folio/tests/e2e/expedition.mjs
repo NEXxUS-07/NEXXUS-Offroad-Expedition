@@ -202,6 +202,25 @@ export const practice = async (map, name, isPhone = false) =>
     const before = await run(() => ({ records: JSON.stringify(game.world.trail.records), coins: game.upgrades.coins, store: JSON.stringify(Object.keys(localStorage).filter(key => key !== 'ride-practice').sort()) }))
     isPhone ? await button.tap() : await button.click()
     await until(page, 'practice', () => game.world.trail.run?.state === 'running', null, 100000)
+    // The picture of the way there is gone, and nothing covers the pedals
+    await page.waitForFunction(() => !document.querySelector('.travel.is-on'))
+    // With a real key or finger, before the test takes the pads: the car has to go
+    const stand = await run(() => game.world.trail.metres)
+    if(isPhone)
+    {
+        // The finger that chose the obstacle in the list is enough for the pedals
+        await page.locator('.ride-buttons .pedal').waitFor()
+        const pedal = await page.locator('.ride-buttons .pedal').boundingBox(), touch = await page.context().newCDPSession(page)
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [ { x: pedal.x + pedal.width / 2, y: pedal.y + pedal.height / 2, id: 1 } ] })
+        await until(page, 'the car goes', (stand) => game.world.trail.metres > stand + 1.5 && game.physicalVehicle.xzSpeed > 0.2, stand, 30000)
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    else
+    {
+        await page.keyboard.down('KeyW')
+        await until(page, 'the car goes', (stand) => game.world.trail.metres > stand + 1.5 && game.physicalVehicle.xzSpeed > 0.2, stand, 30000)
+        await page.keyboard.up('KeyW')
+    }
     await run(() =>
     {
         const { trail } = game.world, { position } = game.player
@@ -222,7 +241,8 @@ export const practice = async (map, name, isPhone = false) =>
             await page.waitForTimeout(150)
         return run(() => { test.go(1.5); return test.car() })
     }
-    const first = await run(() => { test.go(1.5); const car = test.car(); test.ride(3); return car })
+    const first = await goBack(() => { game.world.trail.practice.again() })
+    await run(() => { test.ride(3) })
     // Everything that can be worse is worse, then back by hand
     const again = await goBack(() => { const { trail } = game.world; Object.assign(trail, { fuel: 0.2, damage: 0.6, corners: [ 0.5, 0, 0, 0.5 ] }); trail.tow() })
     const tries = await run(() => { const { trail } = game.world; test.ride(90); return { state: trail.run?.state, result: trail.practice.result, metres: trail.metres, to: trail.run?.to } })

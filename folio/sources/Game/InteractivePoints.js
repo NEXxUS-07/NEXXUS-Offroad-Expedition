@@ -351,6 +351,7 @@ export class InteractivePoints
             labelMaterial
         )
         label.renderOrder = 6
+        label.userData.look = 'marker label'
         label.scale.x = 0.75 * width / height
         label.scale.y = 0.75
         label.position.z = -0.01
@@ -666,7 +667,7 @@ export class InteractivePoints
             {
                 const itemDistance = Math.hypot(item.position.x - this.game.player.position2.x, item.position.y - this.game.player.position2.y)
                 // Far ones are behind the fog, or too small to read
-                item.group.visible = itemDistance < reach
+                item.group.visible = itemDistance < reach && !this.game.studio?.mode
                 const isIn = itemDistance < 2.5
                 
                 if(isIn)

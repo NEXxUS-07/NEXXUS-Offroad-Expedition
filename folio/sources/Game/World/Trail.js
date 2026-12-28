@@ -63,6 +63,7 @@ const getTows = ({ mode, stage, isPractice, at }) => mode === 'extreme' ? isPrac
 const EDGE = 3.7                        // Metres from the middle where the car stays on the track, narrower in every stage
 const FILL = 0.5                        // Of a tank at a checkpoint
 const TOGETHER = 4                      // Seconds a start waits at most for a friend who has just arrived too
+const STEEPEST = 0.34                          // The hill the automatic brake holds a car on after its driver braked, 20 degrees
 const WEAR = { steer: [ [ 0.3, 'Steering bent: it pulls to one side' ], [ 0.65, 'Steering almost gone' ] ], axle: [ [ 0.3, 'Suspension hit: it rocks more and holds less' ], [ 0.65, 'Suspension almost gone' ] ], engine: [ [ 0.35, 'Engine hit: less power' ] ] }
 // What a blow goes into: rough ground wears the suspension, a hit bends the steering
 const ROUGH = { axle: 0.75, steer: 0.25 }, HIT = { steer: 0.5, engine: 0.3, axle: 0.2 }
@@ -740,7 +741,7 @@ export class Trail
         const { train } = box
         // At the own winch without gas, and with the handbrake, the box opens
         const isOpen = Math.abs(this.gas) < 0.03 && isPulled || vehicle.handbrake
-        box.update(delta, { mass: car.mass, isOpen, gas: this.gas, wheel: car.mean, load: resist + forward.y * (Math.sign(this.gas) || 1), settings, weak, slope: this.getSlope(delta), support: this.support, isFree: !run, isRunning: this.kit.isRunning && !(run && this.fuel <= 0), share: car.share })
+        box.update(delta, { ...this.getStand(isPulled), mass: car.mass, isOpen, gas: this.gas, wheel: car.mean, load: resist + forward.y * (Math.sign(this.gas) || 1), settings, weak, slope: this.getSlope(delta), support: this.support, isFree: !run, isRunning: this.kit.isRunning && !(run && this.fuel <= 0), share: car.share })
 
         const isIdle = Math.abs(this.gas) < 0.03
         const { axle } = this.parts
@@ -752,7 +753,7 @@ export class Trail
             turn: settings.turn * 1.15, pull: run ? weakness.pull + car.items.reduce((sum, wheel) => sum + (wheel.isFlat ? wheel.side * (wheel.isFront ? 0.1 : 0.04) : 0), 0) : 0,
             locks: this.locks, lsd: 0.03 * locker,
             brake: player.braking, handbrake: !!vehicle.handbrake,
-            isHeld: isIdle && box.isHeld && !isPulled,
+            hold: isPulled ? 0 : box.grasp,
             // At the end of its turns the engine pushes no more, but it still holds back
             isDriven: box.isCoupled && !(isIdle && isPulled) && !vehicle.handbrake,
             helpsRoll: assists.roll, most: box.most, goal: box.goal, gain: box.gain, engineBrake: box.back, band: this.isLow ? 0.9 : 1.3, ease: this.isLow ? 9 : run ? 6 : 3
@@ -816,12 +817,28 @@ export class Trail
         this.pedals.reset()
         this.slope.reset()
         this.box.isHeld = this.box.isTooSteep = this.box.wasBraking = false
+        this.box.grasp = this.box.braked = this.box.open = 0
         this.box.isParked = true
         this.box.idle = 0
         // Nor its speed: the box would change up for it
         this.box.train?.reset()
         Object.assign(this.game.physicalVehicle, { forwardSpeed: 0, xzSpeed: 0 })
         this.game.physicalVehicle.car.reset(isClean)
+    }
+
+    // What the automatic brake of Gearbox.js asks about the car: on its wheels, what the ground carries, and whether somebody looks after it.
+    // Extreme keeps the hill it always had
+    getStand(isPulled)
+    {
+        const { physicalVehicle: vehicle, menu, modals, isPanelOpen, party, inspection } = this.game, { car } = vehicle, { items } = car
+        let grip = 0, count = 0
+        for(const { inContact, ground } of items)
+            if(inContact && ground)
+                grip += ground.grip, count++
+        const isAway = !inspection?.isOn && (menu.state !== menu.constructor.CLOSED || !!modals.current || isPanelOpen || !!party?.link?.isLost)
+        this.away = isAway ? (this.away ?? 0) + this.now.delta : 0
+        const isTowed = isPulled || !!this.kit.rope.partner
+        return { isUpright: vehicle.upward.y > 0.6, isUnattended: this.away > 1 && !isTowed, push: Math.abs(car.force), limit: count && !this.extreme?.isStrict ? Math.min(STEEPEST, grip / count * 0.75) : undefined }
     }
 
     // How steep the ground is along the car, 1 is upright. A stone under one wheel lifts the nose and not the hill: on the ground of the map

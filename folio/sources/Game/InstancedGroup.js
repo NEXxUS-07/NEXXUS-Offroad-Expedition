@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
 
+const matrix = new THREE.Matrix4()
+
 export class InstancedGroup
 {
     constructor(references = [], group = null, autoUpdate = true)
@@ -128,8 +130,7 @@ export class InstancedGroup
 
                 for(const instancedMesh of this.meshes)
                 {
-                    const finalMatrix = instancedMesh.localMatrix.clone().premultiply(_reference.matrixWorld)
-                    finalMatrix.toArray(instancedMesh.matrices, i * 16)
+                    matrix.multiplyMatrices(_reference.matrixWorld, instancedMesh.localMatrix).toArray(instancedMesh.matrices, i * 16)
                 }
             }
 

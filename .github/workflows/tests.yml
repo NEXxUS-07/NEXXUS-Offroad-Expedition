@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        words: [ 'landing documents menu map places result boxes full lock quick', 'worlds games recovery convoy worker dashboard memory winch steady', 'peak amazon safari redrock', 'extreme bank', 'cars contacts grades slopes', 'reverse', 'cabin', 'switches', 'cockpit', 'panels turning faults', 'screen', 'welcome practice sharpness mouse', 'ways points', 'friends' ]
+        words: [ 'landing documents menu map places result boxes full lock quick', 'worlds games recovery convoy worker dashboard memory winch steady', 'peak amazon safari redrock', 'extreme bank', 'cars contacts grades slopes', 'reverse', 'cabin', 'switches', 'cockpit', 'panels turning faults', 'screen', 'welcome practice sharpness mouse', 'standing', 'start', 'ways points', 'friends' ]
     defaults: { run: { working-directory: folio } }
     steps:
       - uses: actions/checkout@v4

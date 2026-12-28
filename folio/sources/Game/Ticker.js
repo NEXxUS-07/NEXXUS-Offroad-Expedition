@@ -30,6 +30,7 @@ export class Ticker
 
         this.events = new Events()
         this.steps = new Steps(this)
+        this.steps.owner = 'Physics steps'
     }
 
     update(elapsed)
@@ -74,16 +75,18 @@ export class Ticker
             if(!isStepped && order >= 3)
             {
                 isStepped = true
-                const start = monitor.isDetailed ? performance.now() : 0
+                const start = monitor.isTiming ? performance.now() : 0
                 this.steps.run()
-                start && monitor.addPart(3, performance.now() - start)
+                start && monitor.time(this.steps, 3, start)
             }
-            const start = monitor.isDetailed ? performance.now() : 0, list = tick[order]
+            const list = tick[order]
             for(let i = 0; i < list.length; i++)
             {
+                const callback = list[i], start = monitor.isTiming ? performance.now() : 0
                 try
                 {
-                    list[i]()
+                    callback()
+                    start && monitor.time(callback, order, start)
                 }
                 catch(error)
                 {
@@ -91,7 +94,6 @@ export class Ticker
                         list.splice(i--, 1)
                 }
             }
-            start && monitor.addPart(+ order, performance.now() - start)
         }
         monitor.end()
     }

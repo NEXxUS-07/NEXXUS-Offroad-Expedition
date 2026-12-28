@@ -5,7 +5,8 @@ export class Events
         this.callbacks = {}
     }
 
-    on(_name, _callback, _order = 1)
+    // "_owner": who it belongs to, for the diagnostics. The build writes it for "tick", see vite.config.js
+    on(_name, _callback, _order = 1, _owner = null)
     {
         // Create callbacks array if needed
         if(!(this.callbacks[_name] instanceof Array))
@@ -16,6 +17,8 @@ export class Events
             this.callbacks[_name][_order] = []
 
         // Save callback
+        if(_owner)
+            _callback.owner = _owner
         this.callbacks[_name][_order].push(_callback)
 
         return this

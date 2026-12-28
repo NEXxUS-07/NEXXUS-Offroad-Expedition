@@ -52,7 +52,7 @@ export class Reveal
 
         // Quicker than the island: a moment more, and the ride is smooth from the first metre
         const { warmup } = this.game
-        if(step === 1 && !warmup.isReady)
+        if(step === 1 && !warmup.isOpen)
         {
             if(this.isWaiting)
                 return
@@ -66,7 +66,7 @@ export class Reveal
             show()
             element.classList.add('is-visible')
             const timer = setInterval(show, 100)
-            warmup.whenReady.then(() =>
+            warmup.whenOpen.then(() =>
             {
                 clearInterval(timer)
                 element.classList.remove('is-visible')

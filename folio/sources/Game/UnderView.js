@@ -8,6 +8,7 @@ const AIM = { back: - 0.1, up: 0.56, side: - 0.6 }
 const ASIDE = { back: 1.5, up: 0.62, side: 2.15 }       // Where the camera goes when there is no room below
 const LEAST = 0.17                      // Metres it needs over the ground, more than the near plane
 const BELLY = 0.56                      // The lowest plate over the ground, on a flat road
+const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 }
 const HOLD = 0.7                        // Seconds without room again before it goes back under
 
 /**
@@ -62,7 +63,10 @@ export class UnderView
     {
         const { RAPIER, physics } = this.game, flags = RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS
         const long = from.distanceTo(to), ray = new RAPIER.Ray(from, { x: (to.x - from.x) / long, y: (to.y - from.y) / long, z: (to.z - from.z) / long })
-        return !physics.world.castRay(ray, long, true, flags) && !physics.world.intersectionWithShape(to, { x: 0, y: 0, z: 0, w: 1 }, this.ball ??= new RAPIER.Ball(0.13), flags)
+        // Not the ground: getFloor() knows its height, and a ball is held against every one of its thousands of triangles, 5 to 60
+        // milliseconds for each image
+        const isNoGround = this.isNoGround ??= (collider) => collider.shapeType() !== RAPIER.ShapeType.HeightField
+        return !physics.world.castRay(ray, long, true, flags) && !physics.world.intersectionWithShape(to, UPRIGHT, this.ball ??= new RAPIER.Ball(0.13), flags, undefined, undefined, undefined, isNoGround)
     }
 
     place(vehicle, look, delta, isStill)

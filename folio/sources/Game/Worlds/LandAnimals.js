@@ -88,6 +88,19 @@ const getNothing = () =>
     return g.setIndex([ 0, 1, 2 ])
 }
 
+// Each image writes hundreds of these: no lists that are thrown away at once
+const getLong = (x, z) => Math.sqrt(x * x + z * z)
+const write = (array, at, x, y, z, w) => { array[at] = x; array[at + 1] = y; array[at + 2] = z; array[at + 3] = w }
+const show = (item, count) =>
+{
+    if(!item)
+        return
+    item.mesh.visible = count > 0
+    item.mesh.geometry.instanceCount = count
+    if(count)
+        item.place.needsUpdate = item.pose.needsUpdate = true
+}
+
 /**
  * Everything that lives in a land beyond the island. Each kind is one draw for those close by and one, much lighter, for the
  * others, only while there are any, and moves in the shader of the birds of the island. "models" give the shapes of those
@@ -210,20 +223,22 @@ export class LandAnimals
         for(const name in this.kinds)
         {
             const kind = this.kinds[name], { near, high, low } = kind
+            const isFree = this.free.includes(name)
             let close = 0, far = 0
-            for(const [ i, spot ] of near.entries())
+            for(let i = 0; i < near.length; i++)
             {
+                const spot = near[i]
                 if(spot.isRunner && !spot.state)
                     continue
                 // From where it is now, also when it went away from its place
-                spot.near = Math.hypot((spot.lastX ?? spot.x) - px, (spot.lastZ ?? spot.z) - pz)
+                spot.near = getLong((spot.lastX ?? spot.x) - px, (spot.lastZ ?? spot.z) - pz)
                 const state = spot.state ?? this[name](spot, this.time + spot.phase, delta, terrain, i)
-                const isClose = !low || Math.hypot(state.x - px, state.z - pz) < NEAR, { place, pose } = isClose ? high : low
+                const isClose = !low || getLong(state.x - px, state.z - pz) < NEAR, { place, pose } = isClose ? high : low
                 const at = (isClose ? close++ : far++) * 4
-                place.array.set([ state.x, state.y, state.z, state.size ?? spot.size ], at)
+                write(place.array, at, state.x, state.y, state.z, state.size ?? spot.size)
                 // Turns around on its feet
                 let yaw = state.yaw ?? spot.yaw
-                if(!spot.isRunner && !this.free.includes(name))
+                if(!spot.isRunner && !isFree)
                 {
                     const turn = Math.atan2(Math.sin(yaw - (spot.turned ?? yaw)), Math.cos(yaw - (spot.turned ?? yaw)))
                     yaw = spot.turned = (spot.turned ?? yaw) + turn * Math.min(1, delta * 3.2)
@@ -231,24 +246,17 @@ export class LandAnimals
                 // Those with legs stand along the slope
                 let lean = 0
                 const { feet } = kind, size = state.size ?? spot.size
-                if(feet && isClose && !spot.lift && !spot.isRunner && spot.level === undefined && !this.free.includes(name))
+                if(feet && isClose && !spot.lift && !spot.isRunner && spot.level === undefined && !isFree)
                 {
                     const c = Math.cos(yaw) * size, d = - Math.sin(yaw) * size, front = terrain.getHeight(state.x + c * feet.front, state.z + d * feet.front), back = terrain.getHeight(state.x + c * feet.back, state.z + d * feet.back)
                     lean = clamp(Math.atan2(front - back, (feet.front - feet.back) * size), - 0.45, 0.45)
                     const lift = state.y - terrain.getHeight(state.x, state.z)
                     place.array[at + 1] = back - Math.sin(lean) * feet.back * size + Math.max(0, lift)
                 }
-                pose.array.set([ yaw, lean + (state.pitch ?? 0), state.beat ?? 0, state.open ?? 1 ], at)
+                write(pose.array, at, yaw, lean + (state.pitch ?? 0), state.beat ?? 0, state.open ?? 1)
             }
-            for(const [ item, count ] of [ [ high, close ], [ low, far ] ])
-            {
-                if(!item)
-                    continue
-                item.mesh.visible = count > 0
-                item.mesh.geometry.instanceCount = count
-                if(count)
-                    item.place.needsUpdate = item.pose.needsUpdate = true
-            }
+            show(high, close)
+            show(low, far)
         }
     }
 

@@ -12,6 +12,9 @@ const SCREENS = [ 48, 60, 72, 75, 90, 100, 120, 144, 165 ]        // What a scre
 const RETRY = 3 * 24 * 3600 * 1000      // Milliseconds
 // Milliseconds. "wait": how long other pixels wait for a quiet moment, "turn": how much longer while the driver steers or brakes hard,
 // "apart": between two of them that the driver may feel, "vain": before fewer pixels are tried again where they changed nothing
+// Seconds. Fewer images than 60 on a fast screen are no choice for days: "first" after so much smooth riding all of them are tried again,
+// "times" later each time it was too early, up to "most". "learn": the details get so long to give way, "look": then it has to be even
+const AGAIN = { first: 20, soon: 8, times: 3, most: 600, learn: 6, look: 4 }
 const STOP = { wait: 2200, turn: 1500, apart: 15000, vain: 60000 }
 
 // How much the graphics cost. Each step has a budget of pixels, and the picture is scaled inside that budget.
@@ -102,6 +105,9 @@ export class Quality
         const isRecent = saved.version >= 9 && Date.now() - saved.date < RETRY
         this.divider = isRecent && saved.divider >= 1 && saved.divider <= 4 ? saved.divider : 1
         this.date = this.divider > 1 ? saved.date : null
+        this.again = AGAIN.soon                     // Remembered from another day: tried again soon
+        this.againTime = 0
+        this.trial = null
         // Phones, when the processor is the limit: small things far away are left out, in two steps
         this.light = this.isMobile && isRecent && [ 1, 2 ].includes(saved.light) ? saved.light : 0
         if(this.light)
@@ -225,11 +231,18 @@ export class Quality
     getSharpness(width, height)
     {
         const screen = window.devicePixelRatio, asked = this.sharp ?? 1, most = Math.sqrt(SHARPEST[this.isMobile ? 1 : 0] / Math.max(1, width * height))
-        const ratio = this.sharp === null ? this.getPixelRatio(width, height) : Math.min(screen * asked, most)
+        const ratio = this.sharp === null ? this.getFullRatio(width, height) : Math.min(screen * asked, most)
         return { asked, ratio, real: ratio / screen, isLimited: this.sharp !== null && screen * asked > most * 1.005, width: Math.floor(width * ratio), height: Math.floor(height * ratio) }
     }
 
+    // What is drawn now. Less during the first seconds of a visit, see Start.js
     getPixelRatio(width, height)
+    {
+        const full = this.getFullRatio(width, height)
+        return this.game.start?.getRatio(full) ?? full
+    }
+
+    getFullRatio(width, height)
     {
         if(this.sharp !== null)
             return this.getSharpness(width, height).ratio
@@ -276,12 +289,12 @@ export class Quality
     }
 
     // Slow for once: fewer pixels at once, remembered for the next visit
-    watchShow(delta)
+    watchShow(delta, isStarting = false)
     {
         const { reveal, physicalVehicle, world, player } = this.game
         if(this.show === 'landing' && (world?.trail?.run || reveal?.step === 2 && (physicalVehicle?.xzSpeed > 1 || Math.abs(player?.accelerating) > 0.3)))
             return this.setShow(null)
-        if(this.sharp !== null || this.isIdle || delta > 2 || (this.showWait -= delta) > 0)
+        if(isStarting || this.sharp !== null || this.isIdle || delta > 2 || (this.showWait -= delta) > 0)
             return
         // Fourteen images, or fewer where they take long
         const gaps = this.showGaps
@@ -312,13 +325,14 @@ export class Quality
         this.isAuto = name === 'auto'
         this.most = graphics.most ?? this.usualMost
         this.isSteady = this.isLimited = false
-        this.divider = 1
+        this.setDivider(1)
         this.light = 0
         this.date = null
         this.canRise = true
         this.state = null
         this.next = null
         this.later = null
+        this.game.start?.finish()
         // What was learned with other graphics doesn't count any more
         this.places.known = {}
         this.places.home = this.most
@@ -332,6 +346,7 @@ export class Quality
     chooseSharp(sharp)
     {
         this.sharp = sharp === null ? null : clamp(Math.round(sharp * 100) / 100, 0.5, 1)
+        this.game.start?.finish()
         // The watch over the speed begins anew: with other pixels it learns other things
         this.state = this.later = this.next = null
         this.isSteady = this.isLimited = false
@@ -495,7 +510,7 @@ export class Quality
     {
         this.target = target
         this.isHeavy = false
-        this.divider = 1
+        this.setDivider(1)
         this.light = 0
         this.date = null
         this.isSteady = this.isLimited = false
@@ -510,7 +525,7 @@ export class Quality
     get sharpEnough()
     {
         const { width, height } = this.game.viewport
-        const whole = this.getPixelRatio(width, height) / this.scale
+        const whole = this.getFullRatio(width, height) / this.scale
         return clamp((this.isMobile ? 1.1 : Math.min(1.25, window.devicePixelRatio)) / whole, 0.6, 1)
     }
 
@@ -540,7 +555,7 @@ export class Quality
             return
         this.period = period
         this.slower = 0
-        this.divider = 1
+        this.setDivider(1)
         this.restart()
     }
 
@@ -557,15 +572,74 @@ export class Quality
         this.state.wait = 0.8
     }
 
-    // Still too slow for every image of the screen: an even rhythm looks smoother than a changing one
-    setSteady(frame)
+    setDivider(divider)
     {
+        this.divider = divider
+        this.againTime = 0
+        this.trial = null
+    }
+
+    // Fewer images are the last thing to give: first the details that come and go without a stop. Not waited for without end
+    mayLeaveOut(state)
+    {
+        return !this.isMobile || !this.game.load.canLess || (state.waited = (state.waited ?? 0) + 1) > 6
+    }
+
+    // Fast screens: fewer than 60 images were right for a hot phone, a heavy place or a day ago. Tried again after a smooth while, and the
+    // old rhythm comes back at once where it was too early. True while nothing else may be changed
+    tryAgain(time, late)
+    {
+        const { trial } = this, usual = this.getDivider(Quality.AUTO)
+        if(trial)
+        {
+            trial.time += time
+            if(trial.time <= AGAIN.learn)
+                return true
+            trial.late = Math.max(trial.late, late)
+            if(trial.late <= 0.12 && trial.time < AGAIN.learn + AGAIN.look)
+                return true
+            if(trial.late > 0.12)
+            {
+                this.setDivider(trial.divider)
+                // 60 was too much: 45 next, before 30 is all there is
+                this.isShy = !trial.isShy
+                this.again = Math.min(AGAIN.most, Math.max(AGAIN.first, this.again * AGAIN.times))
+                this.date = Date.now()
+            }
+            else
+            {
+                this.trial = null
+                this.date = this.light || trial.isShy ? Date.now() : null
+            }
+            this.state = null
+            this.save()
+            return true
+        }
+        if(this.goal || this.divider <= usual)
+            return false
+        // The calculation alone would be too long for it
+        const isRoom = this.work < 1000 / Quality.AUTO * (this.isMobile ? 0.6 : 0.8)
+        this.againTime = isRoom && late <= 0.04 ? this.againTime + time : 0
+        if(this.againTime < this.again)
+            return false
+        const { divider } = this, isShy = !!this.isShy && divider - 1 > usual
+        this.setDivider(isShy ? divider - 1 : 1)
+        this.trial = { divider, isShy, time: 0, late: 0 }
+        this.state = null
+        return true
+    }
+
+    // Still too slow for every image of the screen: an even rhythm looks smoother than a changing one
+    setSteady(frame, state)
+    {
+        if(!this.mayLeaveOut(state))
+            return
         if(frame <= 1 / 34)
         {
             // Between 30 and 60 on a fast screen: 40 even ones
             if(this.period < SETTLE.fast && this.step < 4 && this.period * (this.step + 1) < 1 / 38)
             {
-                this.divider = this.step + 1
+                this.setDivider(this.step + 1)
                 this.date = Date.now()
                 this.state = null
                 this.save()
@@ -696,8 +770,12 @@ export class Quality
     {
         if(this.isHeld)
             return
+        // The first seconds have their own rule
+        const isStarting = !!this.game.start?.isOn
         if(this.show)
-            return this.watchShow(delta)
+            return this.watchShow(delta, isStarting)
+        if(isStarting)
+            return
         this.applyLater()
         // Nobody rides: slower on purpose
         if(this.isIdle)
@@ -747,6 +825,10 @@ export class Quality
         const frame = isUneven || isMissing ? time / length : middle
         this.frame = frame
         state.deltas = []
+        // How much of it wasn't in the rhythm that is wanted now
+        const wrong = isUneven ? (frame > usual * 1.1 ? 0.2 : 0) : gaps.filter(value => value > usual + (this.period ?? 1 / 60) * 0.5).length / length
+        if(this.tryAgain(time, wrong))
+            return
         // Something stops it again and again: that isn't cured with fewer pixels, and isn't a smooth ride either
         this.stalls = kind === 'stall' ? (this.stalls ?? 0) + 1 : 0
         const isSettling = state.age < SETTLE.time
@@ -786,11 +868,9 @@ export class Quality
             return this.hold(frame, state, change)
 
         // Fast screens: 84 images, then 110, then 95 feels worse than an even number. First a bit less sharp, then fewer images.
-        const rhythm = this.rhythm || this.period
         if(this.period < SETTLE.fast && frame < 1 / 40)
         {
-            const late = isUneven ? (frame > rhythm * 1.1 ? 0.2 : 0) : gaps.filter(value => value > rhythm + this.period * 0.5).length / length
-            state.uneven = late > 0.12 ? state.uneven + 1 : 0
+            state.uneven = wrong > 0.12 ? state.uneven + 1 : 0
             if(state.uneven >= 3)
             {
                 state.uneven = 0
@@ -809,9 +889,11 @@ export class Quality
                 }
                 // Fewer pixels were not enough: they come back
                 const wanted = Math.max(this.step + 1, Math.min(4, Math.ceil(frame / this.period - 0.1)))
-                if(this.period * wanted <= (late > 0.4 ? 1 / 38 : 1 / 44))
+                if(!this.mayLeaveOut(state))
+                    return
+                if(this.period * wanted <= (wrong > 0.4 ? 1 / 38 : 1 / 44))
                 {
-                    this.divider = wanted
+                    this.setDivider(wanted)
                     this.date = Date.now()
                     state.isFed = state.sharp !== undefined        // Fewer pixels may still help at the new rhythm
                     this.isLimited = false
@@ -820,7 +902,8 @@ export class Quality
             }
         }
 
-        if(frame > 1 / 48 || isMissing)
+        // 30 or 40 on purpose, and all of them in time, is not slow
+        if(frame > Math.max(1 / 48, this.rhythm * 1.1) || isMissing)
         {
             state.calm = 0
             state.slow++
@@ -849,7 +932,7 @@ export class Quality
             if(performance.now() < (this.vainUntil ?? 0))
             {
                 this.isLimited = true
-                return state.slow >= 3 && this.setSteady(frame)
+                return state.slow >= 3 && this.setSteady(frame, state)
             }
             // Details go first, they come and go without a stop. See Load.js
             if(isMissing && this.game.load.canLess && state.slow < 8)
@@ -871,7 +954,7 @@ export class Quality
                 change(this.tier, Math.max(0.45, this.scale - (isStrong ? 0.25 : 0.15)))
             }
             else if(state.slow >= 3)
-                this.setSteady(frame)
+                this.setSteady(frame, state)
             return
         }
 

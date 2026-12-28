@@ -50,6 +50,8 @@ export const POINTS = [
 ]
 // Where the car of the visitor waits: in the garage, the nose to the way out
 export const PARKED = [ 'garage', 0.3, 0.15 ]
+// Where a car stands to be looked at from all sides: in front of the garage, or beside that
+export const BAYS = [ [ 0, 4.9 ], [ 5.4, 4.9 ], [ - 5.4, 4.9 ] ]
 // Nothing grows on it: bushes and trees of the island whose middle is closer than that
 export const GROUND = { x: 87, z: 98, reach: 12.5 }
 export const isOutside = ({ position }) => Math.hypot(position.x - GROUND.x, position.z - GROUND.z) > GROUND.reach

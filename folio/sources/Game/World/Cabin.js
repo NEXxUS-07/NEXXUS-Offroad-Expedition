@@ -100,7 +100,7 @@ export class Cabin
         const isSteering = ({ pointerType, clientX }) =>
         {
             const { stick, controls } = this.game
-            if(this.touch.isClean)
+            if(this.touch.isClean || this.game.inspection.isOn)
                 return false
             return pointerType !== 'mouse' && !controls.isButtons && !(controls.isSlider && (!stick.isUsable || !stick.isMine(clientX)))
         }
@@ -108,9 +108,9 @@ export class Cabin
         {
             if(this.hand && !this.touch.isClean || !this.isShown || event.target !== canvasElement || event.button !== 0 || event.shiftKey || isSteering(event))
                 return
-            const { glance, touch } = this, isClean = touch.isClean && event.pointerType !== 'mouse'
+            const { glance, touch } = this, { isOn: isStanding } = this.game.inspection, isClean = touch.isClean && event.pointerType !== 'mouse' && !isStanding
             // The screen: nothing happens before the finger is up again on the same button
-            const target = this.hand || touch.wheel?.id === event.pointerId ? null : this.screen.getTarget(event.clientX, event.clientY)
+            const target = this.hand || isStanding || touch.wheel?.id === event.pointerId ? null : this.screen.getTarget(event.clientX, event.clientY)
             if(target)
             {
                 take(event)
@@ -257,6 +257,8 @@ export class Cabin
         const scale = viewport.height / 2 / Math.tan(camera.fov * Math.PI / 360)
         for(const control of controls)
         {
+            if(!this.game.inspection.allows(control.act))
+                continue
             const point = side.set(...control.at).applyMatrix4(group.matrixWorld), away = speed.copy(point).applyMatrix4(camera.matrixWorldInverse).z
             if(away > - 0.1)
                 continue

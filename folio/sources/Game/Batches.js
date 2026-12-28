@@ -263,6 +263,17 @@ export class Batches
     }
 
     // Same as updateMatrixWorld, but hidden objects and those that rest cost nearly nothing: that is most of them
+    see(object)
+    {
+        if(!object.visible)
+            return
+        object.seenAt = this.time
+        if(isDrawn(object))
+            this.drawn.push(object)
+        for(let i = 0, { children } = object; i < children.length; i++)
+            this.see(children[i])
+    }
+
     follow(object, isForced)
     {
         if(!object.visible)
@@ -280,12 +291,7 @@ export class Batches
         {
             object.updateMatrixWorld(isForced || object.isLate)
             object.isLate = false
-            object.traverseVisible(child =>
-            {
-                child.seenAt = this.time
-                if(isDrawn(child))
-                    this.drawn.push(child)
-            })
+            this.see(object)
             return
         }
 

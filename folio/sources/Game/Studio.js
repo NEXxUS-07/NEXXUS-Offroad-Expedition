@@ -25,7 +25,7 @@ export class Studio
     constructor()
     {
         this.game = Game.getInstance()
-        this.mode = null            // 'garage', 'offroad' (choice of a car) or 'photo'
+        this.mode = null            // 'garage', 'offroad' (choice of a car), 'inspect' (see World/Inspection.js) or 'photo'
         this.progress = 0
         this.theta = 0
         this.phi = 1.3
@@ -254,20 +254,20 @@ export class Studio
         this.swipe = this.drag = 0
         const front = Math.atan2(vehicle.forward.x, vehicle.forward.z)
         if(mode !== 'photo')
-            this.light(TIMES.Day)
+            this.light(mode === 'inspect' ? TIMES.Sunset : TIMES.Day)
         // On the side of the sun
         const side = Math.sin(this.game.lighting.spherical.theta - front) < 0 ? - 1 : 1
         this.theta = front + side * (mode !== 'photo' ? 0.75 : 0.95)
         this.swing = 0
         this.phi = mode !== 'photo' ? 1.32 : 1.38
-        this.radius = mode === 'offroad' ? innerHeight < 480 ? 7 : 6.2 : mode !== 'photo' ? 5.6 : 6.4
+        this.radius = mode === 'inspect' ? 7 : mode === 'offroad' ? innerHeight < 480 ? 7 : 6.2 : mode !== 'photo' ? 5.6 : 6.4
         // Above the bar with the buttons, which takes a third of a phone
         this.lift = mode === 'offroad' ? innerHeight < 480 ? - 0.62 : - 0.12 : 0
         Object.assign(this.eased, { theta: this.theta, phi: this.phi, radius: this.radius })
         view.speedLines.mesh.visible = false
         for(const item of this.game.interactivePoints.items)
             item.group.visible = false
-        if(mode !== 'photo')
+        if(this.isRoom)
         {
             if(mode === 'garage')
             {
@@ -276,7 +276,7 @@ export class Studio
             }
             this.showroom.enter()
         }
-        else
+        else if(mode === 'photo')
         {
             ticker.isFrozen = true
             gsap.globalTimeline.pause()
@@ -302,9 +302,10 @@ export class Studio
         }
         else
         {
-            this.showroom.leave()
+            this.isRoom && this.showroom.leave()
             this.light(null)
         }
+        const { mode } = this
         this.mode = null
         this.from = this.progress
         this.start = performance.now()
@@ -318,6 +319,14 @@ export class Studio
             for(const filter of this.filters)
                 inputs.filters.add(filter)
         }
+        mode === 'inspect' && this.game.inspection.leave()
+    }
+
+    // From where the camera is now to where it should be
+    ease()
+    {
+        this.from = this.progress
+        this.start = performance.now()
     }
 
     // Called by View, once its own camera is placed
@@ -328,7 +337,7 @@ export class Studio
         const { view, terrain, water, player, ticker } = this.game
         const { chase } = view
         const k = chase.reduced ? 1 : clamp((performance.now() - this.start) / 700, 0, 1)
-        this.progress = lerp(this.from, this.mode ? 1 : 0, k * k * (3 - 2 * k))
+        this.progress = lerp(this.from, this.mode && !(this.mode === 'inspect' && this.game.inspection.isInside) ? 1 : 0, k * k * (3 - 2 * k))
         // Noon leaves the sides of the bike in the shade
         if(this.mode)
             this.lamp = this.isRoom ? 1 : 0.4
@@ -348,6 +357,12 @@ export class Studio
             this.eased[name] += (this[name] - this.eased[name]) * ease
 
         // The panel hides a part of the screen: the bike goes in the middle of the rest
+        if(this.mode === 'inspect')
+        {
+            // Around the whole car, not into it and not away from it
+            this.radius = clamp(this.radius, 4.6, 10)
+            this.phi = clamp(this.phi, 0.35, 1.52)
+        }
         const { theta, phi } = this.eased
         const isPortrait = camera.aspect < 1
         const radius = this.eased.radius * (isPortrait ? 1.5 : 1)
@@ -356,7 +371,7 @@ export class Studio
         this.target.y += (this.showroom.isOn ? 0.2 : 0.35) + this.lift
         this.offset.setFromSphericalCoords(radius, phi, theta)
         const { showroom } = this
-        const room = showroom.isOn ? 1 : chase.getRoom(this.target, this.offset, radius)
+        const room = showroom.isOn ? 1 : (this.mode === 'inspect' ? this.game.inspection : chase).getRoom(this.target, this.offset, radius)
         if(isPortrait)
             this.target.y -= aside
         else

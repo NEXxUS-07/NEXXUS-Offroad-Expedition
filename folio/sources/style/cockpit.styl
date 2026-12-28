@@ -2451,3 +2451,37 @@ html.is-cockpit-clean
 // It is there twice otherwise
 html.has-gear-copy .cockpit .cluster .shifter
     visibility hidden
+
+// The parking brake, or the automatic one: see showBrake() in World/CarKit.js
+.brake-sign
+    position absolute
+    left 50%
+    bottom calc(8px + env(safe-area-inset-bottom))
+    z-index 3
+    padding 4px 9px
+    border-radius 12px
+    background #191a1ccc
+    color #ffb02e
+    font 800 10px "Nunito", sans-serif
+    letter-spacing 0.06em
+    transform translateX(-50%)
+    pointer-events none
+
+    &[hidden]
+        display none
+
+    &.is-parked
+        box-sizing border-box
+        width 24px
+        height 24px
+        padding 0
+        border-radius 50%
+        box-shadow inset 0 0 0 2px #ffb02e
+        font-size 13px
+        line-height 24px
+        text-align center
+
+// Above the row of buttons under the thumbs
+@media (pointer: coarse)
+    .brake-sign
+        bottom calc(62px + env(safe-area-inset-bottom))

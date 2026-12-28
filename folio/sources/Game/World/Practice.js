@@ -29,7 +29,7 @@ export class Practice
         return trail.start({ map, stage: 4, mode: 'explore', isNight: false, isPractice: false, seed: 1, drill: one })
     }
 
-    // The land is there and the car stands before it
+    // The land is there and the car stands before it. The short countdown of the trail goes on: its end gives the car to the driver
     begin()
     {
         document.documentElement.classList.add('is-drill')
@@ -52,7 +52,7 @@ export class Practice
         trail.setTyres()
         car.clearGround()
         trail.marks.clear()
-        Object.assign(run, { time: 0, hurt: 0, towed: 0, winches: 0, lost: 0, over: 0, dry: 0, kits: 1, patches: 2, cans: 1, pour: 0, used: 0, saved: [], state: 'running' })
+        Object.assign(run, { time: 0, hurt: 0, towed: 0, winches: 0, lost: 0, over: 0, dry: 0, kits: 1, patches: 2, cans: 1, pour: 0, used: 0, saved: [] })
         this.meter = getMeter()
         this.result = null
     }
@@ -65,6 +65,7 @@ export class Practice
         trail.index = Math.floor(trail.metres / 3)
         // What was set by hand stays: the pressure, the gear and the locks are what somebody wants to try
         this.clean()
+        run.state = 'running'
         this.game.welcome.card.hide()
     }
 

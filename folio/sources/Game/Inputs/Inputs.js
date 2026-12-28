@@ -58,6 +58,9 @@ export class Inputs
         }, 0)
         
         document.documentElement.classList.add(`is-mode-mouse-keyboard`)
+        // Only a finger there: from the start, not from the first touch of the picture. Who only used the menu had no pedals, and a button must
+        // not change its size below the finger. A key, a mouse or a gamepad changes it as before
+        matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches && this.updateMode(Inputs.MODE_TOUCH)
     }
 
     setKeyboard()

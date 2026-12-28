@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addHeat, getHeatStep } from '../sources/data/heat.js'
 import { DETAILS, getGraphics, GRAPHICS, SHARPNESS } from '../sources/data/graphics.js'
+import { Capture, DRIVING, PHASES } from '../sources/data/capture.js'
 import { Draws, Frames } from '../sources/data/frames.js'
 import { getGround, makeGround, toHalf } from '../sources/data/ground.js'
 
@@ -114,4 +115,44 @@ test('Draws: only real pictures count, a rest or a hidden page is no slow one', 
     assert.deepEqual([ draws.filled, draws.getNumbers(1000 / 30).missed, draws.getNumbers(1000 / 30).over33 ], [ 100, 0, 0 ])
     draws.clear()
     assert.equal(draws.getNumbers().fps, 0)
+})
+
+test('Capture: the start and the drive are apart, times are those of whole images, and the slow callback has a name', () =>
+{
+    const capture = new Capture([ 'World', 'Late' ]), startup = PHASES.indexOf('startup'), trees = capture.getMeter('Trees', 14, 0), other = capture.getMeter('Grass', 14, 0), warmup = capture.getMeter('Warmup', 997, 1)
+    let now = 0
+    const image = (gap, times, phase) =>
+    {
+        now += gap
+        for(const [ meter, time ] of times)
+            capture.add(meter, time)
+        capture.end(now, times.reduce((sum, [ , time ]) => sum + time, 0), phase)
+        capture.draw(now)
+    }
+    // As in the first real file: loading only, one image of two seconds
+    for(let i = 0; i < 30; i++)
+        image(i === 12 ? 2000 : 20, i === 12 ? [ [ warmup, 1600 ] ] : [ [ trees, 1 ] ], startup)
+    const empty = capture.judge()
+    assert.equal(empty.isValid, false)
+    assert.match(empty.reasons.join(), /No driving/)
+    assert.deepEqual(capture.getStage(startup).stutters.worst.map(({ by, itsMs }) => [ by, itsMs ]), [ [ 'Warmup', 1600 ] ])
+    image(20, [], DRIVING)
+    for(let i = 0; i < 1500; i++)
+        image(i % 100 === 99 ? 50 : 16, [ [ trees, 2 ], [ other, 1 ], ...i % 100 === 99 ? [ [ warmup, 60 ] ] : [] ], DRIVING)
+    const drive = capture.getStage(DRIVING, 1000 / 60)
+    assert.deepEqual(capture.judge(), { isValid: true, reasons: [], drivingSeconds: 24.5, validSamples: 1500 })
+    // Two callbacks of one part are added for each image, and one that seldom runs is told by its share and its worst
+    assert.deepEqual([ drive.parts.World.mean, drive.parts.Late.mean, drive.parts.Late.worst ], [ 3, 0.6, 60 ])
+    assert.deepEqual(drive.callbacks.map(({ name, perImage, worst, calls }) => [ name, perImage, worst, calls ]), [ [ 'Trees', 2, 2, 1500 ], [ 'Grass', 1, 1, 1500 ], [ 'Warmup', 0.6, 60, 15 ] ])
+    assert.deepEqual([ drive.intervals.p50, drive.intervals.p95, drive.intervals.low1, drive.stutters.count, drive.cpu.p50 ], [ 16, 16, 20, 15, 3 ])
+    // The two seconds of the loading are in none of it
+    assert.equal(drive.intervals.worst, 50)
+    // Hidden in between: no picture of nine seconds, but it is told
+    capture.pause()
+    image(9000, [], DRIVING)
+    assert.equal(capture.getStage(DRIVING).intervals.worst, 50)
+    assert.match(capture.judge().reasons.join(), /hidden/)
+    capture.clear(DRIVING)
+    assert.equal(capture.getStage(DRIVING).intervals, null)
+    assert.equal(capture.getStage(startup).images, 31)
 })

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ride } from './help/pace.mjs'
+import { drive } from './help/device.mjs'
 import { judge } from '../sources/data/pressure.js'
 import { Sea } from '../sources/Game/Worlds/sea-math.js'
 
@@ -198,5 +199,44 @@ test('Long and short gaps of a chosen number of images are no missed ones', () =
         const gap = () => { const from = at; due += 1000 / target; do at += 1000 / hertz; while(at < due - 500 / hertz); return at - from }
         const { sizes, load, quality } = ride({ hertz, gap, saved: { 'ride-graphics': JSON.stringify({ version: 10, learned: 1, scale: 1, target }) } })
         assert.deepEqual([ sizes, load.level, quality.target ], [ [], 0, target ], `${target} on ${hertz}`)
+    }
+})
+
+// Below: a made-up device with a limiter, a processor and a graphics chip (help/device.mjs). No pictures a second of a real phone
+const learned = (more) => ({ 'ride-graphics': JSON.stringify({ version: 10, learned: 0, scale: 0.66, ...more }) }), LOCKED = learned({ divider: 3, date: 1.8e12 })
+
+test('Fast phones: 40 or 30 even images are left again as soon as 60 can be held, and cost no sharpness', () =>
+{
+    for(const hertz of [ 90, 120 ])
+    {
+        const { mean, sizes, p95, store, load } = drive({ hertz, fixed: 4, pixels: 5, saved: LOCKED, seconds: 60 })
+        assert.ok(mean(20, 60) > 59, `${hertz}: ${mean(20, 60)}`)
+        assert.ok(p95 < 2000 / hertz + 0.1 && load.level <= 1, `${p95} ${load.level}`)
+        assert.deepEqual(sizes, [])
+        assert.equal(JSON.parse(store['ride-graphics']).divider, 1)
+    }
+})
+
+test('Fast phones: where 60 is too much, it is tried seldom and later each time, and the even rhythm comes back', () =>
+{
+    const { rates, quality, sizes } = drive({ hertz: 120, fixed: 24, pixels: 1, saved: LOCKED, seconds: 600 })
+    const even = rates.slice(1).filter(rate => Math.abs(rate - 40) <= 1).length
+    assert.ok(even > 500, `${even} of 600 seconds at an even 40`)
+    assert.ok(quality.again >= 180 && sizes.length <= 2, `${quality.again} ${JSON.stringify(sizes)}`)
+    // 30 on a screen of 90, and 60 too much: 45 is better than 30
+    const between = drive({ hertz: 90, fixed: 24, pixels: 1, saved: LOCKED, seconds: 200 })
+    assert.ok(between.mean(50, 200) > 42, `${between.mean(120, 200)}`)
+})
+
+test('Details go before images are left out, and a slow minute is no slow ride', () =>
+{
+    // Twice as slow for a minute, as a hot phone or a friend nearby
+    const after = drive({ hertz: 90, fixed: 5, pixels: 6, slow: (time) => time > 40 && time < 100 ? 2.2 : 1, seconds: 220 })
+    assert.ok(after.mean(170, 220) > 59, `${after.mean(170, 220)}`)
+    for(const hertz of [ 60, 90, 120 ])
+    {
+        const { mean, sizes } = drive({ hertz, saved: learned({ sharp: 1 }), fixed: 6, pixels: 7, seconds: 90 })
+        assert.ok(mean(20, 90) > 58, `${hertz}: ${mean(20, 90)}`)
+        assert.deepEqual(sizes, [], 'Sharpness picked by hand stays')
     }
 })
