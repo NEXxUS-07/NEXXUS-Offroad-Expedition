@@ -488,7 +488,7 @@ export const cockpit = async (car) =>
         {
             const { chase, camera } = game.view, { cabin } = game.world.trail.kit, list = [], held = [], Vector = camera.position.constructor
             const at = () => new Vector().copy(camera.position).sub(game.physicalVehicle.position)
-            let last = at(), first = game.ticker.elapsed
+            let last = at(), gone = 0
             chase.carView = view === 'far' ? 'far' : 'interior'
             const step = () =>
             {
@@ -496,7 +496,9 @@ export const cockpit = async (car) =>
                 list.push(now.distanceTo(last))
                 last = now
                 held.push(game.stick.active && document.querySelector('.ride-buttons .pedal').classList.contains('is-held') && Number.isFinite(camera.fov))
-                if(game.ticker.elapsed - first > 1.4)
+                // On the clock the ride itself goes by: a slow machine has long images, and each counts for a thirtieth of a second at most
+                gone += game.ticker.delta
+                if(gone > 1.4)
                 {
                     game.ticker.events.off('tick', step)
                     resolve({ most: Math.max(...list), frames: list.length, all: list.reduce((sum, value) => sum + value, 0), isHeld: held.every(Boolean), isShown: cabin.isShown, dark: document.querySelector('.cabin-hud').classList.contains('is-dark') })
