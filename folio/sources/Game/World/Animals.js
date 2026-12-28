@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { attribute, cos, Fn, mix, modelNormalMatrix, mx_worley_noise_float, mx_worley_noise_vec2, positionGeometry, normalGeometry, sin, texture, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, cos, Fn, fract, mix, modelNormalMatrix, mx_worley_noise_float, mx_worley_noise_vec2, positionGeometry, normalGeometry, sin, texture, vec2, vec3, vec4 } from 'three/tsl'
 import { uniform } from '../utilities/uniform.js'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
@@ -59,45 +59,70 @@ export class Animals
             const x = value.x.mul(cp).sub(value.y.mul(sp)), y = value.x.mul(sp).add(value.y.mul(cp))
             return vec3(x.mul(cy).add(value.z.mul(sy)), y, value.z.mul(cy).sub(x.mul(sy)))
         })
-        const move = Fn(() =>
+        // The same animal is always a little lighter, warmer and drawn otherwise than the next one: from its size, that never changes
+        const own = fract(place.w.mul(917.3)), { elapsedScaledUniform: time } = this.game.ticker
+        const move = (pattern = null) => Fn(() =>
         {
             const p = positionGeometry.add(joint.xyz.mul(pose.w)).toVar()
             // From two on it is a leg: it swings around the hip, and is lifted on the way to the front
             const isLeg = joint.w.abs().step(1.5), way = joint.w.sign(), long = joint.w.abs().sub(2).max(0)
-            p.x.addAssign(sin(pose.z).mul(way).mul(long).mul(isLeg))
+            // Longer steps when it runs
+            p.x.addAssign(sin(pose.z).mul(way).mul(long).mul(isLeg).mul(pose.w.max(1)))
             p.y.addAssign(mix(joint.w.mul(sin(pose.z)).mul(pose.w).mul(0.3), cos(pose.z).mul(way).max(0).mul(long).mul(0.32), isLeg))
+            if(pattern)
+            {
+                // It breathes, also when it stands
+                const isBody = joint.w.abs().smoothstep(0.02, 0.16).oneMinus()
+                p.addAssign(normalGeometry.mul(vec3(0, 0.5, 1)).mul(sin(time.mul(own.add(1.5)).add(own.mul(40)))).mul(positionGeometry.y.abs().mul(0.009).min(0.014)).mul(isBody))
+            }
+            // The trunk hangs: its end comes after its root
+            if(pattern === 'elephant')
+            {
+                const hang = positionGeometry.x.smoothstep(1.7, 2).mul(positionGeometry.y.smoothstep(0.2, 2.1).oneMinus())
+                const late = time.mul(0.9).add(own.mul(30)).add(pose.z.mul(0.5)).sub(hang.mul(1.5))
+                p.z.addAssign(sin(late).mul(hang.mul(hang)).mul(0.24))
+                p.x.addAssign(sin(late.mul(0.7)).mul(hang.mul(hang)).mul(0.12))
+            }
             return turn(p).mul(place.w).add(place.xyz)
-        })
+        })()
         this.flying = new MeshDefaultMaterial({ colorNode: attribute('color', 'vec3'), normalNode: turn(normalGeometry).normalize(), hasWater: false, hasLightBounce: false })
         this.flying.positionNode = move()
         // Those of the lands around have hair: lines of light and dark along the body, and down the legs
         const { perlin } = this.game.noises
         const hair = (pattern) => Fn(() =>
         {
-            const p = positionGeometry, down = normalGeometry.y.abs(), isLeg = joint.w.abs().step(1.5)
+            const p = positionGeometry.add(own.mul(vec3(3.7, 0, 0))).toVar(), down = normalGeometry.y.abs(), isLeg = joint.w.abs().step(1.5)
             const side = texture(perlin, vec2(p.x.mul(0.9).add(p.y.mul(0.35)), p.y.mul(3.4))).r, top = texture(perlin, vec2(p.x.mul(0.9), p.z.mul(3.4))).r, leg = texture(perlin, vec2(p.x.add(p.z).mul(4), p.y.mul(0.8))).r, fine = texture(perlin, vec2(p.x.add(p.z).mul(4.5), p.y.mul(6))).r
             // The hide of an elephant has folds and dust, no hair
-            const lines = pattern === 'hide'
+            const lines = pattern === 'hide' || pattern === 'elephant'
                 ? texture(perlin, vec2(p.x.mul(0.7).add(p.z.mul(0.3)), p.y.mul(0.8))).r.sub(0.5).mul(0.7).add(texture(perlin, vec2(p.x.add(p.z).mul(2.6), p.y.mul(3.4))).r.sub(0.5).abs().mul(- 0.9).add(0.12))
                 : mix(mix(side, top, down.smoothstep(0.5, 0.85)), leg, isLeg).sub(0.5).mul(0.34).add(fine.sub(0.5).mul(0.42))
-            const colour = attribute('color', 'vec3').toVar()
+            const colour = attribute('color', 'vec3').mul(mix(vec3(0.87, 0.89, 0.92), vec3(1.1, 1.05, 0.98), own)).toVar()
+            // Folds of skin around the trunk, across the knees and behind the shoulder
+            if(pattern === 'elephant')
+            {
+                const { x, y } = positionGeometry, wave = fine.sub(0.5).mul(5)
+                const trunk = x.smoothstep(1.85, 2.02).mul(y.smoothstep(2.2, 2.4).oneMinus()), knee = isLeg.mul(y.sub(0.75).abs().smoothstep(0.1, 0.45).oneMinus())
+                const fold = sin(y.mul(62).add(wave)).smoothstep(0.35, 0.95).mul(trunk.max(knee.mul(0.7))).max(sin(x.mul(26).add(y.mul(5)).add(wave)).smoothstep(0.75, 1).mul(x.sub(0.2).abs().smoothstep(0.2, 0.55).oneMinus()).mul(0.6))
+                colour.mulAssign(fold.mul(colour.g.smoothstep(0.5, 0.35)).mul(0.42).oneMinus())
+            }
             // Not on the eyes, the nose and the hoofs
             const isFur = colour.g.smoothstep(0.1, 0.18)
             // Open rings with a darker middle
             if(pattern === 'rosettes')
             {
                 const away = mx_worley_noise_float(p.mul(vec3(7.5, 8.5, 8.5)), 0.75), ring = away.smoothstep(0.2, 0.28).mul(away.smoothstep(0.36, 0.46).oneMinus())
-                colour.assign(mix(colour.mul(away.smoothstep(0.2, 0.4).mul(0.35).add(0.65)), vec3(0.022, 0.014, 0.01), ring.mul(texture(perlin, vec2(p.x.mul(1.7), p.y.mul(1.9).add(p.z))).r.smoothstep(0.34, 0.48)).mul(isFur).mul(0.95)))
+                colour.assign(mix(colour.mul(away.smoothstep(0.2, 0.4).mul(0.35).add(0.65)), vec3(0.022, 0.014, 0.01), ring.mul(texture(perlin, vec2(p.x.mul(1.7), p.y.mul(1.9).add(p.z))).r.smoothstep(0.34, 0.48)).max(away.smoothstep(0.07, 0.12).oneMinus().mul(0.8)).mul(isFur).mul(0.95)))
             }
             else if(pattern === 'spots')
-                colour.assign(mix(colour, vec3(0.022, 0.014, 0.01), mx_worley_noise_float(p.mul(vec3(9, 11, 11)), 0.8).smoothstep(0.3, 0.42).oneMinus().mul(isFur).mul(0.95)))
+                colour.assign(mix(colour, vec3(0.022, 0.014, 0.01), mx_worley_noise_float(p.mul(vec3(13, 15, 15)), 0.7).smoothstep(0.27, 0.36).oneMinus().mul(isFur).mul(0.95)))
             else if(pattern === 'patches')
             {
                 const cells = mx_worley_noise_vec2(p.mul(vec3(3.4, 2.7, 3.4)), 0.9)
                 colour.assign(mix(colour, vec3(0.27, 0.085, 0.025), cells.y.sub(cells.x).smoothstep(0.09, 0.15).mul(isFur).mul(p.y.smoothstep(0.7, 1.3)).mul(normalGeometry.y.smoothstep(- 0.95, - 0.6))))
             }
             else if(pattern === 'stripes')
-                colour.assign(mix(colour, vec3(0.015, 0.012, 0.01), sin(attribute('mark', 'float').add(fine.mul(1.6))).smoothstep(- 0.15, 0.2).mul(isFur).mul(normalGeometry.y.smoothstep(- 0.95, - 0.7)).mul(0.95)))
+                colour.assign(mix(colour, vec3(0.015, 0.012, 0.01), sin(attribute('mark', 'float').add(fine.mul(1.6)).add(own.mul(3))).smoothstep(- 0.15, 0.2).mul(isFur).mul(normalGeometry.y.smoothstep(- 0.95, - 0.7)).mul(0.95)))
             // Darker below the belly and between the legs
             return colour.mul(lines.add(1)).mul(normalGeometry.y.smoothstep(- 1, 0.2).mul(0.3).add(0.72))
         })()
@@ -107,7 +132,7 @@ export class Animals
             if(!this.hairs[pattern])
             {
                 this.hairs[pattern] = new MeshDefaultMaterial({ colorNode: hair(pattern), normalNode: turn(normalGeometry).normalize(), hasWater: false, hasLightBounce: false })
-                this.hairs[pattern].positionNode = move()
+                this.hairs[pattern].positionNode = move(pattern)
             }
             return this.hairs[pattern]
         }
@@ -130,25 +155,39 @@ export class Animals
 
     setBirds()
     {
+        // Snow finches: brown above, white below, black at the tips. A wing of six feathers that lies along the body, and opens
         const wing = (side) =>
         {
-            const geometry = new THREE.BufferGeometry()
-            // Folded along the body, on both faces
-            const a = [ 0.1, 0.1, side * 0.1 ], b = [ - 0.16, 0.08, side * 0.1 ], c = [ - 0.32, 0.1, side * 0.09 ]
-            geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([ ...a, ...b, ...c, ...a, ...c, ...b ]), 3))
-            const made = shape(geometry, '#a9a3c4')
-            const { joint, normal } = made.attributes
-            for(const i of [ 2, 4 ])
-                joint.setXYZW(i, 0.25, 0, side * 0.46, 1)
+            const geometry = new THREE.BufferGeometry(), folded = [], away = [], beats = [], colours = [], brown = new THREE.Color('#8b7360'), white = new THREE.Color('#f7f1e8'), black = new THREE.Color('#2b2422'), colour = new THREE.Color()
+            const put = (t, back) =>
+            {
+                const deep = 0.17 * (1 - t * 0.45), from = [ 0.1 - t * 0.3 - back * 0.13, 0.13 - back * 0.03 - t * 0.02, side * (0.1 - t * 0.055) ], to = [ 0.12 - t * t * 0.16 - back * deep, 0.12, side * (0.06 + t * 0.4 + back * t * 0.05) ]
+                folded.push(...from)
+                away.push(...to.map((value, k) => value - from[k]))
+                beats.push(t * t)
+                colour.copy(brown).lerp(white, clamp((0.75 - t) * 3, 0, 1) * back).lerp(black, clamp((t - 0.62) * 4, 0, 1)).toArray(colours, colours.length)
+            }
             for(let i = 0; i < 6; i++)
-                normal.setXYZ(i, 0, 1, 0)
-            return made
+            {
+                const a = i / 6, b = (i + 1.1) / 6, faces = [ [ a, 0 ], [ a, 0.85 ], [ b, 0 ], [ b, 0 ], [ a, 0.85 ], [ (a + b) / 2, 1 ], [ b, 0 ], [ (a + b) / 2, 1 ], [ b, 0.8 ] ]
+                for(const [ t, back ] of [ ...faces, ...faces.toReversed() ])
+                    put(Math.min(1, t), back)
+            }
+            const add = (name, list, size) => geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(list), size))
+            add('position', folded, 3)
+            add('normal', beats.flatMap(() => [ 0, 1, 0 ]), 3)
+            add('color', colours, 3)
+            add('joint', beats.flatMap((beat, i) => [ ...away.slice(i * 3, i * 3 + 3), beat ]), 4)
+            return geometry
         }
         const parts = [
-            shape(new THREE.IcosahedronGeometry(0.13, 1), '#fff4ea', { position: [ 0, 0.08, 0 ], scale: [ 1.6, 0.9, 0.95 ] }),
-            shape(new THREE.IcosahedronGeometry(0.085, 1), '#fff4ea', { position: [ 0.2, 0.19, 0 ] }),
-            shape(new THREE.ConeGeometry(0.035, 0.12, 5), '#ff8a2a', { position: [ 0.31, 0.18, 0 ], rotation: [ 0, 0, - Math.PI / 2 ] }),
-            shape(new THREE.ConeGeometry(0.08, 0.22, 4), '#8d86ad', { position: [ - 0.27, 0.1, 0 ], rotation: [ 0, 0, 1.45 ], scale: [ 1, 1, 0.9 ] }),
+            shape(new THREE.IcosahedronGeometry(0.13, 2), '#efe6da', { position: [ 0, 0.075, 0 ], scale: [ 1.6, 0.8, 0.86 ] }),
+            shape(new THREE.IcosahedronGeometry(0.12, 2), '#8b7360', { position: [ - 0.01, 0.1, 0 ], scale: [ 1.55, 0.75, 0.84 ] }),
+            shape(new THREE.IcosahedronGeometry(0.08, 2), '#9a948f', { position: [ 0.19, 0.18, 0 ], scale: [ 1.05, 0.95, 0.92 ] }),
+            shape(new THREE.IcosahedronGeometry(0.045, 1), '#2b2422', { position: [ 0.215, 0.125, 0 ] }),
+            shape(new THREE.ConeGeometry(0.024, 0.085, 6), '#d99a35', { position: [ 0.295, 0.175, 0 ], rotation: [ 0, 0, - Math.PI / 2 - 0.12 ] }),
+            ...[ - 1, 1 ].map(s => shape(new THREE.IcosahedronGeometry(0.012, 1), '#120d0a', { position: [ 0.235, 0.2, s * 0.062 ] })),
+            ...[ - 1, 1 ].map(s => shape(new THREE.BoxGeometry(0.2, 0.012, 0.035), s > 0 ? '#2b2422' : '#352c28', { position: [ - 0.27, 0.085, s * 0.022 ], rotation: [ 0, s * 0.1, 0.12 ] })),
             wing(- 1), wing(1)
         ]
         this.flocks = FLOCKS.map(([ x, z ], index) => ({ index, x, z, calm: 0, isScared: false, height: random(8, 12), radius: random(8, 13), turn: Math.random() < 0.5 ? 1 : - 1 }))

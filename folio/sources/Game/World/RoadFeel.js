@@ -3,6 +3,8 @@ import { Game } from '../Game.js'
 import { clamp, lerp } from '../utilities/maths.js'
 import { SIZE } from './Cars.js'
 import { WildSounds } from './WildSounds.js'
+import { updateRiver } from './River.js'
+import { rain, soak, soaked, WetTracks } from './Wet.js'
 
 const random = (min, max) => min + Math.random() * (max - min)
 // What flies off a tyre, how much of it, and which recording belongs to the ground
@@ -135,6 +137,7 @@ export class RoadFeel
         this.mark = mark
         this.roll(delta, vehicle, game.world.effects)
         this.wild.update(delta)
+        this.wet(delta, vehicle, game.world.effects)
         this.breathe(delta, vehicle, game.world.effects, player)
     }
 
@@ -223,6 +226,19 @@ export class RoadFeel
         this.up = upward.y
     }
 
+    // Rain on the ground, the river at the car, tracks of wet tyres, and what still drips from the leaves
+    wet(delta, vehicle, effects)
+    {
+        const { weather } = this.game, falls = clamp(weather.rain.value, 0, 1) * (1 - clamp(weather.snow?.value ?? 0, 0, 1)), { x, z, y } = vehicle.position
+        rain.value = falls
+        soaked.value = soak(soaked.value, falls, delta)
+        updateRiver(vehicle)
+        this.tracks ??= new WetTracks()
+        vehicle.car.items.forEach((tyre, i) => { tyre.inContact && tyre.ground?.kind !== 'water' && !(tyre.ground?.deep > 0.5) ? this.tracks.add(i, tyre.point, vehicle.sideward, tyre.damp ?? 0) : this.tracks.last[i] = null })
+        this.tracks.update(delta)
+        if(this.trail.map.name === 'amazon' && soaked.value > 0.25 && Math.random() < delta * 9 * soaked.value * effects.amount)
+            effects.emit('drop', x + random(- 9, 9), y + random(3, 5.5), z + random(- 9, 9), 0, - 1, 0, random(0.35, 0.6))
+    }
     /**
      * The engine
      */

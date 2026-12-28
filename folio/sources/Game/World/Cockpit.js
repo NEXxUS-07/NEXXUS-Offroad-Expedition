@@ -14,6 +14,13 @@ export const GEARS = {
     A: { x: 1, y: 0, name: 'Automatic' }, N: { x: 1, y: 0.5, name: 'Neutral' }, R: { x: 1, y: 1, name: 'Reverse' }
 }
 
+// The gate, from the top. One place further with the mouse: sideways through the middle, up and down in its slot
+const GATE = [ [ 'L+', 'L', 'L-' ], [ 'A', 'N', 'R' ] ]
+export const getNeighbour = (gear, x, y) =>
+{
+    const side = GATE.findIndex(slot => slot.includes(gear)), row = GATE[side]?.indexOf(gear) ?? 0
+    return GATE[clamp(side + x, 0, 1)]?.[clamp(row + y, 0, 2)] ?? gear
+}
 export const SHIFTS = [ 'R', 'N', 'L-', 'L', 'L+', 'A' ]      // From one to the next with the mouse
 
 /**
@@ -177,14 +184,15 @@ export class Cockpit
             { name: 'engine', categories: [ 'wandering', 'racing' ], keys: [ 'Keyboard.KeyI' ] },
             { name: 'tilt', categories: [ 'wandering', 'racing' ], keys: [ 'Keyboard.KeyY' ] }
         ])
-        // Shift and the mouse: the wheel, or the left button for the next gear and the right one for the gear before
+        // Shift and the mouse: the wheel, or the left button for the next gear and the right one for the gear before. With the right one held
+        // the lever goes where the mouse goes, through the same gate as on the dashboard
         const change = (step) =>
         {
             const { gear } = trail, at = SHIFTS.indexOf(gear), next = SHIFTS[clamp(at + step, 0, SHIFTS.length - 1)]
             next === gear || trail.setGear(next)
         }
         const isShifting = (event) => event.shiftKey && kit.isOn && !this.game.isPanelOpen && !this.game.modals.current?.isOpen
-        let rolled = 0, last = 0
+        let rolled = 0, last = 0, hand = null, held = - Infinity
         addEventListener('wheel', (event) =>
         {
             if(!isShifting(event))
@@ -207,9 +215,40 @@ export class Cockpit
                 return
             event.preventDefault()
             event.stopImmediatePropagation()
-            change(event.button === 2 ? - 1 : 1)
+            if(event.button !== 2)
+                return change(1)
+            hand = { x: 0, y: 0, hasMoved: false }
+            this.ui.gate.classList.add('is-held')
         }, true)
-        addEventListener('contextmenu', (event) => { isShifting(event) && event.preventDefault() }, true)
+        addEventListener('mousemove', (event) =>
+        {
+            if(!hand)
+                return
+            // Let go outside of the window
+            if(!(event.buttons & 2) || !kit.isOn)
+                return drop(false)
+            event.stopImmediatePropagation()
+            hand.x += event.movementX
+            hand.y += event.movementY
+            const way = Math.abs(hand.x) > 46 ? [ Math.sign(hand.x), 0 ] : Math.abs(hand.y) > 30 ? [ 0, Math.sign(hand.y) ] : null
+            if(!way)
+                return
+            hand.x = hand.y = 0
+            hand.hasMoved = true
+            const next = getNeighbour(trail.gear, ...way)
+            next === trail.gear || trail.setGear(next)
+        }, true)
+        const drop = (isClick) =>
+        {
+            const { hasMoved } = hand
+            hand = null
+            this.ui.gate.classList.remove('is-held')
+            held = performance.now()
+            isClick && !hasMoved && change(- 1)
+        }
+        addEventListener('mouseup', (event) => { if(hand && event.button === 2) { event.stopImmediatePropagation(); drop(true) } }, true)
+        addEventListener('blur', () => { hand && drop(false) })
+        addEventListener('contextmenu', (event) => { (isShifting(event) || hand || performance.now() - held < 300) && event.preventDefault() }, true)
         inputs.events.on('engine', ({ active }) => { if(active && kit.isOn) kit.turnKey() })
         inputs.events.on('tilt', ({ active }) => { if(active && trail.run) trail.foldTilt() })
 
@@ -527,7 +566,7 @@ export class Cockpit
             for(const name in this.letters)
                 this.letters[name].classList.toggle('is-on', name === this.gear)
         }
-        this.set('camera', chase.isDrone ? 'Drone' : { far: 'Trail', close: 'Close', low: 'Low', spot: 'Above', wheel: 'Wheels', front: 'Bonnet', interior: 'Cabin' }[chase.carView])
+        this.set('camera', chase.isDrone ? 'Drone' : { far: 'Trail', close: 'Close', low: 'Low', spot: 'Above', wheel: 'Wheels', underbody: 'Axles', front: 'Bonnet', interior: 'Cabin' }[chase.carView])
         this.set('key', isOff ? 'Start' : 'Engine')
         const { run } = trail
         this.set('tows', run ? run.mode === 'explore' ? 'Expedition' : run.mode === 'extreme' ? run.tows ? 'Practice' : 'Extreme' : `Tows ${run.tows}` : 'Free ride')

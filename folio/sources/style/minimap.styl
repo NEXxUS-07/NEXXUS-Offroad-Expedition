@@ -122,7 +122,7 @@
             left 51px
             top -46px
 
-        .camera:not(.drone):not(.photo-button):not(.garage-button):not(.plane-button):not(.seat-button)
+        .camera:not(.drone):not(.photo-button):not(.garage-button):not(.plane-button):not(.seat-button):not(.axles-button)
             left 106px
             top -33px
 
@@ -137,6 +137,10 @@
         .seat-button
             left 200px
             top 34px
+
+        .axles-button
+            left 204px
+            top 84px
 
         .fps
             left 140px
@@ -193,6 +197,9 @@
             &.seat-button
                 left calc(var(--size) + 146px)
                 top 47px
+
+            &.axles-button
+                left calc(var(--size) + 146px)
 
         // The free place at the end of the second row
         .fps
@@ -271,5 +278,19 @@ html.is-mode-touch .arena .panel
         text-shadow 0 1px 4px #181818
 
 // The places of the garage and the photo are free on a trail
+html.is-mode-touch.is-on-trail .minimap .camera.axles-button
+    left calc(var(--size) + 54px)
+
 html.is-mode-touch.is-on-trail .minimap .camera.seat-button
     left calc(var(--size) + 54px)
+
+// No room beside the map: under the panel of the tilt, or beside it when the screen is low
+@media (max-width: 700px)
+    html.is-mode-touch.is-on-trail .minimap .camera.axles-button
+        left 12px
+        top calc(206px + env(safe-area-inset-top))
+
+@media (max-width: 700px) and (orientation: landscape)
+    html.is-mode-touch.is-on-trail .minimap .camera.axles-button
+        left 170px
+        top calc(118px + env(safe-area-inset-top))

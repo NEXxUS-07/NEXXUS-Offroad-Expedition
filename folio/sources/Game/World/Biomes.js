@@ -6,6 +6,7 @@ import { InteractivePoints } from '../InteractivePoints.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { layout, ramps, signs } from '../../data/biomes.js'
 import { props, buildProp, hasWood } from './Props.js'
+import { getIceMaterial } from './Surfaces.js'
 import { buildTree, whenTrees } from './WildTrees.js'
 import { getLeafMaterial, loadPictures, getRockMaterial } from './Wild.js'
 import { buildScan, getScanMaterial, getWoodMaterial, isScanned, whenScans } from './Scans.js'
@@ -128,7 +129,7 @@ export class Biomes
                 tint.array.set([ light * (0.97 + (i * 0.37 % 1) * 0.08), light, light * (0.94 + (i * 0.23 % 1) * 0.08) ], i * 3)
             }
         geometry.setAttribute('tint', tint)
-        const meshes = [ new THREE.InstancedMesh(geometry, prop.isStone ? getRockMaterial() : hasWood(type, prop) ? getWoodMaterial() : this.material, count) ]
+        const meshes = [ new THREE.InstancedMesh(geometry, prop.isIce ? getIceMaterial() : prop.isStone ? getRockMaterial() : hasWood(type, prop) ? getWoodMaterial() : this.material, count) ]
         // The real ones take the place as soon as they are here
         isScanned(type) && whenScans(() =>
         {

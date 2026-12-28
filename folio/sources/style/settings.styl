@@ -1,0 +1,145 @@
+// The settings: a grid of names with their buttons. How many beside each other is up to the width of the panel, the rows are as high as what is in them,
+// and what doesn't fit is reached by scrolling. All that places a setting is here
+.menu .contents .options-content
+    box-sizing border-box
+    width 100%
+    overscroll-behavior contain
+    scrollbar-gutter stable
+    scrollbar-width thin
+    scrollbar-color #ff5a26 transparent
+    scroll-padding 14px
+
+    .content-inner
+        display block
+        box-sizing border-box
+        width 100%
+        height auto
+        margin 0
+        padding 14px 12px @css{ calc(18px + env(safe-area-inset-bottom)) } 18px
+        zoom 1
+
+    .title
+        display none
+
+    table,
+    tr,
+    td
+        display block
+
+    table
+        width 100%
+
+    tbody
+        display grid
+        grid-template-columns repeat(auto-fit, minmax(@css{ min(100%, 200px) }, 1fr))
+        gap 4px 20px
+
+    tr
+        display flex
+        align-items center
+        gap 10px
+        box-sizing border-box
+        min-width 0
+        min-height 46px
+        padding 4px 0
+        border-bottom 1px solid alpha(#ffceca, 0.12)
+
+        &[hidden]
+            display none
+
+    td,
+    td:first-child
+        min-width 0
+        padding 0
+        font-size 15px
+        line-height 1.2
+        white-space normal
+        overflow-wrap anywhere
+
+    td:first-child
+        flex 1 1 0
+
+    td:last-child
+        flex 0 1 @css{ max(108px, 48%) }
+
+    .button
+        display flex
+        align-items center
+        justify-content center
+        box-sizing border-box
+        width 100%
+        min-width 0
+        height auto
+        min-height 38px
+        padding 5px 6px
+        font-size 15px
+        line-height 1.15
+        text-align center
+        white-space normal
+        overflow-wrap anywhere
+
+        html.is-mode-touch &,
+        html.is-mobile &
+            min-height 44px
+
+        @media (pointer coarse)
+            min-height 44px
+
+    .audio-toggle img
+        width 20px
+        height 19px
+
+    // The keys of the gears: a row of their own. The name and what it says while a key is chosen, and the keys below
+    .js-gear-keys-row
+        display block
+        grid-column 1 / -1
+        container-type inline-size
+        padding 8px 0 10px
+
+        td:first-child
+            display flex
+            flex-wrap wrap
+            align-items baseline
+            gap 2px 10px
+            margin-bottom 7px
+
+        small
+            min-width 0
+            color #ffb38f
+            font-size 13px
+
+        .gear-keys
+            display grid
+            grid-template-columns repeat(6, minmax(0, 1fr)) minmax(0, 1.7fr)
+            gap 7px
+
+        .button
+            gap 6px
+            margin 0
+
+            small
+                color inherit
+                font-size inherit
+                opacity 0.65
+
+            &[data-key=reset]
+                border-style dashed
+
+        // A narrow panel: three and three, and what brings the usual ones back below them
+        @container (max-width: 440px)
+            .gear-keys
+                grid-template-columns repeat(3, minmax(0, 1fr))
+
+            .button[data-key=reset]
+                grid-column 1 / -1
+
+// Sideways on a phone the settings get all the height there is
+@media only screen and (orientation landscape) and (max-height 500px)
+    .menu .inner:has(.options-content.is-visible)
+        width @css{ min(780px, calc(100% - 116px - env(safe-area-inset-left) - env(safe-area-inset-right))) }
+        height @css{ min(340px, calc(100% - 58px)) }
+
+@media only screen and (orientation portrait) and (max-width 520px)
+    .menu .inner:has(.options-content.is-visible)
+        width calc(100% - 20px)
+        height @css{ min(660px, calc(100% - 130px)) }

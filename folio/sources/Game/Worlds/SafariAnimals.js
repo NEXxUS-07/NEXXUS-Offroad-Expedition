@@ -1,10 +1,10 @@
-import { coat, plain } from './skins.js'
-import { feathers, LandAnimals, lump, pair, skin, wing } from './LandAnimals.js'
+import { coat, plain, sheet } from './skins.js'
+import { eye, feathers, LandAnimals, lump, NONE, pair, skin, wing } from './LandAnimals.js'
 import { Elephants } from './Elephants.js'
 import data from '../../data/safari.json'
 
 // Forward is +x, the feet at 0
-export const VULTURE = () => [ skin([ [ - 0.42, 0, 0, 0.03, 0.09 ], [ - 0.2, 0.02, 0, 0.09, 0.1 ], [ 0.1, 0.03, 0, 0.11 ], [ 0.26, 0.05, 0, 0.06 ] ], coat('#3a2a20', '#5e4836', { rough: 0.25 }), { sides: 8 }), lump(0.06, plain('#c9a08c'), [ 0.33, 0.05, 0 ], [ 1.2, 0.8, 0.8 ]), ...pair(s => wing(s, [ 0.18, 0.05, 0.36 ], [ 0.2, 0.52, 0.36 ], [ 0, 1.12 ], feathers('#6a5140', '#4a3628', '#241a14'))) ]
+export const VULTURE = () => [ skin([ [ - 0.42, 0, 0, 0.03, 0.09 ], [ - 0.2, 0.02, 0, 0.09, 0.1 ], [ 0.1, 0.03, 0, 0.11 ], [ 0.26, 0.05, 0, 0.06 ] ], coat('#3a2a20', '#5e4836', { rough: 0.25 }), { sides: 8 }), lump(0.075, plain('#cbb79b', 0.3), [ 0.27, 0.05, 0 ], [ 0.7, 1, 1.15 ]), skin([ [ 0.27, 0.05, 0, 0.032 ], [ 0.35, 0.03, 0, 0.026 ], [ 0.41, 0.045, 0, 0.036, 0.03 ], [ 0.45, 0.045, 0, 0.024 ] ], coat('#c08f7c', '#a87566')), skin([ [ 0.44, 0.05, 0, 0.02, 0.014 ], [ 0.5, 0.045, 0, 0.014, 0.01 ], [ 0.52, 0.015, 0, 0.004 ] ], plain('#3b352f'), { sides: 5 }), ...eye(0.42, 0.055, 0.026, 0.007, '#120d0a'), sheet([ [ - 0.34, 0.01, 0.05 ], [ - 0.34, 0.01, - 0.05 ], [ - 0.6, 0, 0.15 ], [ - 0.64, 0, 0 ], [ - 0.6, 0, - 0.15 ] ], [ [ 0, 1, 3 ], [ 0, 3, 2 ], [ 1, 4, 3 ] ], plain('#2c2019', 0.3), [ NONE, NONE, NONE, NONE, NONE ]), ...pair(s => wing(s, [ 0.18, 0.05, 0.36 ], [ 0.2, 0.52, 0.36 ], [ - 0.06, 1.12 ], feathers('#7d6350', '#4a3628', '#1d1511'), 0.6)) ]
 const MODELS = {
     egret: () => [ skin([ [ - 0.24, 0, 0, 0.02 ], [ - 0.08, 0.02, 0, 0.08 ], [ 0.1, 0.03, 0, 0.075 ], [ 0.2, 0.08, 0, 0.04 ], [ 0.3, 0.07, 0, 0.035 ] ], plain('#f6f3ea', 0.05), { sides: 8 }), skin([ [ 0.3, 0.07, 0, 0.018 ], [ 0.46, 0.05, 0, 0.004 ] ], plain('#e8a83a'), { sides: 5, steps: 1 }), skin([ [ - 0.22, - 0.01, 0, 0.012 ], [ - 0.6, - 0.02, 0, 0.007 ] ], plain('#3a332c'), { sides: 4, steps: 1 }), ...pair(s => wing(s, [ 0.14, 0.04, 0.24 ], [ 0.14, 0.36, 0.24 ], [ - 0.06, 0.8 ], feathers('#fbf8f0', '#ffffff', '#efece2'))) ],
     vulture: VULTURE
@@ -18,7 +18,7 @@ export class SafariAnimals extends LandAnimals
 {
     constructor(world)
     {
-        super(world, MODELS, MOST, { free: [ 'egret', 'vulture' ], patterns: { cheetah: 'spots', hyena: 'spots', giraffe: 'patches', zebra: 'stripes', elephant: 'hide', rhino: 'hide', hippo: 'hide', buffalo: 'hide', warthog: 'hide' } })
+        super(world, MODELS, MOST, { free: [ 'egret', 'vulture' ], patterns: { cheetah: 'spots', hyena: 'spots', giraffe: 'patches', zebra: 'stripes', elephant: 'elephant', rhino: 'hide', hippo: 'hide', buffalo: 'hide', warthog: 'hide' } })
     }
 
     setSpots()

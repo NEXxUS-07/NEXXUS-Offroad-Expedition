@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu'
 import { positionLocal } from 'three/tsl'
 import { Game } from '../Game.js'
-import { dirt, getCar, getCarMaterial, getEmpty, getTyrePosition, getWheels, LOOSE, paint as paintColor, PAINTS, RADIUS, SIZE } from './Cars.js'
+import { arch, damp, dirt, getCar, getCarMaterial, getEmpty, getTyrePosition, getWheels, LOOSE, paint as paintColor, PAINTS, RADIUS, SIZE, soil } from './Cars.js'
 import { CARS } from '../../data/offroad.js'
 import { CarBody, getAxlePosition } from './CarBody.js'
+import { SOILS, Underbody } from './Underbody.js'
 import { clamp } from '../utilities/maths.js'
 
 const GROUND = - 0.95                   // Of the wheels, from the middle of the physics
@@ -30,6 +31,7 @@ export class Truck
         this.metal = new CarBody()
         this.body.geometry = getEmpty()
         this.body.geometry.setAttribute('limb', new THREE.BufferAttribute(new Float32Array(this.body.geometry.attributes.position.count), 1))
+        this.body.geometry.setAttribute('simple', new THREE.BufferAttribute(new Float32Array(this.body.geometry.attributes.position.count), 1))
         this.body.material = this.steel = getCarMaterial(getAxlePosition(), true)
         this.heights = [ 0, 0, 0, 0 ]
         // Hang on the body until they tear off
@@ -47,6 +49,7 @@ export class Truck
         this.group.visible = false
         this.game.scene.add(this.group)
         this.isOn = false
+        this.underbody = new Underbody(this)
         
         this.turn = new THREE.Quaternion()
         this.euler = new THREE.Euler()
@@ -89,6 +92,9 @@ export class Truck
         vehicle.isTruck = isOn
         vehicle.rise = isOn ? rise : 0
         dirt.value = 0.08
+        damp.value = 0
+        arch.value = x
+        soil.value.set(SOILS[world.trail?.map.name] ?? SOILS.peak)
         for(const item of this.loose)
             this.attach(item)
         // Skid plates: the belly slides over a stone, and it is higher and shorter than the wheels are apart
@@ -235,11 +241,14 @@ export class Truck
             heights[i] -= this.body.position.y
         this.metal.follow(heights, z)
         this.body.rotation.set(shake.roll, 0, shake.pitch)
+        this.underbody.update()
 
         // Mud stays on the paint, a river takes it off
         const moves = Math.min(1, Math.abs(vehicle.forwardSpeed) / 3 + vehicle.spin)
-        const isMud = ground.deep > 0.3, isWet = this.game.water && !this.game.worlds?.isAway && vehicle.position.y < this.game.water.surfaceElevation + 0.7
-        dirt.value = clamp(dirt.value + (isWet ? - 0.25 : isMud ? 0.13 * moves : 0.0035 * moves) * delta, 0.04, 1)
+        const { rain = 0 } = this.game.world.trail?.hazards ?? {}, inRiver = vehicle.car.items.reduce((sum, { wet = 0 }) => sum + wet, 0) > 0.6
+        const isMud = ground.deep > 0.3, isWet = inRiver && moves > 0.1 || this.game.water && !this.game.worlds?.isAway && vehicle.position.y < this.game.water.surfaceElevation + 0.7
+        dirt.value = clamp(dirt.value + (isWet ? - 0.25 : isMud ? 0.13 * moves : 0.0035 * moves - rain * 0.012) * delta, 0.04, 1)
+        damp.value = clamp(damp.value + (isWet || isMud || rain > 0.3 ? 0.5 : - 0.025) * delta, 0, 1)
         this.updateLoose(delta, this.game.world.trail?.damage ?? 0)
     }
 }

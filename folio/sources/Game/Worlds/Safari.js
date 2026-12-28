@@ -9,12 +9,13 @@ import { Tunnels } from './Tunnels.js'
 import { savanna } from './savanna.js'
 import { withTint } from './Worlds.js'
 import { box, part, tube } from '../World/Props.js'
+import { addPool, finishWater, getRiverMaterial } from '../World/River.js'
 import { clamp } from '../utilities/maths.js'
 import data from '../../data/safari.json'
 
 // How wet it is, and how much bare rock
 const SOILS = { Mud: [ 0.8, 0 ], 'Mud hole': [ 1, 0 ], Swamp: [ 1, 0 ], 'Rock steps': [ 0, 1 ], 'Rock garden': [ 0.05, 0.9 ], River: [ 0.75, 0.15 ], 'Side slope': [ 0, 0.2 ] }
-const COLOURS = { grass: [ '#a3894a', '#cdb271', '#7f7a3c' ], earth: [ '#76452f', '#b57c56' ], mud: [ '#3e261b', '#765039' ], rock: [ '#67483c', '#bb8f72' ], sand: '#dcb584', ripples: true }
+const COLOURS = { grass: [ '#a3894a', '#cdb271', '#7f7a3c' ], earth: [ '#76452f', '#b57c56' ], mud: [ '#3e261b', '#765039' ], rock: [ '#67483c', '#bb8f72' ], sand: '#dcb584', ripples: true, plates: true }
 const GLOW = '#f6dfbd', DUSK = '#dfae86'
 
 /**
@@ -48,39 +49,12 @@ export default class Safari extends Land
         return smooth(SEA + 1.7, SEA + 0.8, y)
     }
 
-    // Moves slowly in the holes and falls over the cliff. "flow" is across, along, how much it falls
-    getWater()
-    {
-        const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), { fog, noises } = this.game
-        material.outputNode = Fn(() =>
-        {
-            const flow = attribute('flow', 'vec3'), falls = flow.z
-            const speed = falls.mul(5).add(0.6)
-            const cloud = texture(noises.perlin, vec2(positionWorld.x.mul(0.045), flow.y.mul(0.035).sub(time.mul(speed).mul(0.03)))).r
-            const wave = sin(flow.y.mul(1.7).sub(time.mul(speed)).add(cloud.mul(11))).mul(0.5).add(0.5)
-            const colour = mix(vec3(0.13, 0.1, 0.055), vec3(0.24, 0.2, 0.11), cloud.smoothstep(0.35, 0.7)).toVar()
-            colour.addAssign(wave.smoothstep(0.93, 1).mul(0.06))
-            const flat = cameraPosition.sub(positionWorld).normalize().y.clamp(0, 1).oneMinus().pow(2)
-            colour.assign(mix(colour, fog.color.mul(1.05), flat.mul(0.75).add(0.1)))
-            colour.assign(mix(colour, vec3(1.05, 0.98, 0.9), falls.mul(wave.mul(0.4).add(0.55)).clamp(0, 1)))
-            return vec4(mix(colour, fog.color, fog.strength), 1)
-        })()
-        return material
-    }
-
     setWater()
     {
         const position = [], flow = [], index = []
         const point = (x, y, z, f) => { position.push(x, y, z); flow.push(...f); return position.length / 3 - 1 }
         for(const [ x, z, y, radius ] of data.pools)
-        {
-            const rings = [ 0, 0.5, 1 ].map(k => k === 0 ? [ point(x, y, z, [ 0, 0, 0 ]) ] : Array.from({ length: 36 }, (_, i) => { const a = i / 18 * Math.PI, r = (radius + 2) * k; return point(x + Math.cos(a) * r, y, z + Math.sin(a) * r, [ k, Math.cos(a) * r + Math.sin(a) * r * 0.6, 0 ]) }))
-            for(let i = 0; i < 36; i++)
-            {
-                const j = (i + 1) % 36
-                index.push(rings[0][0], rings[1][j], rings[1][i], rings[1][i], rings[1][j], rings[2][i], rings[1][j], rings[2][j], rings[2][i])
-            }
-        }
+            addPool([ x, z, y, radius + 2 ], { position, flow, index })
         // Over the edge
         const [ fx, fz, fy, turn, high ] = data.fall, cos = Math.cos(turn), sin_ = Math.sin(turn)
         const line = [ [ - 11, high + 0.9, 0.1 ], [ - 5.5, high + 0.7, 0.35 ], [ - 3, high, 0.8 ], [ - 1, high * 0.8, 1 ], [ 0.6, high * 0.42, 1 ], [ 1.4, 0, 1 ], [ 5, 0.12, 0.8 ], [ 11, 0.1, 0 ] ]
@@ -97,7 +71,7 @@ export default class Safari extends Land
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
         geometry.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 3))
         geometry.setIndex(index)
-        const mesh = new THREE.Mesh(geometry, this.getWater())
+        const mesh = new THREE.Mesh(finishWater(this, geometry), getRiverMaterial({ tones: [ [ 0.12, 0.1, 0.05 ], [ 0.33, 0.24, 0.12 ], [ 0.95, 0.9, 0.8 ] ] }))
         mesh.frustumCulled = false
         this.group.add(mesh)
         this.setSky()

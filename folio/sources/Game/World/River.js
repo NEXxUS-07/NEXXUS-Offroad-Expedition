@@ -1,0 +1,112 @@
+import * as THREE from 'three/webgpu'
+import { attribute, cameraPosition, float, Fn, fract, mix, normalize, positionWorld, sin, smoothstep, texture, time, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { Game } from '../Game.js'
+import { clamp } from '../utilities/maths.js'
+import { pictures } from './Wild.js'
+import { getRings } from './Wet.js'
+
+/**
+ * The water of the lands: it runs along its bed, slower at the banks and over shallows, turns white behind stones and where it falls, and
+ * the ground shows through where it is not deep. "flow" is across, along and how much it falls. "stream" is the way in the world, how fast,
+ * and how white; "deep" metres to the ground. The current that carries a car is in Trail.js:getWater() and not touched here
+ */
+const car = uniform(new THREE.Vector4()), drift = uniform(new THREE.Vector2(1, 0))    // Place, how deep it stands, how fast the water passes it; which way
+
+// "stones": [ x, z, radius ] in the water. "getWay" gives [ x, z, speed ] of the land for a corner
+export const finishWater = (land, geometry, { stones = [], getWay = () => [ 0.7, 0.7, 0.05 ] } = {}) =>
+{
+    const { position } = geometry.attributes, deep = new Float32Array(position.count), stream = new Float32Array(position.count * 4)
+    for(let i = 0; i < position.count; i++)
+    {
+        const x = position.getX(i), y = position.getY(i), z = position.getZ(i), [ wx, wz, speed ] = getWay(i, x, z)
+        deep[i] = y - land.sample(x, z)
+        // Calm water before a stone, white water behind it
+        let white = 0
+        for(const [ sx, sz, r ] of stones)
+        {
+            const dx = x - sx, dz = z - sz, along = dx * wx + dz * wz, off = Math.abs(dx * wz - dz * wx)
+            if(along > - r * 1.3 && along < r * 6 + 1.5)
+                white = Math.max(white, clamp(1.25 - off / (r + 0.35 + Math.max(0, along) * 0.12), 0, 1) * clamp(1 - Math.max(0, along) / (r * 6 + 1.5), 0, 1))
+        }
+        // The land is turned around in the world
+        stream.set([ - wx, - wz, speed * clamp(0.35 + deep[i] * 1.6, 0.35, 1), white * clamp(speed * 1.6, 0, 1) ], i * 4)
+    }
+    geometry.setAttribute('deep', new THREE.BufferAttribute(deep, 1))
+    geometry.setAttribute('stream', new THREE.BufferAttribute(stream, 4))
+    return geometry
+}
+
+// "tones": deep, over the ground, foam. "clear": how far one looks in
+export const getRiverMaterial = ({ tones, clear = 3.4, falls = 1 }) =>
+{
+    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true }), { fog, noises, lighting, quality: { isMobile } } = Game.getInstance()
+    material.outputNode = Fn(() =>
+    {
+        const flow = attribute('flow', 'vec3'), stream = attribute('stream', 'vec4'), deep = attribute('deep', 'float').max(0), p = positionWorld.xz, way = stream.xy, speed = stream.z.toVar()
+        const look = cameraPosition.sub(positionWorld).toVar(), away = look.length(), near = away.smoothstep(75, 16).toVar()
+        look.divAssign(away)
+        // The same ripples twice, half a beat apart: each is gone when it starts anew, so nothing jumps
+        const beat = time.mul(0.42), one = fract(beat), two = fract(beat.add(0.5)), push = way.mul(speed.mul(1.5))
+        const get = (t, shift) => { const at = p.mul(0.23).sub(push.mul(t).mul(0.55)).add(shift); return isMobile ? texture(noises.perlin, at.mul(0.62)).rg : texture(pictures.detail, at).gb.mul(0.42).add(texture(noises.perlin, at.mul(0.8)).rg.mul(0.75)) }
+        const ripple = mix(get(one, 0), get(two, 0.37), one.sub(0.5).abs().mul(2)).toVar(), cloud = texture(noises.perlin, vec2(flow.x.mul(0.16), flow.y.mul(0.03).sub(time.mul(speed).mul(0.05)))).r.toVar()
+
+        // Around the car, and behind it as the water sees it
+        const off = p.sub(car.xy), along = off.dot(drift), side = off.x.mul(drift.y).sub(off.y.mul(drift.x)).abs(), force = car.z.mul(car.w)
+        const wake = side.sub(along.max(0).mul(0.34).add(1.05)).div(along.max(0).mul(0.07).add(0.22)).pow(2).negate().exp().mul(smoothstep(- 2.2, - 0.8, along)).mul(along.max(0).mul(- 0.3).exp()).toVar()
+        wake.addAssign(along.add(2.25).div(0.3).pow(2).negate().exp().mul(smoothstep(1.35, 0.7, side)))
+        wake.mulAssign(force)
+        const rings = off.length().mul(5.5).sub(time.mul(6)).sin().mul(off.length().mul(- 0.42).exp()).mul(car.z).mul(0.5)
+
+        const lean = ripple.sub(0.55).mul(speed.mul(0.4).add(0.2)).mul(near.mul(0.8).add(0.2)).add(rings.mul(0.12)).add(isMobile ? 0 : getRings(p).mul(near).mul(0.16)).add(wake.mul(0.12)).toVar()
+        const n = normalize(vec3(lean.x, 1, lean.y)), facing = look.y.abs().max(0.02)
+
+        // What the water takes away of the light on its way to the ground and back
+        const lost = deep.mul(clear).div(facing.mul(0.6).add(0.4)).negate().exp().toVar()
+        const colour = mix(vec3(...tones[0]), vec3(...tones[1]), lost.mul(0.8).add(cloud.sub(0.5).mul(0.35)).clamp(0, 1)).toVar()
+        colour.mulAssign(ripple.x.sub(0.5).mul(0.35).add(1))
+        const light = lighting.colorUniform.mul(lighting.intensityUniform).mul(0.74).toVar()
+        colour.mulAssign(light)
+        // The sky in it, broken by the ripples, and the dark of the bank between them
+        const mirror = look.dot(n).clamp(0, 1).oneMinus().pow(3.2).mul(0.82).add(0.05)
+        colour.assign(mix(colour, fog.color.mul(ripple.y.mul(0.5).add(0.72)), mirror))
+        const sun = normalize(look.add(lighting.directionUniform)).dot(n).clamp(0, 1).pow(160)
+        colour.addAssign(light.mul(sun).mul(0.55).mul(near))
+
+        // Foam: behind stones, over shallows that run fast, along the edge, where it falls, and where the car breaks it
+        const spots = isMobile ? ripple.x.mul(1.1) : mix(texture(pictures.detail, p.mul(0.47).sub(push.mul(one).mul(1.1))).g, texture(pictures.detail, p.mul(0.47).sub(push.mul(two).mul(1.1)).add(0.37)).g, one.sub(0.5).abs().mul(2))
+        const fall = sin(flow.y.mul(2.3).sub(time.mul(9)).add(cloud.mul(9))).mul(0.25).add(0.75)
+        const white = stream.w.mul(0.75).add(smoothstep(0.34, 0.08, deep).mul(speed).mul(0.5)).add(smoothstep(0.1, 0.02, deep).mul(0.18)).add(wake).toVar()
+        const foam = smoothstep(white.oneMinus(), white.oneMinus().add(0.34), spots.mul(0.85).add(0.12)).mul(white.mul(3).clamp(0, 1)).toVar()
+        foam.assign(foam.max(flow.z.mul(falls).mul(fall.mul(0.6).add(spots.mul(0.6))).clamp(0, 1)))
+        colour.assign(mix(colour, vec3(...tones[2]).mul(light), foam.mul(0.9).clamp(0, 1)))
+        const alpha = lost.oneMinus().max(mirror.mul(0.8)).mul(smoothstep(0, 0.05, deep)).max(foam.mul(0.92)).max(flow.z.mul(0.96))
+        return vec4(mix(colour, fog.color, fog.strength), alpha.clamp(0, 1))
+    })()
+    return material
+}
+
+// The own car in it: the water that passes, from the current and from the way it drives. It stands still, and the river still breaks at it
+export const updateRiver = (vehicle) =>
+{
+    const items = vehicle.car?.items, wet = items ? items.reduce((sum, { wet = 0 }) => sum + clamp(wet * 1.6, 0, 1), 0) / items.length : 0, { x, z } = vehicle.position
+    const pool = items?.find(({ water, wet }) => water && wet)?.water, vx = (pool?.x ?? 0) - vehicle.velocity.x, vz = (pool?.z ?? 0) - vehicle.velocity.z, fast = Math.hypot(vx, vz)
+    car.value.set(x, z, car.value.z + (wet - car.value.z) * 0.12, clamp(fast / 2.2, 0, 1))
+    fast > 0.05 && drift.value.set(vx / fast, vz / fast)
+    return car.value
+}
+
+// Round water: enough rings for the depth to show
+export const addPool = ([ x, z, y, radius ], { position, flow, index }, rings = 6, around = 36) =>
+{
+    const from = position.length / 3
+    position.push(x, y, z)
+    flow.push(0, 0, 0)
+    for(let r = 1; r <= rings; r++)
+        for(let i = 0; i < around; i++)
+        {
+            const a = i / around * Math.PI * 2, far = radius * r / rings, j = (i + 1) % around, on = from + 1 + (r - 1) * around, before = on - around
+            position.push(x + Math.cos(a) * far, y, z + Math.sin(a) * far)
+            flow.push(r / rings, (Math.cos(a) + Math.sin(a) * 0.6) * far, 0)
+            r === 1 ? index.push(from, on + j, on + i) : index.push(before + i, before + j, on + i, on + i, before + j, on + j)
+        }
+}

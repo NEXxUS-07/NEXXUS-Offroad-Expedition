@@ -76,6 +76,8 @@ export const points = async (map) =>
                 trail.psi = trail.goal = 14
                 test.at(metres - 13)
                 post.isSeen = item.mesh.visible
+                // Nothing loose where a car is dragged
+                post.stones = trail.looseStones.items.filter(({ row, body }) => row !== null && Math.hypot(body.translation().x - x, body.translation().z - z) < 10).length
                 post.steep = Math.max(...[ [ 0.4, 0 ], [ - 0.4, 0 ], [ 0, 0.4 ], [ 0, - 0.4 ] ].map(([ a, b ]) => Math.abs(terrain.getHeight(x + a, z + b) - y) / 0.4))
                 const spot = trail.getSpots().find(spot => Math.hypot(spot.x - x, spot.z - z) < 0.1)
                 post.away = spot?.away
@@ -146,7 +148,7 @@ export const points = async (map) =>
         assert.ok(o.tips === 1 && o.again === 1 && o.isFree && o.isFine, say)
         for(const post of o.posts)
         {
-            assert.ok(post.stands < 0.02 && post.isSeen && post.aside > 2.6 && post.steep < 1.2, `the post ${say}`)
+            assert.ok(post.stones === 0 && post.stands < 0.02 && post.isSeen && post.aside > 2.6 && post.steep < 1.2, `the post ${say}`)
             assert.ok(post.inReach && post.hooked && post.away < 22, `reach ${say}`)
             assert.ok(post.pulled > 5 && post.low > 0.6 && post.jump < 0.35 && post.load <= 1, `pull ${say}`)
             assert.ok(post.left > 3.9 && post.isFine && !post.isOn && post.damage < 0.3, `exit ${say}`)

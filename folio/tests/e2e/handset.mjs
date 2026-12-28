@@ -157,12 +157,14 @@ export const panels = async () =>
     // The garage with a clock is closed: that is a no, also when the time is over
     const said = await run(async () =>
     {
-        const { name } = performance.getEntriesByType('resource').find(({ name }) => /OffroadPanel/.test(name)), { OffroadPanel } = await import(name), said = []
-        OffroadPanel.join(() => { said.push('along') }, performance.now() + 2500, () => { said.push('no') })
-        await new Promise(resolve => setTimeout(resolve, 1200))
+        const { name } = performance.getEntriesByType('resource').find(({ name }) => /OffroadPanel/.test(name)), { OffroadPanel } = await import(name), said = [], over = performance.now() + 7000
+        OffroadPanel.join(() => { said.push('along') }, over, () => { said.push('no') })
+        // Closed as soon as it is open, however long this machine takes to open it, and long before the time is over
+        while(game.studio.mode !== 'offroad' && performance.now() < over - 1000)
+            await new Promise(resolve => setTimeout(resolve, 50))
         const wasOpen = game.studio.mode
         game.studio.close()
-        await new Promise(resolve => setTimeout(resolve, 2600))
+        await new Promise(resolve => setTimeout(resolve, over - performance.now() + 1300))
         return { wasOpen, said, isDriving: !!game.world.trail.run }
     })
     assert.deepEqual(said, { wasOpen: 'offroad', said: [ 'no' ], isDriving: false })

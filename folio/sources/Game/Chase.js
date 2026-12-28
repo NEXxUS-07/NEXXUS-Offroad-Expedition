@@ -3,11 +3,12 @@ import gsap from 'gsap'
 import { Game } from './Game.js'
 import { Events } from './Events.js'
 import { clamp, lerp } from './utilities/maths.js'
+import { UnderView } from './UnderView.js'
 
 const STORAGE_KEY = 'ride-camera'
 const SEAT = { x: 0.78, y: 0.86 }       // Of the view over the bonnet, from the middle of the physics
 const WHEEL_SEAT = { x: - 2.7, y: 0.35, z: 2.15 }     // Beside the car: the front and the rear tyre are seen
-const CAR_VIEWS = [ 'far', 'close', 'low', 'spot', 'wheel', 'front', 'interior' ], OUTSIDE = [ 'far', 'close', 'low', 'spot' ]
+const CAR_VIEWS = [ 'far', 'close', 'low', 'spot', 'wheel', 'underbody', 'front', 'interior' ], OUTSIDE = [ 'far', 'close', 'low', 'spot' ]
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
 
 /**
@@ -42,8 +43,10 @@ export class Chase
         this.arrival = 0        // After a change of place the camera comes closer, 1 to 0
         this.push = 0           // Speed: the view opens, 0 to 1 and a bit more
         this.kick = { value: 0, speed: 0 }          // A landing goes through the camera
-        this.carView = 'far'    // In a car: 'far' over what comes next, 'close', 'low' behind the wheels, 'spot' from above to place them, 'wheel' beside the tyres, 'front' over the bonnet, 'interior' from the seat: see World/Cabin.js
+        this.carView = 'far'    // In a car: 'far' over what comes next, 'close', 'low' behind the wheels, 'spot' from above to place them, 'wheel' beside the tyres, 'underbody' below it at an axle, 'front' over the bonnet, 'interior' from the seat: see World/Cabin.js
+        this.before = {}        // What was seen before 'interior' and 'underbody'
         this.seated = null      // The last seat in the car, 'wheel' or 'front'
+        this.below = new UnderView(this.game)
         this.front = 0
         this.far = 0
         this.under = 0          // How much of the views 'low' and 'spot'
@@ -185,26 +188,31 @@ export class Chase
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.choice)) } catch(error) {}
     }
 
-    // The one button of the seat: in, and back to the view from outside that was there before
+    // The buttons of the seat and of the axles: there, and back to the view that was there before
     sit()
+    {
+        this.visit('interior')
+    }
+
+    visit(name)
     {
         const { physicalVehicle } = this.game, key = this.isRacing ? 'race' : 'ride'
         if(!physicalVehicle?.isTruck)
             return
         this.look.yaw = this.look.pitch = 0
         this.game.audio.groups.get('click')?.play()
-        if(this.carView === 'interior' && this.active && !this.isDrone)
+        if(this.carView === name && this.active && !this.isDrone)
         {
-            const before = this.outside ?? {}
-            this.carView = [ before.view, 'far' ].find(view => CAR_VIEWS.includes(view) && view !== 'interior')
+            const before = this.before[name] ?? {}
+            this.carView = [ before.view, 'far' ].find(view => CAR_VIEWS.includes(view) && view !== name)
             if(before.isAbove)
                 this.choice[key] = false
             before.isDrone && this.toggleDrone()
-            this.outside = null
+            this.before[name] = null
             return
         }
-        this.outside = { view: this.carView, isDrone: this.isDrone, isAbove: !this.active && !this.isDrone }
-        this.carView = 'interior'
+        this.before[name] = { view: this.carView, isDrone: this.isDrone, isAbove: !this.active && !this.isDrone }
+        this.carView = name
         this.hasLeft = this.choice[key] = true
         this.isDrone && this.toggleDrone()
     }
@@ -212,7 +220,7 @@ export class Chase
     // Sits on the car
     get isFront()
     {
-        return this.carView === 'front' || this.carView === 'wheel' || this.carView === 'interior'
+        return this.carView === 'front' || this.carView === 'wheel' || this.carView === 'underbody' || this.carView === 'interior'
     }
 
     get isLast()
@@ -448,6 +456,16 @@ export class Chase
         this.front = clamp(this.front + Math.sign(wanted - this.front) * delta * 3, 0, 1)
         if(this.front === 0)
             return
+        if(this.seated === 'underbody')
+        {
+            const { below } = this, k = this.reduced_ ? wanted : this.front * this.front * (3 - 2 * this.front)
+            below.read(this.look, this.isDragging() || this.game.inputs.gamepad.joysticks.right.active)
+            below.place(vehicle, this.look, delta, !!this.reduced_ || this.front < 0.05)
+            camera.position.lerp(below.eye, k)
+            camera.quaternion.slerp(below.turn, k)
+            camera.updateMatrixWorld()
+            return
+        }
         const isWheel = this.seated === 'wheel', place = isWheel ? WHEEL_SEAT : SEAT
         const k = this.front * this.front * (3 - 2 * this.front), { look, seat, seatTurn, seatLook } = this
         // The physics looks along x, the camera along -z

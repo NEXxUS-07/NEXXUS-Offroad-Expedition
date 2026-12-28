@@ -7,6 +7,7 @@ const COUNT = 9, AHEAD = 26, BEHIND = 9                // Metres of the trail. A
 const EVERY = 4.5                                       // Metres from one that may lie there to the next
 const DENSE = 1.1                                       // Tonnes of a cubic metre in the units of the physics: 2.5 is a car
 const PLACES = { rock: 0.55, slope: 0.4, gravel: 0.45, dirt: 0.16, water: 0.2, sand: 0.08 }
+const PULL = { before: 18, after: 6 }                  // Metres at a post for the winch without them: a tyre that is dragged over one can be thrown
 const chance = (row, n) => { const v = Math.sin(row * 91.7 + n * 53.3) * 43758.5453; return v - Math.floor(v) }
 
 /**
@@ -110,6 +111,8 @@ export class LooseStones
                 if(row < 6 / EVERY || row > last)
                     continue
                 if(rows.has(row) || chance(row, 6) > (PLACES[trail.bed.getKind((row + 0.5) * EVERY)] ?? 0))
+                    continue
+                if(trail.aids.anchors.some(([ post ]) => post - (row + 0.5) * EVERY < PULL.before && (row + 0.5) * EVERY - post < PULL.after))
                     continue
                 const item = items.find(item => item.row === null)
                 if(!item)

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { attribute, cameraPosition, dFdx, dFdy, float, Fn, fract, floor, mix, normalWorld, positionLocal, positionWorld, reflect, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { Howler } from 'howler'
 import { Game } from '../Game.js'
+import { Warmup } from '../Warmup.js'
 import { GEARS } from './Cockpit.js'
 import { CabinSounds } from './CabinSounds.js'
 import { CabinScreen } from './CabinScreen.js'
@@ -44,6 +45,7 @@ export class Cabin
         this.turn = 0               // Of the loads: only the last one asked for counts
         this.item = null
         this.isShown = false
+        this.early = { name: null }
         this.head = new Head()
         this.lens = null
         this.wipe = { phase: 0, choice: null }     // null: by themselves, when it rains
@@ -370,6 +372,55 @@ export class Cabin
         }
     }
 
+    /**
+     * Before anyone sits down: first only the files, on a line that has nothing better to do. The work with them, and the first drawing,
+     * when the car stands, as it does at every start. So the button finds a cabin that is there already
+     */
+    prepare(delta)
+    {
+        const { name, isOn } = this.truck, { quality, physicalVehicle } = this.game, kind = quality.isMobile ? '-low' : ''
+        if(name !== this.early.name)
+            this.early = { name, rest: 0, calm: 0, isSent: false, isDone: false }
+        const { early } = this
+        if(!isOn || early.isDone || navigator.connection?.saveData || document.hidden)
+            return
+        early.rest += delta
+        if(!early.isSent && early.rest > 2.5)
+        {
+            early.isSent = true
+            for(const file of [ `${name}.glb`, `${name}.webp`, `${name}-light${kind}.webp`, ...this.surfaces ? [] : [ `grain${kind}.webp` ] ])
+                fetch(`vehicle/interior/${file}?cb=${VERSION}`, { priority: 'low' }).then(answer => answer.arrayBuffer()).catch((error) =>
+                {
+                    early.isSent = false
+                    early.rest = - 20
+                    early.failed = `${file}: ${error?.message ?? error}`
+                })
+        }
+        early.calm = physicalVehicle.velocity.length() < 0.4 ? early.calm + delta : 0
+        if(early.rest < 5 || early.calm < 0.8)
+            return
+        early.isDone = true
+        this.load(name).then((item) =>
+        {
+            this.trim()
+            if(!this.kept.has(item.key) || item.isDrawn || this.isWanted || this.truck.name !== name)
+                return
+            // Its pictures and its shaders, one after the other
+            const meshes = []
+            item.group.traverse(child => { child.isMesh && meshes.push(child) })
+            this.item ?? this.take(item)
+            const step = () =>
+            {
+                if(this.item !== item || this.isWanted || !meshes.length)
+                    return
+                new Warmup().draw([ meshes.shift() ])
+                item.isDrawn = !meshes.length
+                setTimeout(step, 120)
+            }
+            setTimeout(step, 120)
+        }).catch((error) => { early.failed = `${name}: ${error?.message ?? error?.type ?? error}` })          // The button asks again, and says so when it fails
+    }
+
     // The one in use stays, and the one that is on its way in
     trim()
     {
@@ -579,8 +630,10 @@ export class Cabin
             const dx = dFdx(positionWorld), dy = dFdy(positionWorld), ux = dFdx(spot), uy = dFdy(spot), tx = dy.cross(n), ty = n.cross(dx), t = tx.mul(ux.x).add(ty.mul(uy.x)), b = tx.mul(ux.y).add(ty.mul(uy.y))
             const scale = t.dot(t).max(b.dot(b)).max(1e-12).inverseSqrt(), slope = grain.xy.sub(0.502).mul(2).mul(deep)
             const m = n.add(t.mul(scale).mul(slope.x).add(b.mul(scale).mul(slope.y)).mul(- 1)).normalize().toVar()
-            const metal = look.y, gloss = look.x.sub(grain.z.oneMinus().mul(0.16).mul(deep)).clamp(0.03, 1), rough = gloss.oneMinus().max(0.06), alpha = rough.mul(rough)
-            const base = ink.rgb.pow(2.2).mul(grain.z.mul(0.5).mul(deep.min(1)).add(float(1).sub(deep.min(1).mul(0.34)))).toVar()
+            // Hands and years: what is often touched is smoother and darker in places, larger than the grain
+            const worn = isFine ? texture(this.surfaces, spot.mul(0.11).add(0.37)).depth(layer.add(0.01).floor().toInt()).z.sub(0.6).mul(deep.min(1)) : float(0)
+            const metal = look.y, gloss = look.x.sub(grain.z.oneMinus().mul(0.16).mul(deep)).add(worn.mul(0.3)).clamp(0.03, 1), rough = gloss.oneMinus().max(0.06), alpha = rough.mul(rough)
+            const base = ink.rgb.pow(2.2).mul(grain.z.mul(0.5).mul(deep.min(1)).add(float(1).sub(deep.min(1).mul(0.34)))).mul(worn.mul(- 0.35).add(1)).toVar()
             // Dust settles on what looks up
             base.assign(mix(base, vec3(0.3, 0.2, 0.12), n.y.smoothstep(0.35, 0.95).mul(grain.z.oneMinus().mul(0.7).add(0.3)).mul(inside.dirt).mul(0.32).mul(metal.oneMinus())))
             const day = lighting.colorUniform.mul(lighting.intensityUniform), haze = fog.color, open = texture(picture, uv()).rgb.toVar()
@@ -880,6 +933,7 @@ export class Cabin
             this.turn++
             this.asked = null
             this.show(false)
+            this.prepare(delta)
             return this.getOut(delta)
         }
         if(this.item?.name !== this.truck.name)

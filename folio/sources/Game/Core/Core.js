@@ -38,6 +38,9 @@ export class Core
         {
             const text = [ vertex, fragment ].map(shader => gl.getShaderInfoLog(shader)).filter(Boolean).join(' ') || gl.getProgramInfoLog(program)
             this.errors.add('shader', text || 'A shader could not be built')
+            // Only the ground reads "soil"
+            if(gl.getShaderSource(vertex)?.includes(' soil;'))
+                Object.values(this.game.worlds?.items ?? {}).forEach(({ world }) => { world?.setPlain?.() })
         }
         const { device } = renderer.backend
         device?.addEventListener('uncapturederror', ({ error }) => { this.errors.add('graphics', error, '', true) })

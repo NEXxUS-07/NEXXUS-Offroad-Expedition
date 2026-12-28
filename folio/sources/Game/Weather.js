@@ -184,7 +184,7 @@ export class Weather
                     // }
                 }
                 
-                return value
+                return this.game.climate?.applyLocal(property.name, value) ?? value
             }
         )
 

@@ -1,14 +1,16 @@
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, Fn, mix, positionWorld, sin, texture, time, vec2, vec3, vec4 } from 'three/tsl'
 import { Land, SEA, smooth } from './Land.js'
 import { AmazonAnimals } from './AmazonAnimals.js'
 import { jungle } from './jungle.js'
 import { ball, box, part, tube } from '../World/Props.js'
 import { daylight } from '../World/Wild.js'
+import { finishWater, getRiverMaterial } from '../World/River.js'
 import data from '../../data/amazon.json'
 
 // How wet it is, and how much bare rock
 const SOILS = { Mud: [ 0.85, 0 ], 'Mud hole': [ 1, 0 ], Swamp: [ 1, 0 ], 'Leaf track': [ 0.3, 0 ], 'Rock steps': [ 0.1, 1 ], 'Rock garden': [ 0.15, 0.9 ], River: [ 0.7, 0.2 ], Roots: [ 0.45, 0 ], 'Side slope': [ 0.2, 0.15 ] }
+
+const COLOURS = { grass: [ '#46652a', '#7c8c3a', '#6d5a34' ], earth: [ '#5b4029', '#a37d57' ], mud: [ '#2e2015', '#5e452e' ], rock: [ '#4c4a44', '#9b958a' ], sand: '#b89d72', litter: [ '#2c1c10', '#9a6b3c' ], bands: [ '#6e3f25', '#b98a5c' ] }
 
 /**
  * The Amazon: a ring of jungle around the whole island, with 3.29 kilometres of trail from the river bank to the lost temple.
@@ -20,7 +22,7 @@ export default class Amazon extends Land
     constructor(worlds, item)
     {
         const small = [ 'fern', 'bush', 'heliconia', 'mushroom', 'lily', 'roots', 'leaves' ], solid = [ 'kapok', 'hut', 'boulder', 'jungle', 'acai' ]
-        super(worlds, item, { origin: [ 120, - 3.3, 0 ], rows: 561, half: 420, chunks: 16, files: { heights: 'amazon/heights.bin?cb=3', trail: 'amazon/trail.png?cb=3' }, data, soils: SOILS, props: jungle, small, solid, sunk: [ 'kapok', 'jungle' ], grass: { from: 246 } },
+        super(worlds, item, { origin: [ 120, - 3.3, 0 ], rows: 561, half: 420, chunks: 16, files: { heights: 'amazon/heights.bin?cb=3', trail: 'amazon/trail.png?cb=3' }, data, soils: SOILS, props: jungle, small, solid, sunk: [ 'kapok', 'jungle' ], colours: COLOURS, grass: { from: 246 } },
             { fog: { a: '#d9e2c8', b: '#a9bfae', near: 20, far: 128 }, light: { strength: 1, ...daylight } })
     }
 
@@ -39,47 +41,34 @@ export default class Amazon extends Land
     // One ribbon from the mountains to the sea, white where it falls
     setWater()
     {
-        const { river } = data, position = [], flow = [], index = []
-        const edge = [ - 1, - 0.45, 0.45, 1 ]
+        const { river, plants } = data, position = [], flow = [], index = [], ways = [], ACROSS = 10
         let along = 0
         river.forEach(([ x, z, y ], i) =>
         {
             const [ ax, az, ay ] = river[Math.max(0, i - 1)], [ bx, bz, by ] = river[Math.min(river.length - 1, i + 1)]
             const length = Math.hypot(bx - ax, bz - az) || 1, falls = smooth(0.4, 1.4, Math.abs(by - ay) / length)
             along += i ? Math.hypot(x - ax, z - az) + Math.abs(y - ay) : 0
-            for(const side of edge)
+            for(let k = 0; k <= ACROSS; k++)
             {
+                const side = k / ACROSS * 2 - 1
                 position.push(x - (bz - az) / length * side * 6.6, y, z + (bx - ax) / length * side * 6.6)
                 flow.push(side, along, falls)
-            }
-            if(i < river.length - 1)
-                for(let k = 0; k < 3; k++)
+                ways.push([ (bx - ax) / length, (bz - az) / length, (1 - side * side * 0.8) * (0.8 + falls * 2) ])
+                if(k && i < river.length - 1)
                 {
-                    const a = i * 4 + k
-                    index.push(a, a + 4, a + 1, a + 1, a + 4, a + 5)
+                    const a = i * (ACROSS + 1) + k - 1, b = a + ACROSS + 1
+                    index.push(a, b, a + 1, a + 1, b, b + 1)
                 }
+            }
         })
         const geometry = new THREE.BufferGeometry()
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
         geometry.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 3))
         geometry.setIndex(index)
-        const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
-        const { fog, noises } = this.game
-        material.outputNode = Fn(() =>
-        {
-            const flow = attribute('flow', 'vec3')
-            const speed = flow.z.mul(5).add(1.2)
-            const cloud = texture(noises.perlin, vec2(positionWorld.x.mul(0.05), flow.y.mul(0.035).sub(time.mul(speed).mul(0.035)))).r
-            const wave = sin(flow.y.mul(1.3).sub(time.mul(speed)).add(cloud.mul(9))).mul(0.5).add(0.5)
-            const colour = mix(vec3(0.05, 0.085, 0.05), vec3(0.13, 0.19, 0.12), cloud.smoothstep(0.35, 0.7)).toVar()
-            colour.addAssign(wave.smoothstep(0.93, 1).mul(0.16))
-            // The sky in it
-            const flat = cameraPosition.sub(positionWorld).normalize().y.clamp(0, 1).oneMinus().pow(3)
-            colour.assign(mix(colour, fog.color, flat.mul(0.6).add(0.08)))
-            colour.assign(mix(colour, vec3(0.92, 1.05, 1.05), flow.z.mul(wave.mul(0.45).add(0.5)).clamp(0, 1)))
-            return vec4(mix(colour, fog.color, fog.strength), 1)
-        })()
-        this.group.add(new THREE.Mesh(geometry, material))
+        const isIn = ([ x, z ]) => river.some(([ rx, rz ]) => Math.hypot(x - rx, z - rz) < 6.4)
+        const stones = [ ...plants.boulder.filter(isIn).map(([ x, z ]) => [ x, z, 1.3 ]), ...plants.stone.filter(isIn).map(([ x, z ]) => [ x, z, 0.6 ]) ]
+        finishWater(this, geometry, { stones, getWay: (i) => ways[i] })
+        this.group.add(new THREE.Mesh(geometry, getRiverMaterial({ tones: [ [ 0.075, 0.085, 0.045 ], [ 0.27, 0.2, 0.1 ], [ 0.86, 0.84, 0.76 ] ] })))
     }
 
     // The end of the trail: a stepped pyramid with a door of gold, columns and torches

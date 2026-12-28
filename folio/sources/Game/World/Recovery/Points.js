@@ -3,7 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Game } from '../../Game.js'
 import { Warmup } from '../../Warmup.js'
 import { withTint } from '../../Worlds/Worlds.js'
+import { sandstone } from '../../Worlds/redrocks.js'
 import { box, tube } from '../Props.js'
+import { getLineMaterial } from '../Surfaces.js'
 import { isOnLine, POINTS } from '../../../data/recovery.js'
 
 const ORANGE = '#ff7a2c', WHITE = '#f4efe6', STEEL = '#3a3e44'
@@ -74,14 +76,15 @@ export class Points
     }
 
     // Lies on the ground, as wide as the tyres find it
-    buildLine({ from, to, side, half, colours })
+    buildLine({ from, to, side, half, colours, kind })
     {
-        const { terrain } = this.game, { trail } = this, middle = trail.getPlace((from + to) / 2), position = [], colour = [], index = [], across = 12, along = Math.round((to - from) / 0.6), pair = colours.map(name => new THREE.Color(name)), c = new THREE.Color()
+        const { terrain } = this.game, { trail } = this, middle = trail.getPlace((from + to) / 2), position = [], colour = [], place = [], index = [], across = 12, along = Math.round((to - from) / 0.6), pair = colours.map(name => new THREE.Color(name)), c = new THREE.Color()
         for(let i = 0; i <= along; i++)
             for(let k = 0; k <= across; k++)
             {
                 const isEnd = i === 0 || i === along, isEdge = isEnd || k === 0 || k === across, { x, z } = trail.getPlace(from + (to - from) * i / along + (isEnd ? luck(k, i) - 0.5 : 0), side + (k / across * 2 - 1) * (half + (isEdge ? luck(i, k) * 0.5 - 0.3 : 0)))
                 position.push(x - middle.x, terrain.getHeight(x, z) + (isEdge ? - 0.06 : 0.06) - middle.y, z - middle.z)
+                place.push(from + (to - from) * i / along, (k / across * 2 - 1) * half, Math.min(1, Math.min(i, along - i) / 2, Math.min(k, across - k) / 2.5))
                 c.lerpColors(...pair, luck(i * 3, k * 7))
                 colour.push(c.r, c.g, c.b)
                 if(i < along && k < across)
@@ -93,6 +96,7 @@ export class Points
         const geometry = new THREE.BufferGeometry()
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3))
+        geometry.setAttribute('place', new THREE.Float32BufferAttribute(place, 3))
         geometry.setIndex(index)
         geometry.computeVertexNormals()
         // The lands are turned around: the light comes from above all the same
@@ -101,8 +105,9 @@ export class Points
             geometry.setIndex(index.map((_, i) => index[i % 3 === 1 ? i + 1 : i % 3 === 2 ? i - 1 : i]))
             geometry.computeVertexNormals()
         }
-        const mesh = new THREE.Mesh(withTint(geometry), this.game.world.biomes.material)
+        const mesh = new THREE.Mesh(geometry, getLineMaterial(kind, sandstone))
         mesh.receiveShadow = true
+        mesh.renderOrder = 1
         mesh.position.set(middle.x, middle.y, middle.z)
         return mesh
     }

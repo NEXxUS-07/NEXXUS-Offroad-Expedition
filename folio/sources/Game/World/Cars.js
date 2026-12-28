@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { attribute, cameraPosition, color, float, Fn, mix, normalWorld, positionLocal, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { attribute, cameraPosition, color, float, Fn, mix, normalLocal, normalWorld, positionLocal, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { pictures } from './Wild.js'
@@ -110,6 +110,11 @@ export const getTyrePosition = () => Fn(() =>
 })()
 
 export const dirt = uniform(0.08)
+// Mud that is still wet: dark, and it shines. 0 to 1. And where the wheels are, for what they throw into the arches
+export const damp = uniform(0)
+export const arch = uniform(1.3)
+// The simple axles and springs of the car itself are left out where the ones of Underbody.js are seen: 1
+export const old = uniform(0)
 // While one sits in the car that is driven, its shell is left out around the seat: behind the windscreen, in front of "box.x", above
 // "box.z". Bonnet, bed and wheels stay, its shadow too. For the others nothing changes: only the material with axles asks
 export const inside = { isOn: uniform(0), box: uniform(new THREE.Vector4()), glass: uniform(new THREE.Vector4()), dirt }
@@ -124,6 +129,29 @@ const getShell = () => Fn(() =>
 export const paint = uniform(new THREE.Color(PAINTS[0]))
 export const getInk = () => { const ink = attribute('ink', 'vec4'); return mix(ink.rgb.max(0).pow(2.2), paint, ink.a.step(0.5)) }
 
+// What lies on the road, for the light and the mud below the car: see Underbody.js
+export const soil = uniform(new THREE.Color('#8a7a66'))
+
+/**
+ * Metal below a car. No sun gets there: the light comes in flat from all sides and from the road, and what is polished shows a bright
+ * strip where the outside is. Mud from the road first, grease where it runs out
+ */
+export const getUnderMaterial = () =>
+{
+    const { fog } = Game.getInstance(), look = attribute('look', 'vec4'), gloss = look.x, metal = look.y, open = look.z
+    const spots = texture(pictures.detail, positionLocal.xy.mul(0.61).add(positionLocal.z.mul(0.37))).rg, fine = texture(pictures.detail, positionLocal.xz.mul(2.3).add(positionLocal.y)).g
+    const n = normalWorld, view = cameraPosition.sub(positionWorld).normalize(), mirrored = reflect(view.negate(), n), ink = attribute('ink', 'vec4').rgb.max(0).pow(2.2)
+    const road = soil, day = fog.color
+    // What looks forward and down is hit by what the tyres throw
+    const cover = smoothstep(0.36, 0.7, spots.g.mul(0.6).add(fine.mul(0.2)).add(normalLocal.y.negate().max(0).mul(0.12)).add(dirt.mul(0.55)).sub(0.12)).mul(0.85).mul(mix(float(1), float(0.35), step(0.8, gloss)))
+    const worn = mix(ink, ink.mul(fine.mul(0.6).add(0.62)), metal.mul(0.6).add(0.4)), base = mix(worn, road.mul(spots.g.mul(0.5).add(0.6)), cover)
+    const side = n.y.abs().oneMinus(), light = mix(day.mul(0.16), road.mul(1.1).add(day.mul(0.24)), n.y.mul(- 0.5).add(0.5)).add(day.mul(side).mul(0.5)).mul(open.mul(open).mul(0.85).add(0.15))
+    // Outside is a strip at the height of the eyes. Above it the floor, below it the road in the shade of the car
+    const strip = smoothstep(- 0.16, - 0.02, mirrored.y).mul(smoothstep(0.42, 0.08, mirrored.y)), edge = n.dot(view).clamp(0, 1).oneMinus().pow(4)
+    const mirror = mix(vec3(edge.mul(0.5).add(0.045)), ink.max(0.12), metal), shine = mix(road.mul(0.3).mul(step(mirrored.y, 0)), day.mul(1.25), strip).mul(mirror).mul(gloss).mul(cover.mul(0.85).oneMinus()).mul(open)
+    return new MeshDefaultMaterial({ colorNode: base.mul(light).mul(1.55).add(shine), hasWater: false, hasLightBounce: false, hasCoreShadows: false, hasDropShadows: false })
+}
+
 let material = null
 // "positionNode" is for the car that is driven, whose axles move: a second material, with the same paint
 export const getCarMaterial = (positionNode = null, hasShell = false) =>
@@ -133,24 +161,43 @@ export const getCarMaterial = (positionNode = null, hasShell = false) =>
     const { fog, lighting } = Game.getInstance()
     const look = attribute('look', 'vec4'), gloss = look.x, metal = look.y, open = look.z
     const spots = texture(pictures.detail, positionLocal.xy.mul(0.23).add(positionLocal.z.mul(0.11))).rg
-    const low = smoothstep(1.55, 0.5, positionLocal.y)
-    const cover = smoothstep(0.32, 0.62, spots.g.mul(0.55).add(low.mul(0.35)).add(dirt.mul(0.75)).sub(0.28)).mul(smoothstep(0, 0.12, dirt)).mul(0.93)
+    const low = smoothstep(1.55, 0.5, positionLocal.y), grain = texture(pictures.detail, positionLocal.xz.mul(1.7).add(positionLocal.y.mul(1.3))).rg
+    // Never one brown coat: the sills are covered, the doors to the middle, the bonnet and the roof only get drops, the glass still less
+    const isGlass = smoothstep(0.965, 0.99, gloss).mul(attribute('ink', 'vec4').a.step(0.5).oneMinus())
+    const cover = smoothstep(0.42, 0.68, spots.g.mul(0.3).add(grain.r.mul(0.16)).add(low.mul(low).mul(0.5)).add(dirt.mul(0.4)).sub(0.2).sub(isGlass.mul(0.1))).mul(smoothstep(0, 0.12, dirt)).mul(0.93)
+    // Dust lies on the sills and on what looks up. What the tyres throw hangs around the arches, first and thickest, in splashes
+    const around = vec2(positionLocal.x.abs().sub(arch), positionLocal.y.sub(0.5)).length()
+    const thrown = smoothstep(1.02, 0.5, around).mul(smoothstep(0.25, 0.55, positionLocal.z.abs()))
+    const mud = smoothstep(0.4, 0.62, spots.r.mul(0.5).add(grain.r.mul(0.3)).add(thrown.mul(dirt.mul(0.75).add(0.1))).sub(0.12)).mul(thrown).mul(smoothstep(0.1, 0.4, dirt)).toVar()
+    const dust = low.mul(low).mul(0.55).add(normalLocal.y.max(0).mul(0.3)).add(0.08).mul(grain.g.mul(0.5).add(0.5)).mul(dirt.mul(2.4).min(1)).mul(0.62).toVar()
     const n = normalWorld, view = cameraPosition.sub(positionWorld).normalize(), mirrored = reflect(view.negate(), n)
-    const edge = n.dot(view).clamp(0, 1).oneMinus().pow(5)
-    const sky = mix(vec3(0.13, 0.12, 0.09), fog.color.mul(1.15), mirrored.y.smoothstep(- 0.08, 0.22))
-    const sun = mirrored.dot(lighting.directionUniform).max(0)
-    const ink = getInk()
-    const mirror = mix(vec3(edge.mul(0.75).add(0.05)), ink, metal.mul(0.8))
-    let shine = sky.mul(mirror).mul(gloss.mul(gloss)).add(sun.pow(gloss.mul(110).add(8)).mul(gloss.pow(3)).mul(1.5)).mul(cover.oneMinus()).mul(open.mul(0.7).add(0.3))
-    let base = mix(ink.mul(metal.mul(0.45).oneMinus()), mix(color('#4a3422'), color('#7a5b3c'), spots.g), cover).mul(open.mul(0.8).add(0.2))
+    const facing = n.dot(view).clamp(0, 1), edge = facing.oneMinus().pow(5)
+    // The lacquer shows the land: the ground below, a dark line of trees and rocks at the horizon, the sky that gets darker above
+    const hills = texture(pictures.detail, vec2(mirrored.x.div(mirrored.z.abs().add(0.35)).mul(0.028), mirrored.y.mul(0.02).add(0.37))).g.sub(0.5).mul(0.2)
+    const ridge = mirrored.y.sub(hills).toVar()
+    const sky = mix(soil.mul(0.34), mix(fog.color.mul(0.3), mix(fog.color.mul(1.05), fog.color.mul(vec3(0.5, 0.63, 0.86)), mirrored.y.smoothstep(0.2, 0.95)), ridge.smoothstep(0.02, 0.17)), ridge.smoothstep(- 0.12, 0.03))
+    const sun = mirrored.dot(lighting.directionUniform).max(0), isPaint = attribute('ink', 'vec4').a.step(0.5)
+    let ink = getInk()
+    const floor = hasShell ? step(normalLocal.y, - 0.55).mul(step(positionLocal.y, 1.12)).mul(step(positionLocal.z.abs(), 0.74)) : float(0)
+    // Nobody paints a floor from below: undercoat
+    if(hasShell)
+        ink = mix(ink, color('#17181a'), floor.mul(attribute('ink', 'vec4').a.step(0.5)))
+    // Paint in layers: flakes that are lighter towards the eye and deeper at the side, and lacquer above. Rubber and black plastic are matt, grey where they are worn
+    const isMatt = smoothstep(0.62, 0.4, gloss).mul(metal.oneMinus()).mul(isPaint.oneMinus())
+    ink = mix(ink.mul(mix(float(1), facing.mul(0.5).add(0.68).mul(grain.r.sub(0.5).mul(0.1).add(1)), isPaint)), ink.add(facing.oneMinus().pow(3).mul(0.05)).mul(grain.g.mul(0.7).add(0.68)), isMatt)
+    const clean = cover.max(mud).oneMinus().mul(dust.mul(0.85).oneMinus()).toVar(), wet = mud.mul(damp)
+    const mirror = mix(vec3(edge.mul(0.62).add(0.042)), ink, metal.mul(0.8))
+    let shine = sky.mul(mirror).mul(gloss.mul(gloss)).add(sun.pow(gloss.mul(110).add(8)).mul(gloss.pow(3)).mul(1.5)).add(sun.pow(420).mul(gloss.pow(6)).mul(3)).mul(clean).add(sky.mul(edge.mul(0.6).add(0.07)).add(sun.pow(40).mul(0.35)).mul(wet)).mul(open.mul(0.7).add(0.3)).mul(floor.mul(0.9).oneMinus())
+    let base = mix(ink.mul(metal.mul(0.45).oneMinus()), mix(color('#4a3422'), color('#7a5b3c'), spots.g), cover)
+    base = mix(mix(base, soil.mul(1.05), dust), soil.mul(spots.g.mul(0.35).add(0.38)).mul(damp.mul(0.45).oneMinus()), mud).mul(open.mul(0.8).add(0.2))
     // From the seat the bonnet is right in front of the eyes: less flat colour, more of the sky in its paint
     if(hasShell)
     {
-        const near = inside.isOn, coat = edge.mul(0.3).add(0.03).mul(gloss).mul(cover.oneMinus()).mul(near), high = mirrored.y.smoothstep(0, 0.7)
+        const near = inside.isOn, coat = edge.mul(0.2).add(0.018).mul(gloss).mul(clean).mul(near), high = mirrored.y.smoothstep(0, 0.7)
         base = base.mul(mix(float(1), high.mul(0.1).add(0.66), near))
         shine = shine.mul(near.mul(0.6).oneMinus()).add(fog.color.mul(mix(float(0.75), float(1.35), high)).mul(coat))
     }
-    const made = new MeshDefaultMaterial({ colorNode: base.add(shine).add(ink.mul(look.w).mul(cover.oneMinus()).mul(1.2)), hasWater: false, ...positionNode && hasShell ? { alphaNode: getShell() } : {} })
+    const made = new MeshDefaultMaterial({ colorNode: (positionNode && !hasShell ? base.mul(old.mul(1.1).add(1)) : base).add(shine).add(ink.mul(look.w).mul(clean).mul(1.2)), hasWater: false, ...positionNode && hasShell ? { alphaNode: getShell() } : {} })
     if(positionNode)
         made.positionNode = positionNode
     else

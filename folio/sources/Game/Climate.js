@@ -1,3 +1,4 @@
+import { GamePicker } from './GamePicker.js'
 import { Color } from 'three/webgpu'
 import { Game } from './Game.js'
 import { lerp } from './utilities/maths.js'
@@ -100,12 +101,7 @@ export class Climate
     // Called by each value of Weather.js, after the regions
     apply(name, value)
     {
-        const { amounts, local } = this
-        // Cloudburst and wind of the mountain, see World/Hazards.js
-        if(local?.rain && LOCAL.rain[name] !== undefined)
-            return lerp(value, LOCAL.rain[name], local.rain)
-        if(local?.wind && LOCAL.wind[name] !== undefined)
-            return lerp(value, LOCAL.wind[name], local.wind)
+        const { amounts } = this
         if(!this.isLiving)
             return VALUES.fair[name] ?? value
         const { desert } = this.game.weather.biomes
@@ -119,6 +115,17 @@ export class Climate
                 target *= 1 - desert.strength
             value = lerp(value, target, amounts[sky])
         }
+        return value
+    }
+
+    // The last word: a cloudburst and the wind of the trails, see World/Hazards.js. Also in the lands, which have a weather of their own
+    applyLocal(name, value)
+    {
+        const { local } = this
+        if(local?.rain && LOCAL.rain[name] !== undefined)
+            return lerp(value, LOCAL.rain[name], local.rain)
+        if(local?.wind && LOCAL.wind[name] !== undefined)
+            return lerp(value, LOCAL.wind[name], local.wind)
         return value
     }
 
@@ -178,17 +185,20 @@ export class Climate
     {
         const { domElement } = this.game
         this.hint = { element: domElement.querySelector('.js-party-hint'), trigger: domElement.querySelector('.js-games-trigger'), time: 0, state: 'waiting' }
+        const open = async (name) => { this.game.menu.close(); (await import('./GamesPanel.js')).GamesPanel.show(name) }
+        this.hint.picker = new GamePicker(this.hint.element, { close: () => { this.endHint() }, play: (name) => { if(this.hint.state === 'shown') { this.endHint(); open(name) } } })
         domElement.querySelector('.js-party-hint-close').addEventListener('click', () => { this.endHint() })
         for(const button of domElement.querySelectorAll('[data-party], [data-games]'))
             button.addEventListener('click', () => { this.endHint() })
         for(const button of domElement.querySelectorAll('[data-games]'))
-            button.addEventListener('click', async () => { button.blur(); this.game.menu.close(); (await import('./GamesPanel.js')).GamesPanel.show(button.dataset.games || null) })
+            button.addEventListener('click', () => { button.blur(); open(button.dataset.games || null) })
     }
 
     endHint()
     {
         this.hint.state = 'done'
         this.hint.element.classList.remove('is-visible')
+        this.hint.element.contains(document.activeElement) && document.activeElement.blur()
         this.hint.trigger.classList.remove('is-calling')
     }
 
@@ -214,7 +224,8 @@ export class Climate
             hint.element.classList.add('is-visible')
             hint.trigger.classList.add('is-calling')
         }
-        else if((hint.time += game.ticker.delta) > 30 || !isFree)
+        // It stays while somebody looks through it
+        else if((hint.time += hint.picker.isUsed ? 0 : game.ticker.delta) > 30 || !isFree)
             this.endHint()
     }
 

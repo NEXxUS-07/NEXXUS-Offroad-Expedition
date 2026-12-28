@@ -28,7 +28,7 @@ const make = (buffer, base, { count, triangles, low, span, position, normal, col
 
 export const loadBodies = (land) => loading[land] ??= (async () =>
 {
-    const response = await fetch(`terrain/animals-${land}.bin?cb=1`)
+    const response = await fetch(`terrain/animals-${land}.bin?cb=2`)
     if(!response.ok)
         throw new Error('No animals')
     const buffer = await response.arrayBuffer(), length = new DataView(buffer).getUint32(0, true)

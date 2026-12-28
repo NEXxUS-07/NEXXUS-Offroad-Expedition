@@ -17,6 +17,8 @@ import peakData from '../../data/trail.json'
 import { getExtras, withExtras } from './Obstacles.js'
 import { TrailBed } from './TrailBed.js'
 import { Roadside } from './Roadside.js'
+import { Cues } from './Cues.js'
+import { Pockets } from './Pockets.js'
 import { LooseStones } from './LooseStones.js'
 import { Repair } from './Repair.js'
 import { Flow } from './Flow.js'
@@ -139,6 +141,8 @@ export class Trail
         this.marks = new RutMarks()
         this.bed = new TrailBed(this)
         this.looseStones = new LooseStones(this)
+        this.pockets = new Pockets(this)
+        this.cues = new Cues(this)
         this.roadside = new Roadside(this)
         this.truck = new Truck()
         this.kit = new CarKit(this)
@@ -1428,6 +1432,7 @@ export class Trail
     warn(text, kind)
     {
         const { warn } = this.hud
+        this.cues.yield()
         warn.textContent = text
         warn.dataset.kind = kind
         warn.classList.remove('is-visible')
@@ -2125,6 +2130,7 @@ export class Trail
         this.extreme.update()
         this.aids.update()
         this.looseStones.update()
+        this.pockets.update()
         this.roadside.update()
         this.repair.update(delta)
         this.flow.update(delta)
@@ -2172,6 +2178,7 @@ export class Trail
             this.updateFuel(delta)
             this.updateHud()
         }
+        this.cues.update(delta)
     }
 
     set(name, value)

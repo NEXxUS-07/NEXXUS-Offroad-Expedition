@@ -27,15 +27,17 @@ export class JungleGrass
         const data = texture(land, local.add(half).div(step).add(0.5).div(rows)).level(0).toVar()
         const away = texture(trail, local.add(half).div(half * 2)).level(0).r.mul(8)
         const cloud = texture(noises.perlin, place.mul(0.032)).level(0).r.toVar()
-        const patch = varying(cloud)
+        const patch = varying(cloud).clamp(0, 1), high = varying(tip).clamp(0, 1)
         const random = attribute('heightRandomness', 'float')
         // Not on the trail, in the river, on a wall, nor where the leaves lie
-        const grows = away.add(random.sub(0.5).mul(1.4)).smoothstep(2.7, 4.6).mul(data.y.smoothstep(...shore)).mul(data.z.smoothstep(1.3, 0.8)).mul(cloud.smoothstep(...dense)).mul(data.x.smoothstep(3.9, 5.4)).mul(from ? place.sub(origin).length().smoothstep(from, from + 16) : data.w.smoothstep(0.35, 0.75)).toVar()
+        // Nor right at the eye: in the seat it would come through the floor of the car, and a blade that touches the lens is one bright flash
+        const clearOf = vec3(place.x, data.x.add(level), place.y).distance(cameraPosition).smoothstep(1.4, 2.4)
+        const grows = clearOf.mul(away.add(random.sub(0.5).mul(1.4)).smoothstep(2.7, 4.6).mul(data.y.smoothstep(...shore)).mul(data.z.smoothstep(1.3, 0.8)).mul(cloud.smoothstep(...dense)).mul(data.x.smoothstep(3.9, 5.4)).mul(from ? place.sub(origin).length().smoothstep(from, from + 16) : data.w.smoothstep(0.35, 0.75)).toVar())
 
         const material = this.material = new MeshDefaultMaterial({
-            colorNode: mix(color(colours[0]), color(colours[1]), patch.smoothstep(0.35, 0.65).mul(0.8).add(varying(random).mul(0.3))).mul(varying(random.mul(17).fract()).mul(0.45).add(0.78)).mul(varying(tip).mul(tint * 0.92).add(0.26)),
+            colorNode: mix(color(colours[0]), color(colours[1]), patch.smoothstep(0.35, 0.65).mul(0.8).add(varying(random).clamp(0, 1).mul(0.3))).mul(varying(random.mul(17).fract()).clamp(0, 1).mul(0.45).add(0.78)).mul(high.mul(tint * 0.92).add(0.26)),
             normalNode: vec3(0, 1, 0), hasWater: false, hasLightBounce: false,
-            shadowNode: max(varying(tip).oneMinus().mul(0.55), varying(wind.cloudNode(place)))
+            shadowNode: max(high.oneMinus().mul(0.55), varying(wind.cloudNode(place)))
         })
         material.positionNode = Fn(() =>
         {

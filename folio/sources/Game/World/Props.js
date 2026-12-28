@@ -1,3 +1,4 @@
+import { buildIce } from './Surfaces.js'
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -93,7 +94,7 @@ export const props = {
     roots: { build: () => [ [ 0, - 0.12, 2.6 ], [ 0.55, 0.22, 1.7 ], [ - 0.6, - 0.3, 1.5 ] ].map(([ x, a, l ], i) => tube(0.05, 0.11, l, 5, i % 2 ? '#7a4a32' : '#8f5c3c', [ x, 0.02, i * 0.3 ], [ Math.PI / 2, 0, a ])), follows: true },
     tyre: { build: () => [ 0, 1 ].flatMap(i => [ tube(0.46, 0.46, 0.3, 9, i ? '#e8e0f0' : '#2b2233', [ 0, 0.1 + i * 0.32, 0 ]), tube(0.24, 0.24, 0.31, 7, '#15101a', [ 0, 0.11 + i * 0.32, 0 ]) ]), colliders: [ post(0.45, 0.35) ] },
     puddle: { build: () => [ tube(2.1, 2.2, 0.05, 16, '#4e2a1c', [ 0, 0.015, 0 ], [ 0, 0, 0 ], [ 1, 1, 0.9 ]), tube(1.3, 1.35, 0.05, 9, '#6b4236', [ 0.2, 0.03, 0.1 ], [ 0, 0.4, 0 ], [ 1.2, 1, 0.55 ]) ], flat: true },
-    icePatch: { build: () => [ tube(2.4, 2.5, 0.05, 10, '#bfe6ff', [ 0, 0.015, 0 ]), tube(1.2, 1.3, 0.05, 7, '#e8f7ff', [ 0.4, 0.03, - 0.3 ], [ 0, 0.5, 0 ], [ 1.3, 1, 0.5 ]) ], flat: true },
+    icePatch: { build: () => [ buildIce() ], flat: true, isIce: true },
     bridge: { lift: 4.4, build: () => [ ...Array.from({ length: 19 }, (_, i) => box(0.78, 0.14, 5.6, i % 3 ? '#b87a4a' : '#a5683e', [ - 7.92 + i * 0.88, 0.02, 0 ], [ 0, (i % 4 - 1.5) * 0.02, 0 ])), ...[ - 1, 1 ].flatMap(s => [ box(16.4, 0.22, 0.24, '#7a4a32', [ 0, - 0.14, s * 2 ]), box(16.4, 0.12, 0.12, '#e0b27c', [ 0, 1.05, s * 2.75 ]), ...[ - 8, - 4, 0, 4, 8 ].map(x => box(0.2, 1.3, 0.2, '#7a4a32', [ x, 0.55, s * 2.75 ])), ...[ - 4, 4 ].map(x => box(0.26, 4.6, 0.26, '#7a4a32', [ x, - 2.3, s * 1.8 ], [ 0, 0, Math.sign(x) * 0.12 ])) ]) ], colliders: [ cuboid(8.6, 0.25, 2.8, [ 0, - 0.17, 0 ]), ...[ - 1, 1 ].map(s => cuboid(8.2, 0.5, 0.1, [ 0, 0.6, s * 2.75 ])) ] },
     cabin: { build: () => [ box(3, 2.1, 3.8, '#a86a44', [ 0, 1, 0 ]), ...[ 0, 1, 2, 3 ].map(i => box(3.1, 0.08, 3.9, '#7d4a32', [ 0, 0.4 + i * 0.5, 0 ])), ...[ - 1, 1 ].map(s => box(2.5, 0.2, 4.6, '#d8432f', [ s * 1, 2.65, 0 ], [ 0, 0, - s * 0.62 ])), box(0.1, 1.4, 0.9, '#4a2a2a', [ 1.53, 0.75, 0.7 ]), box(0.1, 0.7, 0.8, '#ffd98a', [ 1.53, 1.2, - 0.9 ]), box(0.5, 1.3, 0.5, '#8a7a90', [ - 0.8, 3.1, - 1 ]) ], colliders: [ cuboid(1.5, 1.4, 1.9) ] },
     flags: { build: () => [ - 1, 1 ].map(s => tube(0.07, 0.1, 4, 6, '#8f5c3c', [ 0, 1.5, s * 2.4 ])).concat(Array.from({ length: 9 }, (_, i) => { const t = (i + 0.5) / 9 * 2 - 1; return box(0.04, 0.46, 0.4, PENNANTS[i % 5], [ 0, 2.95 + t * t * 0.35, t * 2.4 ], [ t * 0.25, 0, 0.12 ]) })) },

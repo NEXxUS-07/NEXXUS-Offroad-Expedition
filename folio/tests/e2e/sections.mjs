@@ -10,6 +10,11 @@ import { wildlife } from './wildlife.mjs'
 import { places as waysPlaces, points, split, voices } from './ways.mjs'
 import { laptop as screenLaptop, phone as screenPhone } from './screens.mjs'
 import { cabin, cabinPhone, cabinSounds, cabinWays, cockpit, cockpitMaps, switches } from './cabins.mjs'
+import { settings, underbody } from './realism.mjs'
+import { picker } from './picker.mjs'
+import { budget, fallback, lights, maps, water, seat } from './scenery.mjs'
+import { creatures } from './creatures.mjs'
+import { hints, mouseGears } from './hints.mjs'
 
 const MAPS = [ 'peak', 'amazon', 'safari', 'redrock' ]
 
@@ -1015,6 +1020,18 @@ export const SECTIONS = {
     ...Object.fromEntries(MAPS.flatMap(map => [ [ `ways ${map}`, () => waysPlaces(map) ], [ `points ${map}`, () => points(map) ] ])), 'ways split': split, 'ways voices': voices,
     ...Object.fromEntries([ 'safari', 'amazon', 'redrock' ].map(map => [ `wildlife ${map}`, () => wildlife(map) ])),
     'contacts normals': normals,
+    'realism-hints laptop': () => hints(false, 'redrock', 'runner'), 'realism-hints phone': () => hints(true, 'peak', 's70'), 'mouse gears': () => mouseGears(),
+    ...Object.fromEntries([ 'safari', 'amazon', 'redrock' ].map(map => [ `realism-animals ${map}`, () => creatures(map) ])),
+    // Each car and each map once on a laptop and once on a phone
+    'realism-maps laptop peak': () => maps('peak', 'ridge'), 'realism-maps laptop safari': () => maps('safari', 's70'), 'realism-maps phone amazon': () => maps('amazon', 's79', true), 'realism-maps phone redrock': () => maps('redrock', 'runner', true),
+    'realism-seat safari': () => seat('safari', 's70', 812), 'realism-seat amazon': () => seat('amazon', 's79', 900),
+    'realism-water laptop amazon': () => water('amazon', 'runner'), 'realism-water phone safari': () => water('safari', 'ridge', true),
+    'realism-lights laptop redrock': () => lights('redrock', 's79'), 'realism-lights laptop amazon': () => lights('amazon', 'ridge'), 'realism-lights phone peak': () => lights('peak', 's70', true), 'realism-lights phone safari': () => lights('safari', 'runner', true),
+    'realism-fallback laptop safari': () => fallback('safari', 's70'), 'realism-fallback phone amazon': () => fallback('amazon', 'ridge', true),
+    'realism-budget laptop amazon': () => budget('amazon', 's70'), 'realism-budget laptop safari': () => budget('safari', 's79'), 'realism-budget phone redrock': () => budget('redrock', 'ridge', true), 'realism-budget phone peak': () => budget('peak', 'runner', true),
+    'game picker laptop': () => picker(false), 'game picker phone': () => picker(true),
+    'realism-settings laptop': settings(false), 'realism-settings phone': settings(true),
+    'realism-underbody laptop': underbody(false, 'peak', [ 'ridge', 's70' ]), 'realism-underbody phone': underbody(true, 'redrock', [ 'runner', 's79' ]),
     // Before a release only, no job of GitHub asks for these: every car on every map, day and night, on a laptop and on a phone. All lines of the bank. Twenty changes
     ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => MAPS.flatMap((map, i) => [ false, true ].flatMap(isNight => [ false, true ].map(isPhone => [ `round ${car} ${i + 1} ${isNight ? 'dark' : 'light'} ${isPhone ? 'thumb' : 'mouse'}`, () => offroad(map, isNight, car, isPhone) ]))))),
     ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `shore ${car}`, () => bank(car) ])), twenty: changes,

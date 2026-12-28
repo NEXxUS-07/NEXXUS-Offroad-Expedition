@@ -158,7 +158,7 @@ export class Options
     setGearKeys()
     {
         const keys = GearKeys.get(), element = this.element.querySelector('.js-gear-keys'), note = this.element.querySelector('.js-gear-keys-note'), usual = note.textContent
-        element.innerHTML = ORDER.map(gear => `<button class="button is-small" data-key="${gear}" aria-label="Key for ${NAMES[gear]}"><small>${gear.replace('-', '−')}</small><span></span></button>`).join('') + '<button class="button is-small" data-key="reset" aria-label="The usual keys">↺</button>'
+        element.innerHTML = ORDER.map(gear => `<button class="button is-small" data-key="${gear}" aria-label="Key for ${NAMES[gear]}"><small>${gear.replace('-', '−')}</small><span></span></button>`).join('') + '<button class="button is-small" data-key="reset" aria-label="The usual gear keys"><span>Reset keys</span></button>'
         const buttons = [ ...element.children ], show = () =>
         {
             for(const button of buttons)

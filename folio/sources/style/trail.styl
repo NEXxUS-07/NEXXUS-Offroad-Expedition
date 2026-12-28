@@ -259,6 +259,42 @@ glass()
         &[data-kind="fire"]
             --kind #ff8a3c
 
+    // One second before a hard place: an icon and a few words. World/Cues.js sets how clear it is, so it is gone when its second is over
+    .cue
+        position absolute
+        top calc(78px + env(safe-area-inset-top))
+        left 50%
+        transform translateX(var(--shift, -50%))
+        display flex
+        align-items center
+        gap 8px
+        max-width 60vw
+        box-sizing border-box
+        padding 5px 13px 5px 9px
+        border-radius 11px
+        background #0f0f10d9
+        box-shadow inset 0 0 0 1px #ffffff24, 0 3px 14px #00000047
+        font-family 'Space Grotesk', 'Nunito', sans-serif
+        font-size 14px
+        font-weight 700
+        line-height 1.2
+        color #ffffff
+        white-space nowrap
+        pointer-events none
+
+        &[hidden]
+            display none
+
+        svg
+            flex none
+            width 18px
+            height 18px
+            fill none
+            stroke #ffb045
+            stroke-width 2
+            stroke-linecap round
+            stroke-linejoin round
+
     // What has to be done next in the Safari
     .quest
         display flex
@@ -1935,12 +1971,14 @@ html.input-filter-menu, html.input-filter-modal, html.is-on-trail
         opacity 0
 
 // Below the line of the mission
-.trail:has(.quest:not([hidden])) .warn
+.trail:has(.quest:not([hidden])) .warn,
+.trail:has(.quest:not([hidden])) .cue
     top calc(134px + env(safe-area-inset-top))
 
 // With a mouse there is room at the right: between the way out, beside the panel in the middle, and the round buttons. Below the panel
 // are the compass, the task and the lesson already
-html:not(.is-mode-touch) .trail.is-visible.is-visible .warn
+html:not(.is-mode-touch) .trail.is-visible.is-visible .warn,
+html:not(.is-mode-touch) .trail.is-visible.is-visible .cue
     top 14px
     left auto
     right 66px
@@ -1980,7 +2018,8 @@ html.is-filming .arena
         max-width 210px
         margin 0
 
-    html.is-mode-touch .trail:has(.quest:not([hidden])) .warn
+    html.is-mode-touch .trail:has(.quest:not([hidden])) .warn,
+    html.is-mode-touch .trail:has(.quest:not([hidden])) .cue
         top calc(212px + env(safe-area-inset-top))
 
     html.is-mode-touch .trail .quest-act
@@ -2169,7 +2208,8 @@ html.is-filming .arena
 
 // Small phones: a warning stays between the tyres at the left and the gears at the right, in two lines when it has to
 @media (max-width: 800px) and (orientation: landscape)
-    html.is-mode-touch .trail.is-visible.is-visible .warn
+    html.is-mode-touch .trail.is-visible.is-visible .warn,
+    html.is-mode-touch .trail.is-visible.is-visible .cue
         --shift 0
         left calc(170px + env(safe-area-inset-left))
         right calc(228px + env(safe-area-inset-right))
@@ -2178,3 +2218,17 @@ html.is-filming .arena
         margin 0 auto
         white-space normal
         text-wrap balance
+
+// A small window has no room for it beside the way out
+@media (max-width: 960px)
+    html:not(.is-mode-touch) .trail.is-visible.is-visible .cue
+        top 136px
+        left 50%
+        right auto
+        --shift -50%
+
+// Upright on a phone: to the right edge, so the ring with the pictures per second and the button of the seat stay free
+@media (orientation: portrait) and (max-width: 520px)
+    html.is-mode-touch .trail .gauges
+        left auto
+        right 5px

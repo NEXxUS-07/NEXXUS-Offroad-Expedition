@@ -1,4 +1,5 @@
 import { lerp } from './utilities/maths.js'
+import { Vector3 } from 'three/webgpu'
 import { color, float, mix, positionWorld, rangeFogFactor, screenCoordinate, vec2, vec3, viewportUV } from 'three/tsl'
 import { uniform } from './utilities/uniform.js'
 import { Game } from './Game.js'
@@ -21,7 +22,13 @@ export class Fog
 
         this.near = uniform(this.game.view.optimalArea.nearDistance)
         this.far = uniform(this.game.view.optimalArea.farDistance)
-        this.strength = rangeFogFactor(this.near, this.far)
+        // In the mist, the lamps of the car bring back what is near in front of them, and nothing far away: see World/Pockets.js
+        this.clear = uniform(0)
+        this.lampAt = uniform(new Vector3())
+        this.lampWay = uniform(new Vector3(1, 0, 0))
+        const from = positionWorld.sub(this.lampAt), away = from.length().max(0.01)
+        const lit = from.dot(this.lampWay).div(away).smoothstep(0.45, 0.92).mul(away.smoothstep(27, 5)).mul(this.clear)
+        this.strength = rangeFogFactor(this.near, this.far).mul(lit.oneMinus())
         // this.strength = float(1)
 
         this.game.ticker.events.on('tick', () =>
@@ -59,5 +66,6 @@ export class Fog
         this.game.plane?.applyFog(this)
         this.game.climate?.applyFog(this)
         this.game.worlds?.applyFog(this)
+        this.game.world?.trail?.pockets?.applyFog(this)
     }
 }

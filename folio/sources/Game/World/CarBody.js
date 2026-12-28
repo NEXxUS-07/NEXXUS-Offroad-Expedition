@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, uniform, vec3 } from 'three/tsl'
 import { clamp } from '../utilities/maths.js'
-import { RADIUS } from './Cars.js'
+import { old, RADIUS } from './Cars.js'
 
 const AXLE = 0.55                       // An island whose middle is this near to an axle, and as low as one, may hang on it
 const REACH = 0.62, DEEP = 0.26         // Metres of the model around a hit that give way, and how far at most
@@ -16,8 +16,12 @@ export const axles = uniform(new THREE.Vector4())        // Front: up and tilt, 
 export const getAxlePosition = () =>
 {
     const limb = attribute('limb', 'float'), front = limb.max(0), rear = limb.negate().max(0), { z } = positionLocal
-    return positionLocal.add(vec3(0, axles.x.add(axles.y.mul(z)).mul(front).add(axles.z.add(axles.w.mul(z)).mul(rear)), 0))
+    const moved = positionLocal.add(vec3(0, axles.x.add(axles.y.mul(z)).mul(front).add(axles.z.add(axles.w.mul(z)).mul(rear)), 0))
+    return moved.mul(attribute('simple', 'float').mul(old).oneMinus())
 }
+
+// Axle, spring, damper, link or shaft: between the wheels, and reaching down to the hubs. Frame, sills and bumpers stay
+const isSimple = (x0, y0, z0, x1, y1, z1, x) => y0 < 0.69 && y1 < 1.13 && Math.max(- z0, z1) < 0.83 && Math.min(Math.abs(x0 - x), Math.abs(x1 - x), Math.abs(x0 + x), Math.abs(x1 + x), x0 < x && x1 > x || x0 < - x && x1 > - x ? 0 : 9) < 0.24 && x1 - x0 < 1.6 && Math.abs(x0) < x + 0.8 && Math.abs(x1) < x + 0.8 && (y0 < 0.53 || y1 > 0.88 && z1 - z0 < 0.2 || y1 - y0 < 0.1 && z1 - z0 < 0.45)
 
 // Which points hang on an axle: 1 for the front, - 1 for the rear, less for what reaches from there to the frame
 export const setLimbs = (geometry, x) =>
@@ -36,7 +40,7 @@ export const setLimbs = (geometry, x) =>
         join(index.getX(i), index.getX(i + 1))
         join(index.getX(i), index.getX(i + 2))
     }
-    const boxes = new Map(), limb = new Float32Array(count)
+    const boxes = new Map(), limb = new Float32Array(count), simple = new Float32Array(count)
     for(let i = 0; i < count; i++)
     {
         const id = find(i), box = boxes.get(id) ?? boxes.set(id, [ 9, 9, 9, - 9, - 9, - 9 ]).get(id)
@@ -49,7 +53,8 @@ export const setLimbs = (geometry, x) =>
     let found = 0
     for(let i = 0; i < count; i++)
     {
-        const [ x0, y0, , x1, y1 ] = boxes.get(find(i)), middle = (x0 + x1) / 2, way = middle > 0 ? 1 : - 1, off = Math.abs(middle * way - x)
+        const [ x0, y0, z0, x1, y1, z1 ] = boxes.get(find(i)), middle = (x0 + x1) / 2, way = middle > 0 ? 1 : - 1, off = Math.abs(middle * way - x)
+        simple[i] = isSimple(x0, y0, z0, x1, y1, z1, x) ? 1 : 0
         // Between the wheels and under the floor: a bumper or a sill is neither
         if(off > AXLE || y0 > 0.52 || y1 > 0.95 || x0 * way < 0 || x1 * way > x + 0.85)
             continue
@@ -61,6 +66,7 @@ export const setLimbs = (geometry, x) =>
         found++
     }
     geometry.setAttribute('limb', new THREE.BufferAttribute(limb, 1))
+    geometry.setAttribute('simple', new THREE.BufferAttribute(simple, 1))
     return found
 }
 

@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
-import { attribute, cameraPosition, color, float, Fn, max, mix, normalWorld, normalWorldGeometry, positionLocal, positionView, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vertexColor } from 'three/tsl'
+import { attribute, cameraPosition, color, float, Fn, If, max, mix, normalWorld, normalWorldGeometry, positionLocal, positionView, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vertexColor } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { loadTrees } from './WildTrees.js'
 import { loadScans } from './Scans.js'
+import { getRings, soaked } from './Wet.js'
 
 /**
  * What makes the off-road maps look like a real forest: ground with stones, ruts and wet mud, leaves instead of blocks, stones that are not round.
@@ -17,6 +18,7 @@ export const pictures = {
     detail: picture('terrain/detail.webp?cb=2', { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 }),
     leaves: picture('terrain/leaves.webp?cb=2', { anisotropy: 2 }),
     wood: picture('terrain/wood.webp', { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 }),
+    surface: picture('terrain/surface.webp?cb=1', { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 2 }),       // Fallen leaves, snow, dried clay: scripts/surface.py
     scans: picture('terrain/scans.webp', { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }),
     peak: picture('terrain/peak.webp?cb=2', { generateMipmaps: false, minFilter: THREE.LinearFilter })
 }
@@ -24,7 +26,17 @@ let loading = null
 export const loadPictures = () => loading ??= Promise.all([ loadScans(), loadTrees(), ...Object.values(pictures).map(async (texture) =>
 {
     const { file } = texture.userData
-    texture.image = await new THREE.ImageLoader().loadAsync(texture === pictures.scans && Game.getInstance().quality.isMobile ? file.replace('scans', 'scans-small') : file)
+    // Seen from the side the ground stays sharp. On a phone half of that is enough, for much less work in every point of the picture
+    if(Game.getInstance().quality.isMobile)
+        texture.anisotropy = texture === pictures.surface ? 1 : Math.min(2, texture.anisotropy)
+    texture.image = await new THREE.ImageLoader().loadAsync(texture === pictures.scans && Game.getInstance().quality.isMobile ? file.replace('scans', 'scans-small') : file).catch((error) =>
+    {
+        // Leaves, pressed snow and dry clay are a finish: without them the ground is even there, and the trail is open all the same
+        if(texture !== pictures.surface)
+            throw error
+        Game.getInstance().core.errors.add('look', 'No finish for the ground: it stays plain')
+        return Object.assign(document.createElement('canvas'), { width: 4, height: 4 })
+    })
     texture.needsUpdate = true
 }) ]).catch((error) => { loading = null; throw error })
 
@@ -53,17 +65,32 @@ export const wildGround = ({ p, away, wet = float(0), stone = float(0), sand = f
     const at = (side ? isWall.select(wall, p) : p).mul(0.19).toVar()
     const near = texture(map, at).rgb.toVar()
     // Light from the side on the small things
-    const relief = game.quality.isMobile ? vec3(0) : near.sub(texture(map, at.add(game.lighting.directionUniform.xz.mul(0.006))).rgb).mul(1.1).toVar()
+    const depth = positionView.z.negate(), relief = vec3(0).toVar()
+    game.quality.isMobile || If(depth.lessThan(70), () => { relief.assign(near.sub(texture(map, at.add(game.lighting.directionUniform.xz.mul(0.006))).rgb).mul(depth.smoothstep(70, 45).mul(1.1))) })
 
     // Grains, blades and small stones under the wheels. Further away they are smaller than a pixel
-    const fine = texture(map, at.mul(5.3).add(0.21)).rgb.sub(0.5).mul(positionView.z.negate().smoothstep(34, 9).mul(game.quality.isMobile ? 0.62 : 0.5)).toVar()
+    const fine = vec3(0).toVar()
+    If(depth.lessThan(34), () => { fine.assign(texture(map, at.mul(5.3).add(0.21)).rgb.sub(0.5).mul(depth.smoothstep(34, 9).mul(game.quality.isMobile ? 0.62 : 0.5))) })
     near.assign(near.add(fine.mul(0.55)).clamp(0, 1))
+    const close = positionView.z.negate().smoothstep(46, 12).toVar()
+    const layer = texture(pictures.surface, (side ? isWall.select(wall, p) : p).mul(0.31)).rgb.toVar()
     const patch = smoothstep(0.25, 0.7, far.r)
     const grass = mix(color(colours.grass[0]), color(colours.grass[1]), patch).mul(near.r.mul(0.95).add(0.42)).toVar()
     grass.assign(mix(grass, color(colours.grass[2]).mul(near.r.mul(0.8).add(0.45)), smoothstep(0.52, 0.72, far.g).mul(0.7)))
     grass.mulAssign(relief.r.add(1))
+    // Leaves that fell: whole ones close by, only their colour further away
+    if(colours.litter)
+    {
+        const fallen = mix(color(colours.litter[0]), color(colours.litter[1]), layer.r.mul(layer.r).mul(1.5).add(far.b.mul(0.2)).clamp(0, 1)).mul(layer.r.mul(1.1).add(0.3))
+        grass.assign(mix(grass, fallen, smoothstep(0.3, 0.52, far.g.mul(0.75).add(layer.r.mul(0.3))).mul(0.86)))
+    }
 
     const earth = mix(color(colours.earth[0]), color(colours.earth[1]), near.g.mul(0.75).add(far.g.mul(0.35))).toVar()
+    // Dried out in the low places: plates of clay
+    if(colours.plates)
+        earth.mulAssign(mix(float(1), layer.b.mul(1.35).add(0.24), smoothstep(0.36, 0.56, far.g).mul(close.mul(0.75).add(0.25))))
+    if(colours.litter)
+        earth.assign(mix(earth, mix(color(colours.litter[0]), color(colours.litter[1]), layer.r).mul(layer.r.mul(1.3).add(0.1)), smoothstep(0.5, 0.66, layer.r.mul(0.42).add(far.r.mul(0.4)).add(away.smoothstep(1.2, 3.2).mul(0.2))).mul(wet.oneMinus()).mul(0.9)))
     const mud = mix(color(colours.mud[0]), color(colours.mud[1]), near.g.mul(0.55).add(far.g.mul(0.3))).toVar()
     const way = smoothstep(3.75, 2.75, away.add(near.g.sub(0.5).mul(1.3)).add(far.r.sub(0.4).mul(1.5))).toVar()
     // Where the hill was cut for the way its side is stone and earth, not the way itself
@@ -76,21 +103,37 @@ export const wildGround = ({ p, away, wet = float(0), stone = float(0), sand = f
 
     const rock = mix(color(colours.rock[0]), color(colours.rock[1]), near.b.mul(0.7).add(far.b.mul(0.4)).sub(0.05)).mul(relief.b.mul(1.6).add(fine.b.mul(0.6)).add(1)).toVar()
     rock.assign(mix(rock, grass, smoothstep(0.5, 0.75, far.r.mul(0.6).add(near.r.mul(0.4))).mul(0.45)))
+    // What the river laid down, one flood over the other: seen where the ground is cut
+    if(colours.bands && side)
+    {
+        const bed = positionWorld.y.mul(7.5).add(far.r.mul(5)).add(near.g.mul(1.4)).sin().mul(0.5).add(0.5)
+        ground.assign(mix(ground, mix(color(colours.bands[0]), color(colours.bands[1]), bed).mul(near.g.mul(0.7).add(0.55)), smoothstep(0.9, 0.72, side.y).mul(0.75)))
+    }
     const dune = color(colours.sand).mul(near.g.mul(0.5).add(0.7)).toVar()
     // The wind draws lines in the sand
     if(colours.ripples)
-        dune.mulAssign(p.x.mul(5.2).add(p.y.mul(3.6)).add(far.r.mul(16)).add(near.r.mul(1.6)).sin().mul(0.075).mul(positionView.z.negate().smoothstep(70, 25)).add(1))
+    {
+        // Steep on one side, as the wind leaves them, and only where nothing drives
+        const wave = p.x.mul(8.2).add(p.y.mul(5.6)).add(far.r.mul(19)).add(near.g.mul(0.9)).toVar(), ripple = wave.sin().add(wave.mul(2).add(0.9).sin().mul(0.42))
+        dune.mulAssign(ripple.mul(0.105).mul(positionView.z.negate().smoothstep(48, 14)).mul(smoothstep(0.15, 0.5, far.b.add(0.12))).add(1))
+    }
     const result = mix(grass, dune, sand.clamp(0, 1)).toVar()
     result.assign(mix(result, rock, smoothstep(0.35, 0.65, stone.add(near.b.sub(0.55).mul(0.5)))))
-    result.assign(mix(result, vec3(0.82, 0.87, 0.95).mul(near.g.mul(0.12).add(far.r.mul(0.1)).add(0.86)), snow))
+    // Snow: what the wind left of it. Stones and earth look out where it was blown off, and grains catch the light
+    const lies = smoothstep(0.24, 0.6, snow.mul(1.2).sub(near.b.sub(0.4).mul(0.55)).sub(far.r.sub(0.5).mul(0.5))).mul(smoothstep(0, 0.08, snow)).toVar()
+    const white = vec3(0.73, 0.79, 0.88).mul(layer.g.sub(0.55).mul(close.mul(0.75).add(0.12)).add(far.r.mul(0.12)).add(0.94)).toVar()
+    white.addAssign(smoothstep(0.15, 0.21, fine.g).mul(positionView.z.negate().smoothstep(14, 3)).mul(0.4))
+    result.assign(mix(result, white, lies))
     // On rock the way is worn rock, in snow pressed snow
     const worn = mix(ground, rock.mul(0.86), stone.mul(0.8).clamp(0, 1))
-    result.assign(mix(result, mix(worn, mix(vec3(0.6, 0.67, 0.78), ground, rut.mul(0.55).add(0.12)), snow), way))
+    result.assign(mix(result, mix(worn, mix(vec3(0.6, 0.67, 0.78).mul(layer.g.sub(0.55).mul(close).mul(0.8).add(1)), ground, rut.mul(0.5).add(near.g.mul(0.3)).clamp(0, 0.9)), snow), way))
 
     // Water stands in the ruts and in the holes, with the sky in it
-    const pool = smoothstep(0.46, 0.6, far.g.oneMinus().mul(0.62).add(rut.mul(0.3)).sub(near.g.mul(0.18))).mul(smoothstep(0.55, 1, wet)).mul(way).toVar()
+    const pool = smoothstep(0.46, 0.6, far.g.oneMinus().mul(0.62).add(rut.mul(0.3)).sub(near.g.mul(0.18))).mul(smoothstep(0.55, 1, max(wet, soaked.mul(0.86)))).mul(snow.oneMinus()).mul(way).toVar()
     const flat = cameraPosition.sub(positionWorld).normalize().y.clamp(0, 1).oneMinus().pow(2)
-    result.assign(mix(result, mix(color('#2a2117'), game.fog.color.mul(0.9), flat.mul(0.75).add(0.12)), pool.mul(0.9)))
+    // Earth that is wet is darker
+    result.mulAssign(soaked.mul(snow.oneMinus()).mul(0.32).oneMinus())
+    result.assign(mix(result, mix(color('#2a2117'), game.fog.color.mul(0.9), flat.mul(0.75).add(0.12).add(game.quality.isMobile ? 0 : getRings(p).mul(0.35)).clamp(0, 1)), pool.mul(0.9)))
     return result
 })()
 

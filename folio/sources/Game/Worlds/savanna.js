@@ -16,6 +16,7 @@ const ACACIA = bark('#4a2b1e', '#8f5a3b'), BAOBAB = bark('#6d4a3a', '#b98a6a'), 
 
 // Stem, then arms that part once more and carry a flat roof of leaves
 const ARMS = around(6, (a, i) => ({ a: a + i % 2 * 0.35, far: 2.5 + i % 3 * 0.55, y: 4.7 + i % 2 * 0.4 }))
+const ivory = (colour, p, n) => colour.set('#e2d3b4').multiplyScalar(0.6 + cloud(p.x * 7, p.y * 7, p.z * 7) * 0.42 + n.y * 0.06 - Math.max(0, 0.25 - p.y) * 0.5), horn = (colour, p) => colour.set('#4a4038').multiplyScalar(0.7 + cloud(p.x * 9, p.y * 9, p.z * 9) * 0.6)
 const clay = (colour, p, n) => colour.set('#94593c').multiplyScalar(0.72 + cloud(p.x * 5, p.y * 4, p.z * 5) * 0.5 + n.y * 0.08)
 
 export const savanna = {
@@ -43,7 +44,23 @@ export const savanna = {
     euphorbia: { build: () => [ loft([ [ 0, - 0.2, 0, 0.27 ], [ 0, 1.6, 0, 0.21 ] ], GREY, { sides: 7, steps: 2 }), ...around(11, (a, i) => { const far = 0.55 + i % 3 * 0.38, top = 3.9 - i % 3 * 0.35; return loft([ [ 0, 1.2 + i % 3 * 0.2, 0, 0.14 ], [ Math.cos(a) * far, 1.95, Math.sin(a) * far, 0.15 ], [ Math.cos(a) * far * 1.12, top, Math.sin(a) * far * 1.12, 0.08 ] ], GREEN, { sides: 5, steps: 2 }) }) ], colliders: [ post(0.3, 1.2) ] },
     deadtree: { build: () => [ loft([ [ 0, - 0.2, 0, 0.36 ], [ 0.1, 1, 0, 0.23 ], [ - 0.05, 2.5, 0.08, 0.15 ], [ 0.3, 4.2, 0, 0.03 ] ], GREY, { sides: 7, steps: 2 }), ...[ [ 1.6, 1.7, 0.4 ], [ 2.1, 1.5, 2.6 ], [ 2.6, 1.2, 4.6 ], [ 1.2, 1.1, 5.6 ] ].map(([ y, l, a ]) => loft([ [ 0, y, 0, 0.11 ], [ Math.cos(a) * l * 0.55, y + l * 0.5, Math.sin(a) * l * 0.55, 0.06 ], [ Math.cos(a + 0.3) * l, y + l * 0.75, Math.sin(a + 0.3) * l, 0.015 ] ], GREY, { sides: 5, steps: 1 })) ], colliders: [ post(0.26, 1.3) ] },
     // Termites
-    mound: { build: () => [ loft([ [ 0, - 0.2, 0, 0.85 ], [ 0.05, 0.9, 0, 0.56 ], [ - 0.04, 2, 0.04, 0.32 ], [ 0.02, 2.9, 0, 0.07 ] ], clay, { sides: 9, steps: 3, flare: (a, t) => Math.cos(a * 4 + t * 6) * 0.14 }), loft([ [ 0.6, - 0.1, 0.2, 0.42 ], [ 0.52, 0.8, 0.15, 0.26 ], [ 0.46, 1.5, 0.12, 0.05 ] ], clay, { sides: 7, steps: 2 }), loft([ [ - 0.5, - 0.1, - 0.35, 0.36 ], [ - 0.45, 1.1, - 0.3, 0.05 ] ], clay, { sides: 7, steps: 2 }) ], colliders: [ post(0.6, 0.9) ] },
+    // Towers of clay that rain has furrowed, with the red of fresh work at the top
+    mound: { build: () => [ [ 0, 0, 3, 0.86, 0 ], [ 0.56, 0.2, 1.6, 0.44, 2 ], [ - 0.5, - 0.35, 1.15, 0.38, 4 ] ].map(([ x, z, high, wide, n ]) => loft([ [ x, - 0.2, z, wide ], [ x + 0.05, high * 0.16, z, wide * 0.78 ], [ x - 0.04, high * 0.38, z + 0.05, wide * 0.6 ], [ x + 0.07, high * 0.6, z, wide * 0.43 ], [ x, high * 0.82, z + 0.04, wide * 0.25 ], [ x + 0.05, high, z, wide * 0.07 ] ], clay, { sides: 16, steps: 3, flare: (a, t) => Math.sin(a * 5 + t * 5 + n) * 0.1 + Math.sin(a * 9 - t * 7 + n) * 0.06 + Math.sin(t * 31 + a * 2) * 0.05 })), colliders: [ post(0.6, 0.9) ] },
+    // What is left of an elephant: a spine that the sand half covers, ribs that end thin, some of them broken
+    bones: { build: () => [
+        loft([ [ - 3.1, 0.5, 0.1, 0.07 ], [ - 2.2, 1.22, 0, 0.15 ], [ - 0.8, 1.5, 0.04, 0.17 ], [ 0.8, 1.46, 0, 0.17 ], [ 2.2, 1.2, - 0.05, 0.15 ], [ 3.2, 0.66, - 0.12, 0.08 ] ], ivory, { sides: 8, steps: 9, flare: (a, t) => Math.sin(t * 90) * 0.2 + (Math.cos(a) > 0.6 ? 0.55 * Math.max(0, Math.sin(t * 90)) : 0) }),
+        ...Array.from({ length: 7 }, (_, i) => [ - 1, 1 ].map(side =>
+        {
+            const x = i * 0.74 - 2.2, big = 1.18 - Math.abs(i - 3) * 0.13, isBroken = (i * 5 + side) % 4 === 0, lean = (i - 3) * 0.05 + side * 0.03, top = 1.5 - Math.abs(i - 3) ** 2 * 0.045
+            const line = [ [ x, top, side * 0.08, 0.075, 0.09 ], [ x + lean, top - 0.06, side * big * 0.5, 0.06, 0.1 ], [ x + lean * 2, top * 0.66, side * big * 0.96, 0.05, 0.1 ], [ x + lean * 3, top * 0.28, side * big * 0.98, 0.045, 0.085 ], [ x + lean * 4, - 0.14, side * big * 0.72, 0.03, 0.05 ] ]
+            return loft(isBroken ? line.slice(0, 3) : line, ivory, { sides: 6, steps: 3 })
+        })).flat()
+    ], colliders: [] },
+    // A buffalo: the boss of the horns over the brow, dark holes for the eyes, a long nose
+    skull: { ...props.skull, build: () => [
+        loft([ [ - 0.36, 0.42, 0, 0.16, 0.2 ], [ - 0.14, 0.5, 0, 0.26, 0.31 ], [ 0.14, 0.42, 0, 0.23, 0.27 ], [ 0.5, 0.27, 0, 0.14, 0.17 ], [ 0.82, 0.16, 0, 0.09, 0.14 ] ], ivory, { sides: 12, steps: 3 }),
+        ...[ - 1, 1 ].flatMap(side => [ orb(0.1, (c) => c.set('#2c1a12'), [ 0.1, 0.44, side * 0.235 ], [ 1.1, 0.95, 0.5 ]), orb(0.045, (c) => c.set('#3a241a'), [ 0.83, 0.2, side * 0.06 ], [ 1, 0.8, 0.7 ]), loft([ [ - 0.12, 0.7, side * 0.05, 0.12, 0.13 ], [ - 0.16, 0.66, side * 0.42, 0.11 ], [ - 0.18, 0.5, side * 0.78, 0.075 ], [ - 0.12, 0.64, side * 1.06, 0.045 ], [ - 0.02, 0.95, side * 1.04, 0.012 ] ], horn, { sides: 8, steps: 4, flare: (a, t) => Math.sin(t * 70) * 0.05 * (1 - t) }) ])
+    ] },
     thorn: { leaves: () => crown([ [ 0, 0.85, 0, 0.95 ], [ 0.85, 0.6, 0.35, 0.7 ], [ - 0.7, 0.6, - 0.5, 0.75 ] ], { cards: 13, size: 0.62, colours: BUSH, seed: 83, sway: 0.12 }), build: () => around(4, (a) => tube(0.02, 0.05, 1, 4, WOOD, [ Math.cos(a) * 0.25, 0.4, Math.sin(a) * 0.25 ], [ Math.sin(a) * 0.5, 0, - Math.cos(a) * 0.5 ])) },
     // High and golden
     drygrass: { leaves: () => fronds(Array.from({ length: 15 }, (_, i) => ({ x: Math.cos(i * 2.4) * 0.09 * (i % 5), z: Math.sin(i * 2.4) * 0.09 * (i % 5), y: 0, angle: i * 2.1, length: 0.95 + i % 4 * 0.16, width: 0.17, rise: 1.45 - i % 3 * 0.18, hang: 0.85, colour: [ '#d8a745', '#c08f38', '#e6bf62' ][i % 3] })), 'fern', { steps: 2, sway: 0.3 }), build: () => [ ball(0.06, '#a57a34', [ 0, 0, 0 ]) ] },

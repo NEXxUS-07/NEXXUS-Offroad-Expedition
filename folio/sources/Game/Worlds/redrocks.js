@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu'
-import { attribute, color, Fn, mix, normalWorldGeometry, positionView, positionWorld, smoothstep, texture, varying, vec2, vec3 } from 'three/tsl'
+import { attribute, cameraPosition, color, Fn, mix, normalWorldGeometry, positionView, positionWorld, smoothstep, texture, varying, vec2, vec3 } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { pictures } from '../World/Wild.js'
+import { soaked } from '../World/Wet.js'
 import { ball, box, part, tube } from '../World/Props.js'
 import { savanna } from './savanna.js'
 
@@ -47,6 +48,9 @@ export const sandstone = ({ p, side, near, far }) =>
         const along = side.x.abs().greaterThan(side.z.abs()).select(p.y, p.x), streak = texture(map, vec2(along.mul(0.083), y.mul(0.0065))).g
         result.assign(mix(result, color('#43251d'), smoothstep(0.5, 0.74, streak).mul(wall).mul(0.55)))
     }
+    // Joints: the rock broke along long lines, and sand lies in them
+    const line = texture(pictures.surface, p.mul(0.052)).b
+    result.assign(mix(result, mix(color('#5a2f24'), color('#c98f6b'), near.g), smoothstep(0.3, 0.12, line).mul(wall.oneMinus()).mul(0.8)))
     result.mulAssign(near.b.mul(0.42).add(near.r.mul(0.22)).add(0.68))
     return result.mul(getStone(side, p))
 }
@@ -55,7 +59,9 @@ export const sandstone = ({ p, side, near, far }) =>
 export const redGround = ({ p, away, soil, side }) => Fn(() =>
 {
     const map = pictures.detail, game = Game.getInstance(), { isMobile } = game.quality
-    const far = texture(map, p.mul(0.031).add(0.37)).rgb.toVar(), at = p.mul(0.19)
+    const far = texture(map, p.mul(0.031).add(0.37)).rgb.toVar()
+    // On a wall the grain lies along the wall, else it is drawn out into lines from top to bottom
+    const at = side.y.add(far.b.sub(0.5).mul(0.12)).lessThan(0.7).select(side.x.abs().greaterThan(side.z.abs()).select(positionWorld.zy, positionWorld.xy), p).mul(0.19).toVar()
     const near = texture(map, at).rgb.toVar()
     const relief = isMobile ? vec3(0) : near.sub(texture(map, at.add(game.lighting.directionUniform.xz.mul(0.006))).rgb).toVar()
     if(!isMobile)
@@ -68,7 +74,7 @@ export const redGround = ({ p, away, soil, side }) => Fn(() =>
     sand.mulAssign(p.x.mul(5.2).add(p.y.mul(3.6)).add(far.r.mul(16)).add(near.r.mul(1.6)).sin().mul(0.07).mul(positionView.z.negate().smoothstep(70, 25)).add(relief.g).add(1))
     const wild = smoothstep(3.6, 5.6, away), green = soil.x.mul(3.3).mul(wild)
     sand.assign(mix(sand, mix(color('#6f6240'), color('#a89a6c'), near.r.add(far.g.mul(0.3))), green.mul(near.r.mul(0.7).add(0.35)).clamp(0, 0.8)))
-    const result = mix(rock, sand, smoothstep(0.34, 0.66, soil.y.oneMinus().add(near.b.sub(0.5).mul(0.55)))).toVar()
+    const result = mix(rock, sand, smoothstep(0.34, 0.66, soil.y.oneMinus().add(near.b.sub(0.5).mul(0.55)).add(smoothstep(0.5, 0.72, far.g).mul(smoothstep(0.9, 0.975, side.y)).mul(0.62)))).toVar()
 
     // Where the cars go: rubber on the rock, tracks in the sand
     const rut = away.add(near.g.sub(0.5).mul(0.3)).sub(0.86).div(0.3).pow(2).negate().exp().mul(smoothstep(0.2, 0.62, far.g.mul(0.5).add(near.r.mul(0.6)))).toVar()
@@ -76,6 +82,10 @@ export const redGround = ({ p, away, soil, side }) => Fn(() =>
     // A river bed is darker
     const wet = soil.x.mul(wild.oneMinus()).clamp(0, 1)
     result.mulAssign(wet.mul(0.42).oneMinus())
+    // Rain runs over the rock and stands in its hollows
+    result.mulAssign(soaked.mul(0.36).oneMinus())
+    const flat = cameraPosition.sub(positionWorld).normalize().y.clamp(0, 1).oneMinus().pow(2)
+    result.assign(mix(result, game.fog.color.mul(0.85), smoothstep(0.52, 0.64, far.g.mul(0.75).add(near.b.oneMinus().mul(0.35))).mul(smoothstep(0.9, 0.97, side.y)).mul(soaked).mul(flat.mul(0.6).add(0.12))))
     return result
 })()
 

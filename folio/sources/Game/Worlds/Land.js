@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu'
-import { attribute, Fn, max, mix, normalWorldGeometry, positionWorld, texture, vec2, vec3 } from 'three/tsl'
+import { attribute, color, Fn, If, max, mix, normalWorldGeometry, positionWorld, texture, vec2, vec3 } from 'three/tsl'
 import { World } from './World.js'
 import { buildProp, props } from '../World/Props.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { getExtras, withExtras } from '../World/Obstacles.js'
 import { loadBodies } from './bodies.js'
 import { buildTree } from '../World/WildTrees.js'
-import { getLeafMaterial, getRockMaterial, loadPictures, pictures, wildGround } from '../World/Wild.js'
+import { GRASS, getLeafMaterial, getRockMaterial, loadPictures, pictures, wildGround } from '../World/Wild.js'
 import { buildScan, getScanMaterial, getWoodMaterial, isScanned } from '../World/Scans.js'
 import { loadCars } from '../World/Cars.js'
 import { JungleGrass } from './JungleGrass.js'
@@ -37,7 +37,7 @@ export class Land extends World
         const { rows: R, half: HALF, origin: ORIGIN, data, files } = this.spec, { name } = this.item
         const response = await fetch(files.heights)
         const packed = new Uint16Array(await response.arrayBuffer())
-        await Promise.all([ this.loadMore(), loadPictures(), loadBodies(name), loadCars(this.game.world.trail?.records.choice.car ?? 'ridge') ])
+        await Promise.all([ this.loadMore(), loadPictures(), loadBodies(name).catch(() => loadBodies(name)).catch((error) => { this.game.core.errors.add('animals', error) }), loadCars(this.game.world.trail?.records.choice.car ?? 'ridge') ])
         const { trailTexture } = await this.game.resourcesLoader.load([ [ 'trailTexture', files.trail, 'texture', (resource) => { resource.flipY = false; resource.generateMipmaps = false; resource.minFilter = THREE.LinearFilter } ] ])
         this.trailTexture = trailTexture
         this.heights = Float32Array.from(packed, value => value / 500 - 10)
@@ -151,12 +151,31 @@ export class Land extends World
         const colour = paint ? paint({ p, away, soil, side: normalWorldGeometry }) : wildGround({ p, away, wet: soil.x, stone: soil.y, sand: soil.z, colours, side: normalWorldGeometry })
         // The sand of the island where they meet, and the colours of its sea below the water
         const { gradientTexture } = this.game.terrain, y = positionWorld.y
-        const ground = Fn(() =>
+        const { strength } = this.game.fog, share = max(soil.w, y.smoothstep(- 0.1, - 0.4))
+        const shore = Fn(() =>
         {
             const deep = y.remap(- 0.25, - 1.5, 0, 1).clamp(0, 1)
             const grain = texture(pictures.detail, p.mul(0.23)).rgb
             const beach = texture(gradientTexture, vec2(0, deep.oneMinus())).rgb.mul(mix(vec3(0.62, 0.68, 0.86).mul(grain.g.mul(0.7).add(grain.b.mul(0.35)).add(0.5)), vec3(1), deep)).toVar()
-            return mix(colour, beach, max(soil.w, y.smoothstep(- 0.1, - 0.4)))
+            // A river has no beach: silt and clay, one flood over the other, dark where it is wet
+            if(colours?.bands)
+            {
+                const bed = y.mul(8.5).add(grain.r.mul(1.7)).add(grain.b).sin().mul(0.5).add(0.5), plates = texture(pictures.surface, p.mul(0.27)).b
+                const silt = mix(color(colours.bands[0]), color(colours.bands[1]), bed.mul(0.6).add(grain.g.mul(0.5)).clamp(0, 1)).mul(grain.g.mul(0.5).add(plates.mul(0.55)).add(0.3))
+                beach.assign(mix(silt, beach.mul(vec3(0.6, 0.55, 0.42)), deep))
+            }
+            return beach
+        })
+        // Only what can be seen is worked out: no beach on dry land, and nothing behind the mist
+        const ground = Fn(() =>
+        {
+            const result = vec3(0).toVar()
+            If(strength.lessThan(0.996), () =>
+            {
+                result.assign(colour)
+                If(share.greaterThan(0.002), () => { result.assign(mix(result, shore(), share)) })
+            })
+            return result
         })()
         const material = new MeshDefaultMaterial({ colorNode: ground, hasWater: false, hasLightBounce: false, shadowNode: this.game.wind.cloudNode(p) })
 
@@ -179,16 +198,18 @@ export class Land extends World
                         most = Math.max(most, h[(v * CELLS + j) * R + u * CELLS + i])
                 if(most < 2)
                     continue
+                // Each around its own middle: so the closest is drawn first, and hides the others before they cost anything
+                const middle = [ (u + 0.5) * CELLS * STEP - HALF, (v + 0.5) * CELLS * STEP - HALF ]
                 const position = new Float32Array(side * side * 3), normal = new Int16Array(side * side * 4), soil = new Uint8Array(side * side * 4)
                 for(let j = 0; j < side; j++)
                     for(let i = 0; i < side; i++)
                     {
                         const at = (v * CELLS + j) * R + u * CELLS + i, to = (j * side + i) * 3
-                        position[to] = (u * CELLS + i) * STEP - HALF
+                        position[to] = (u * CELLS + i) * STEP - HALF - middle[0]
                         position[to + 1] = h[at]
-                        position[to + 2] = (v * CELLS + j) * STEP - HALF
+                        position[to + 2] = (v * CELLS + j) * STEP - HALF - middle[1]
                         const item = to / 3 * 4
-                        soil[item + 3] = trail.away[at] < 8 ? 0 : this.getBeach(position[to], position[to + 2], h[at]) * 255
+                        soil[item + 3] = trail.away[at] < 8 ? 0 : this.getBeach(position[to] + middle[0], position[to + 2] + middle[1], h[at]) * 255
                         for(let k = 0; k < 3; k++)
                         {
                             normal[item + k] = normals[at * 3 + k]
@@ -201,10 +222,23 @@ export class Land extends World
                 geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true))
                 geometry.setAttribute('soil', new THREE.BufferAttribute(soil, 4, true))
                 const mesh = new THREE.Mesh(geometry, material)
+                mesh.position.set(middle[0], 0, middle[1])
                 mesh.receiveShadow = true
                 this.group.add(mesh)
                 ;(this.squares ??= []).push({ mesh, x: ORIGIN[0] - ((u + 0.5) * CELLS * STEP - HALF), z: ORIGIN[2] - ((v + 0.5) * CELLS * STEP - HALF) })
             }
+    }
+
+    // A graphics chip that cannot build the ground gets one without any detail, instead of a hole
+    setPlain()
+    {
+        if(this.isPlain || !this.squares)
+            return
+        this.isPlain = true
+        const { grass: [ first ], earth: [ , second ] } = this.spec.colours ?? { grass: [ this.spec.paint ? '#8f4a30' : GRASS[0] ], earth: [ null, this.spec.paint ? '#c27a52' : '#a37d57' ] }, soil = attribute('soil', 'vec4')
+        const material = new MeshDefaultMaterial({ colorNode: mix(color(first), color(second), soil.y.mul(0.5).add(soil.z.mul(0.5)).add(0.35).clamp(0, 1)), hasWater: false, hasLightBounce: false })
+        for(const { mesh } of this.squares)
+            mesh.material = material
     }
 
     async setFloor(rest)

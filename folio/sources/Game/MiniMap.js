@@ -51,8 +51,11 @@ export class MiniMap
         this.seat = this.element.querySelector('.js-seat-toggle')
         this.seat.addEventListener('click', () => { this.seat.blur(); this.game.view.chase.sit() })
 
+        this.axles = this.element.querySelector('.js-axles-toggle')
+        this.axles.addEventListener('click', () => { this.axles.blur(); this.game.view.chase.visit('underbody') })
+
         // Keys stay with the bike
-        for(const button of [ this.trigger, this.camera, this.drone, this.seat ])
+        for(const button of [ this.trigger, this.camera, this.drone, this.seat, this.axles ])
             button.addEventListener('keydown', (event) => { event.preventDefault() })
 
         this.game.ticker.events.on('tick', () => { this.update() }, 14)
@@ -74,6 +77,10 @@ export class MiniMap
         this.seat.hidden = !isTruck
         this.seat.classList.toggle('is-active', isSeated)
         this.seat.setAttribute('aria-pressed', isSeated)
+        const isBelow = isBehind && chase.carView === 'underbody'
+        this.axles.hidden = !isTruck
+        this.axles.classList.toggle('is-active', isBelow)
+        this.axles.setAttribute('aria-pressed', isBelow)
         this.drone.setAttribute('aria-pressed', chase.isDrone)
         this.finder.classList.toggle('is-visible', chase.isDrone)
         if(chase.isDrone)

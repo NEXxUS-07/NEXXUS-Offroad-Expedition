@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
-import { attribute, clamp, color, float, Fn, fract, hash, instancedArray, instanceIndex, max, mod, normalWorld, positionGeometry, rotateUV, sin, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, cameraPosition, clamp, color, float, Fn, fract, hash, instancedArray, instanceIndex, max, mod, normalWorld, positionGeometry, rotateUV, sin, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl'
 import { uniform } from '../utilities/uniform.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { lerp, remap, remapClamp } from '../utilities/maths.js'
@@ -159,6 +159,8 @@ export class RainLines
         this.material = new MeshDefaultMaterial({
             // side: THREE.BackSide,
             normalNode: vec3(0, 1, 0),
+            alphaNode: float(0.5),
+            depthWrite: false,
             transparent: true,
             wireframe: false,
 
@@ -200,7 +202,9 @@ export class RainLines
             const isInside = step(newPosition.xz.sub(this.eye).length(), this.room)
 
             // Thickness
-            newPosition.xz.addAssign(this.right.mul(offset.x.mul(this.thickness)))
+            // A drop right before the eye is a hair, not a pole
+            const away = newPosition.xz.sub(cameraPosition.xz).length()
+            newPosition.xz.addAssign(this.right.mul(offset.x.mul(this.thickness).mul(away.div(16).clamp(0.12, 1))))
 
             // Elevation
             const progress = this.localTime.add(random).mod(1)
@@ -210,7 +214,7 @@ export class RainLines
             newPosition.y.assign(newPosition.y.clamp(0, this.elevation)) // Clamp between top and bottom
 
             // Visible ratio
-            const visible = step(this.visibleRatio, fract(random.mul(99))).max(isInside)
+            const visible = step(this.visibleRatio, fract(random.mul(99))).max(isInside).max(step(away, 0.9))
             newPosition.y.addAssign(visible.mul(99))
 
             // Incline

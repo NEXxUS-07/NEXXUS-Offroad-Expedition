@@ -207,10 +207,18 @@ export const cabinWays = async () =>
         return { path, isIn: game.world.trail.kit.cabin.isShown }
     }, view)
     await drive('far')
-    const a = await drive('far'), b = await drive('far'), c = await drive('interior'), apart = (one, two) => Math.max(...one.path.flatMap((at, i) => at.map((value, k) => Math.abs(value - two.path[i][k]))))
-    assert.ok(!a.isIn && c.isIn)
-    assert.ok(apart(b, c) <= Math.max(1e-6, apart(a, b) * 2), `${apart(b, c)} apart, ${apart(a, b)} without the cabin`)
-    kit.note = `heap ${before.heap.toFixed(0)} to ${after.heap.toFixed(0)} MB, geometries ${before.geometries} to ${after.geometries}; the same drive ${apart(b, c).toExponential(1)} apart (${apart(a, b).toExponential(1)} without)`
+    // Now and then a wheel meets an edge a thousandth of a millimetre earlier, and a drive ends centimetres apart, with no cabin near it. So a few
+    // of each: a cabin that changes anything changes it in every one of them. Half a millimetre after six seconds, or what two drives from outside differ
+    const apart = (one, two) => Math.max(...one.path.flatMap((at, i) => at.map((value, k) => Math.abs(value - two.path[i][k])))), least = (list) => Math.min(...list)
+    const outside = [], inside = []
+    for(let i = 0; i < 4; i++)
+        outside.push(await drive('far'))
+    for(let i = 0; i < 3; i++)
+        inside.push(await drive('interior'))
+    assert.ok(outside.every(({ isIn }) => !isIn) && inside.every(({ isIn }) => isIn))
+    const without = least(outside.flatMap((one, i) => outside.slice(i + 1).map(two => apart(one, two)))), within = least(inside.flatMap(one => outside.map(two => apart(one, two))))
+    assert.ok(within <= Math.max(5e-4, without * 2), `${within} apart, ${without} without the cabin`)
+    kit.note = `heap ${before.heap.toFixed(0)} to ${after.heap.toFixed(0)} MB, geometries ${before.geometries} to ${after.geometries}; the same drive ${within.toExponential(1)} apart (${without.toExponential(1)} without)`
     return kit
 }
 

@@ -672,6 +672,15 @@ export class Worlds
         const sand = this.game.world.trail?.hazards.sand ?? 0
         near.value = lerp(near.value, base + fog.near * (1 - sand * 0.88), amount)
         far.value = lerp(far.value, base + fog.far * (1 - sand * 0.77), amount)
+        // A cloudburst
+        const rain = this.game.climate?.local?.rain ?? 0
+        if(rain > 0.01)
+        {
+            for(const { value } of [ colorA, colorB ])
+                value.lerp(this.colour.setScalar(value.r * 0.24 + value.g * 0.42 + value.b * 0.16), rain * 0.55 * amount)
+            near.value *= 1 - rain * 0.5 * amount
+            far.value *= 1 - rain * 0.28 * amount
+        }
         // In the mine and among the crystals
         const { cover, air } = this.items.safari?.world?.tunnels ?? {}
         if(cover > 0)

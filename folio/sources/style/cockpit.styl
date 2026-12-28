@@ -198,6 +198,9 @@ pane()
         margin u(4) auto u(-6)
         transform scale(0.86)
         transform-origin 50% 0
+
+        &.is-held
+            box-shadow 0 0 0 1px #ff9500
         border-radius u(12)
         background #0000006b
         box-shadow inset 0 0 0 1px #ff950040
@@ -775,8 +778,12 @@ html:not(.is-mode-touch) .trail.is-car
         padding u(5) u(13) u(6) u(11)
         border-radius u(12)
 
+    .cue
+        top calc(12px + env(safe-area-inset-top) + var(--u) * 132)
+
     html.is-picking-winch &
-        .warn
+        .warn,
+        .cue
             visibility hidden
 
     .panel
@@ -1020,7 +1027,7 @@ html.is-in-car:not(.is-mode-touch) .minimap
         width 38px
         height 38px
 
-    .camera:not(.drone):not(.photo-button):not(.garage-button):not(.plane-button):not(.seat-button)
+    .camera:not(.drone):not(.photo-button):not(.garage-button):not(.plane-button):not(.seat-button):not(.axles-button)
         left calc(var(--size) * 0.64)
         top calc(var(--size) * -0.17)
 
@@ -1031,6 +1038,10 @@ html.is-in-car:not(.is-mode-touch) .minimap
     .seat-button
         left calc(var(--size) * 1.03)
         top calc(var(--size) * 0.38)
+
+    .axles-button
+        left calc(var(--size) * 0.36)
+        top calc(var(--size) * -0.25)
 
     .fps
         left calc(var(--size) * 0.88)
@@ -1124,7 +1135,8 @@ html.is-mode-touch.is-picking-winch .car-kit
     visibility hidden
 
 @media (orientation: portrait)
-    html.is-mode-touch .trail .warn
+    html.is-mode-touch .trail .warn,
+    html.is-mode-touch .trail .cue
         top calc(212px + env(safe-area-inset-top))
 
 // Leave the trail
@@ -2439,11 +2451,3 @@ html.is-cockpit-clean
 // It is there twice otherwise
 html.has-gear-copy .cockpit .cluster .shifter
     visibility hidden
-
-.gear-keys
-    .button
-        margin 2px
-
-        small
-            margin-right 5px
-            opacity 0.7

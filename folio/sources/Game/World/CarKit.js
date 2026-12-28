@@ -318,7 +318,7 @@ export class CarKit
         lighting.lampDirection.value.copy(forward)
         lighting.lampWide.value = this.wide
         // Hardly seen in the sun
-        const isRoof = this.lights === 3, night = Math.max(0.3, this.trail.dark, this.trail.cover ?? 0)
+        const isRoof = this.lights === 3, night = Math.max(0.3, this.trail.dark, this.trail.cover ?? 0, (this.trail.pockets?.amount ?? 0) * 0.62)
         lighting.lampPower.value = this.power < 0.01 ? 0 : this.power * (isRoof ? 1.9 : isHigh ? 1.5 : 1) * night
         this.front[0].userData.power.value = this.power * (isHigh ? 1 : 0.7)
         this.isBraking = !!(player.braking || vehicle.handbrake || this.trail.box.raw < - 0.05)
@@ -326,7 +326,7 @@ export class CarKit
         this.low[0].userData.power.value = this.power * (isHigh && !isRoof ? 0 : 1)
         this.roof[0].userData.power.value = this.power * (isRoof ? 1 : 0)
         // Mist, rain and the dark make the light itself visible
-        const thick = Math.max(this.trail.dark * 0.55, this.trail.cover ? this.trail.cover * 0.5 : 0, Math.min(1, this.trail.hazards?.rain ?? 0) * 0.6, 0.05), beam = this.power * thick * (isRoof ? 0.34 : 0.24)
+        const thick = Math.max(this.trail.dark * 0.55, this.trail.cover ? this.trail.cover * 0.5 : 0, Math.min(1, this.trail.hazards?.rain ?? 0) * 0.6, (this.trail.pockets?.amount ?? 0) * 0.6, 0.05), beam = this.power * thick * (isRoof ? 0.34 : 0.24)
         this.beams.power.value = beam
         this.beams.mesh.visible = beam > 0.01 && !view.chase.isFront
 
