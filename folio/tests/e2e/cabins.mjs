@@ -307,6 +307,13 @@ export const cockpit = async (car) =>
         const where = `${car} ${width} × ${height}`
         await page.setViewportSize({ width, height })
         await wait(600)
+        // The seat moves aside in so many images, not in so many milliseconds: until it stands and nothing fades any more
+        await page.waitForFunction(() => { const { cabin } = game.world.trail.kit; return cabin.isShown && cabin.board.amount === 1 && cabin.touch.isClean && cabin.touch.amount === 1 && !document.getAnimations().some(({ playState, effect }) => playState === 'running' && effect.getTiming().iterations !== Infinity && effect.target?.matches?.('.car-kit, .ride-slider, .trail .panel, .trail .gauges, .trail .tools > button')) }).catch(async () =>
+        {
+            const state = await run(() => { const { view, inputs, controls, player, world: { trail } } = game, { cabin } = trail.kit; return { isShown: cabin.isShown, canShow: !!cabin.canShow, amount: cabin.board.amount, aside: cabin.touch.amount, isAll: cabin.touch.isAll, mode: inputs.mode, isButtons: controls.isButtons, isFilm: !!view.chase.film, chase: view.chase.amount, player: player.state, damage: trail.damage } })
+            assert.fail(`${where}: no seat, ${JSON.stringify(state)}`)
+        })
+        await wait(250)
         const seen = await run(() => Object.fromEntries([ '.ride-buttons .pedal', '.ride-buttons .brake', '.menu-trigger', '.minimap .camera', '.trail .close', '.js-ride-slider', '.car-kit', '.js-cockpit .shifter', '.trail .panel', '.trail .gauges', '.trail [data-hud=lockButton]', '.cabin-hud .all' ].map(name => { const element = document.querySelector(name); return [ name, !!element?.offsetWidth && getComputedStyle(element).visibility !== 'hidden' ] })))
         assert.deepEqual(seen, { '.ride-buttons .pedal': true, '.ride-buttons .brake': true, '.menu-trigger': true, '.minimap .camera': true, '.trail .close': true, '.js-ride-slider': false, '.car-kit': false, '.js-cockpit .shifter': true, '.trail .panel': false, '.trail .gauges': false, '.trail [data-hud=lockButton]': false, '.cabin-hud .all': true }, where)
         const list = await find(), switches = list.filter(({ isSwitch }) => isSwitch)

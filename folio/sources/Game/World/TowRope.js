@@ -297,6 +297,9 @@ export class TowRope
             return this.tell(problem)
         if(this.asked)
             return this.tell('Wait for the answer first')
+        // Theirs is on the screen already: a yes to it is the same rope
+        if(this.request?.from === other.id)
+            return this.tell(`${other.name} asks you already`)
         if(now < (this.pauses.get(other.id) ?? 0))
             return this.tell(`${other.name} needs a moment. Try again soon`)
         const key = 1 + Math.floor(Math.random() * 65534)

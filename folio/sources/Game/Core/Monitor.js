@@ -1,4 +1,4 @@
-import { Frames } from '../../data/frames.js'
+import { Draws, Frames } from '../../data/frames.js'
 
 const PARTS = [ [ 3, 'Input' ], [ 4, 'Physics' ], [ 14, 'World' ], [ 20, 'Camera' ], [ 21, 'Culling' ], [ 998, 'Late' ], [ Infinity, 'Drawing' ] ]
 
@@ -13,11 +13,13 @@ export class Monitor
         this.core = core
         this.game = core.game
         this.frames = new Frames()
+        this.draws = new Draws()
         this.long = { count: 0, time: 0, worst: 0 }
         this.isDetailed = false
         this.parts = Object.fromEntries(PARTS.map(([ , name ]) => [ name, 0 ]))
         this.gpu = null
         this.memory = []
+        addEventListener('visibilitychange', () => { this.draws.pause() })
         try
         {
             new PerformanceObserver((list) =>
@@ -28,9 +30,16 @@ export class Monitor
                     this.long.time += duration
                     this.long.worst = Math.max(this.long.worst, duration)
                 }
-            }).observe({ type: 'longtask' })
+            }).observe({ type: this.longKind = PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame') ? 'long-animation-frame' : 'longtask' })
         }
         catch(error) { this.long = null }           // Only some browsers tell
+    }
+
+    // A picture went to the graphics chip. Behind a cover or while loading there is nothing to see
+    draw(now = performance.now())
+    {
+        const { reveal, worlds } = this.game
+        reveal?.step === 2 && !worlds?.isCovered ? this.draws.draw(now) : this.draws.cover()
     }
 
     begin()
@@ -118,7 +127,8 @@ export class Monitor
             time: new Date().toISOString(),
             frames: { ...numbers, dropped: this.frames.dropped, counted: this.frames.total, wanted: quality.isSteady ? 30 : quality.rate, screen: quality.hertz },
             time_ms: { calculation: numbers.work, graphics: round(this.gpu, 2), canMeasureGraphics: !!this.canGpu, parts: Object.fromEntries(Object.entries(this.parts).map(([ name, value ]) => [ name, round(value, 2) ])) },
-            longTasks: this.long && { count: this.long.count, total: Math.round(this.long.time), worst: Math.round(this.long.worst) },
+            draws: { ...Object.fromEntries(Object.entries(this.draws.getNumbers(quality.isSteady ? 1000 / 30 : 1000 / quality.rate)).map(([ name, value ]) => [ name, round(value) ])), backend: backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2' },
+            longTasks: this.long && { kind: this.longKind, count: this.long.count, total: Math.round(this.long.time), worst: Math.round(this.long.worst) },
             picture: { draws: info.render.drawCalls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, width: Math.round(viewport.width * viewport.pixelRatio), height: Math.round(viewport.height * viewport.pixelRatio), backend: backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2' },
             graphics: { preset: quality.preset, tier: quality.settings.name, sharpness: round(quality.scale, 2), details: load.level, limit: load.limit, heat: Math.round(load.heat), heatStep: load.warm.step, sharpWhenWarm: load.warm.sharp },
             physics: { steps: 60, stepsThisImage: game.ticker.steps.count, blend: game.ticker.steps.isEven ? 'one step for each image' : 'filled in between two steps', bodies: physics.world.bodies.len(), colliders: physics.world.colliders.len(), ...physics.reach.numbers },

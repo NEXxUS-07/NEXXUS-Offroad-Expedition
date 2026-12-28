@@ -47,6 +47,7 @@ export class Dashboard
             else if(what === 'clear')
             {
                 core.monitor.frames.clear()
+                core.monitor.draws.clear()
                 if(core.monitor.long)
                     Object.assign(core.monitor.long, { count: 0, time: 0, worst: 0 })
             }
@@ -86,7 +87,7 @@ export class Dashboard
 
     show()
     {
-        const state = this.core.monitor.getState(), { frames, time_ms: time, picture, graphics, physics, worker, memory, longTasks, place, car, drivetrain: drive, recovered, errors, device } = state, wanted = 1000 / (frames.wanted || 60), or = (value, unit = '') => value === null || value === undefined ? 'not available' : `${value}${unit}`
+        const state = this.core.monitor.getState(), { frames, draws, time_ms: time, picture, graphics, physics, worker, memory, longTasks, place, car, drivetrain: drive, recovered, errors, device } = state, wanted = 1000 / (frames.wanted || 60), or = (value, unit = '') => value === null || value === undefined ? 'not available' : `${value}${unit}`
         this.draw(wanted)
         this.legend.textContent = `Bars: one image each. Bright: calculation. Line: ${wanted.toFixed(1)} ms`
         const groups = [
@@ -95,6 +96,9 @@ export class Dashboard
                 [ 'Wanted', `${frames.wanted} of a ${frames.screen} Hz screen` ],
                 [ 'Time of one', `${frames.frame} ms · worst ${frames.worst} ms` ],
                 [ 'Missed', `${frames.dropped} of ${frames.counted}` ],
+                [ 'Drawn', `${draws.fps} a second · ${draws.p50} / ${draws.p95} / ${draws.p99} ms (50, 95, 99 %)` ],
+                [ 'Slow', `${draws.over33} over 33 ms · ${draws.over50} over 50 · ${draws.over100} over 100` ],
+                [ 'Left out', `${draws.skipped} on purpose · ${draws.rested} at rest · ${draws.covered} covered` ],
                 [ 'Long tasks', longTasks ? `${longTasks.count} · worst ${longTasks.worst} ms` : 'not available' ]
             ] ],
             [ 'Processor and graphics', [

@@ -2,10 +2,13 @@
  * What is really drawn, in real time: npm run frames -- safari laptop 3   (the map, the device, how many times). BUILD=folder: another build, to compare.
  * Unlike bench.mjs the clock is the one on the wall, the dangers of the trail are on and each picture is made. Without a graphics chip the
  * processor paints, so these are no pictures a second of a real phone: two builds on the same computer, one after the other, can be compared
+ *
+ * REAL=1: the game as it is, with its own settings, sharpness and rhythm, and what it tells itself about its pictures. SAVED='{...}': with these
+ * settings from an earlier visit. SIZE=1280x720, CAR=s70, AT=1500 (metres), VIEW=interior
  */
 import { open } from './kit.mjs'
 
-const [ map = 'safari', device = 'laptop', count = 3, length = 20 ] = process.argv.slice(2), SIZE = { width: 480, height: 270 }
+const [ map = 'safari', device = 'laptop', count = 3, length = 20 ] = process.argv.slice(2), isReal = !!process.env.REAL, [ width, height ] = (process.env.SIZE ?? '480x270').split('x').map(Number), SIZE = { width, height }, { CAR = 'ridge', AT, VIEW, SAVED } = process.env
 const middle = (list) => [ ...list ].sort((a, b) => a - b)[Math.floor(list.length / 2)]
 
 const once = async () =>
@@ -75,6 +78,75 @@ const once = async () =>
     out.warm = Date.now() - start
     await kit.browser.close()
     return out
+}
+
+// What the game counts itself, see Draws. Steering and gas to the next picture are the time from the event to the end of the image that knows it
+const real = async () =>
+{
+    const kit = await open({ isPhone: device === 'phone', ...SIZE, isDrawn: true, settings: SAVED }), { page, run } = kit
+    await run(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); localStorage.setItem('cabin-guide', '1') })
+    device === 'phone' ? await page.touchscreen.tap(240, 80) : await page.mouse.click(240, 80)
+    const start = Date.now()
+    await kit.trail(map, { car: CAR, seed: 7 })
+    const enter = Date.now() - start
+    AT && await run((at) => { const { trail } = game.world; trail.index = Math.round(at / 3); trail.metres = trail.run.keep = at; trail.put(trail.getPlace(at)); trail.settle(); trail.box.reset() }, Number(AT))
+    const seat = await run((view) => new Promise((done) =>
+    {
+        const { chase } = game.view, start = performance.now(), look = () => { const { cabin } = game.world.trail.kit; view !== 'interior' || cabin.isShown && cabin.board.amount === 1 ? done(performance.now() - start) : requestAnimationFrame(look) }
+        for(let i = 0; view && i < 14 && chase.carView !== view; i++)
+            chase.toggle()
+        look()
+    }), VIEW)
+    const out = await run(async (seconds) =>
+    {
+        const { player, core: { monitor }, quality, load, viewport, rendering: { renderer }, world: { trail } } = game, { updatePrePhysics } = player, wait = (time) => new Promise(resolve => setTimeout(resolve, time))
+        let isOn = true
+        player.updatePrePhysics = function(...all)
+        {
+            updatePrePhysics.apply(this, all)
+            const vehicle = game.physicalVehicle, { position: p } = vehicle
+            if(!isOn || !trail.run)
+                return
+            const aim = trail.getPlace(trail.metres + 5.5), off = Math.atan2(- (aim.z - p.z), aim.x - p.x) - Math.atan2(- vehicle.forward.z, vehicle.forward.x)
+            Object.assign(player, { braking: 0, accelerating: vehicle.forwardSpeed > 2.5 ? 0.2 : 0.8, steering: Math.max(- 1, Math.min(1, Math.atan2(Math.sin(off), Math.cos(off)) * 2.2)) })
+        }
+        await wait(6000)
+        monitor.draws.clear()
+        const from = trail.metres, clock = performance.now(), game0 = game.ticker.elapsedScaled
+        await wait(seconds * 1000)
+        const { draws } = monitor.getState(), time = (performance.now() - clock) / 1000, metres = trail.metres - from, played = (game.ticker.elapsedScaled - game0) / game.ticker.scale
+        isOn = false
+        const press = (code, get) => new Promise((done) =>
+        {
+            const start = performance.now(), before = game.rendering.drawn, look = () => { if(get() && game.rendering.drawn > before) { dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true })); done(performance.now() - start) } else performance.now() - start < 3000 ? setTimeout(look, 0) : done(null) }
+            dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true }))
+            look()
+        })
+        await wait(500)
+        const gas = await press('KeyW', () => player.accelerating > 0)
+        await wait(300)
+        const steer = await press('KeyA', () => player.steering !== 0)
+        const context = document.createElement('canvas').getContext('webgl'), info = context?.getExtension('WEBGL_debug_renderer_info'), chip = info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown'
+        return {
+            draws, metres: metres / time, played: played / time, gas, steer, isSoftware: /swiftshader|llvmpipe|software/i.test(chip), chip: /swiftshader/i.test(chip) ? 'SwiftShader' : chip.slice(0, 60),
+            setting: { preset: quality.preset, auto: quality.isAuto, tier: quality.settings.name, scale: quality.scale, details: load.level, hertz: quality.hertz, wanted: quality.isSteady ? 30 : quality.rate, viewport: `${innerWidth}x${innerHeight}`, buffer: `${renderer.domElement.width}x${renderer.domElement.height}`, version: [ ...document.scripts ].map(({ src }) => src.split('/').at(-1)).find(name => /^index/.test(name)) ?? null, seed: trail.run?.seed, night: game.world.trail.isDark, rain: game.weather.rain.value, view: game.view.chase.carView },
+            info: { draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576) }
+        }
+    }, Number(length))
+    const { problems } = kit
+    await kit.browser.close()
+    return { enter, seat, problems, ...out }
+}
+
+if(isReal)
+{
+    for(let i = 0; i < Number(count); i++)
+    {
+        const { draws, setting, info, chip, isSoftware, problems, ...rest } = await real()
+        console.log(`${map} ${CAR} ${device}, REAL, ${draws.backend} on ${chip}${isSoftware ? ' (SOFTWARE: no speed of a real device)' : ''}, ${process.env.BUILD ?? 'dist-test'}`)
+        console.log(` ${JSON.stringify(setting)}\n ${JSON.stringify(draws)}\n ${JSON.stringify(info)}\n ${JSON.stringify(rest, (_, value) => typeof value === 'number' ? Math.round(value * 100) / 100 : value)}${problems.length ? `\n problems ${problems.slice(0, 3)}` : ''}`)
+    }
+    process.exit()
 }
 
 const runs = []

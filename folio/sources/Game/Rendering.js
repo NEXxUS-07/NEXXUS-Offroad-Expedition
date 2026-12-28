@@ -101,8 +101,14 @@ export class Rendering
         {
             // Half built: nothing moves yet, only the loading ring is drawn
             if(this.game.isBuilding)
-                this.render()
-            else if(!this.isTooSoon(elapsedTime) && !this.isResting())
+                return void this.render()
+            const { draws } = this.game.core.monitor
+            draws.calls++
+            if(this.isTooSoon(elapsedTime))
+                draws.skipped++
+            else if(this.isResting())
+                draws.rest()
+            else
                 this.game.ticker.update(elapsedTime)
         })
 
@@ -400,6 +406,7 @@ export class Rendering
             batches.isListed = true
         this.postProcessing.render()
         this.drawn = (this.drawn ?? 0) + 1
+        this.game.core?.monitor.draw()
         if(batches)
             batches.isListed = false
 

@@ -1893,7 +1893,8 @@ export class Trail
         if(run.state === 'waiting' || run.state === 'countdown')
         {
             const before = Math.ceil(run.left)
-            run.left -= delta
+            // Real seconds: with the ones of the physics a slow device waited three times as long
+            run.left -= this.game.ticker.real
             const now = Math.ceil(run.left)
             if(run.state === 'waiting')
             {

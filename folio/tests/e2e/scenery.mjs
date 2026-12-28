@@ -88,13 +88,16 @@ export const water = async (map, car, isPhone = false) =>
             }
         if(out.from === undefined)
             return out
-        // Where it gets shallow: how to cross it at all is for other tests
-        const at = Math.round((out.to - 6) / 3) * 3
-        trail.index = at / 3
-        trail.metres = trail.run.keep = at
-        trail.put(trail.getPlace(at))
-        trail.settle()
-        trail.box.reset()
+        // Where it gets shallow: how to cross it at all is for other tests. A steep bank is dry sooner than a flat one
+        for(let at = Math.round((out.to - 6) / 3) * 3; at > out.from && !(isWet() > 0.2); at -= 3)
+        {
+            trail.index = at / 3
+            trail.metres = trail.run.keep = at
+            trail.put(trail.getPlace(at))
+            trail.settle()
+            trail.box.reset()
+            test.go(0.6)
+        }
         trail.setGear('L')
         test.pads = { go: 0.9 }
         test.go(40, () => { out.deepest = Math.max(out.deepest, isWet()); Object.assign(trail, { fuel: 1, damage: 0 }); return trail.metres < out.to + 9 })

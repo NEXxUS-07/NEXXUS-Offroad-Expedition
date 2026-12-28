@@ -16,6 +16,7 @@ export class Ticker
         this.isFrozen = false       // Photos: only the camera and the drawing go on
         this.delta = 1 / 60
         this.maxDelta = 1 / 30
+        this.real = 1 / 60          // As on the wall, for what is only shown: a flight or a countdown. Never for the physics
         this.scale = 2
         this.deltaScaled = this.delta * this.scale
         this.elapsedScaled = 0
@@ -37,6 +38,7 @@ export class Ticker
         const elapsedSeconds = elapsed / 1000
         const real = Math.max(0, elapsedSeconds - this.last)
         this.last = elapsedSeconds
+        this.real = Math.min(real, 0.25)
         this.delta = this.getEven(Math.min(real, this.maxDelta))
         if(this.isFrozen)
         {

@@ -1,6 +1,7 @@
 import { Game } from './Game.js'
 import { clamp } from './utilities/maths.js'
 import { addHeat, getHeatStep } from '../data/heat.js'
+import { judge } from '../data/pressure.js'
 
 const STORAGE_KEY = 'ride-load'
 const WINDOW = 0.5                              // Seconds that are looked at together
@@ -98,8 +99,7 @@ export class Load
         if(this.time < WINDOW || this.gaps.length < 6)
             return
         this.watchHeat(this.time)
-        const { gaps } = this, wanted = Math.max(quality.rhythm || quality.period || 1 / 60, 1 / 120), mean = this.time / gaps.length
-        const late = gaps.filter(value => value > wanted * 1.6).length / gaps.length
+        const { gaps } = this, wanted = Math.max(quality.rhythm || quality.period || 1 / 60, 1 / 120), { kind, mean, late } = judge(gaps, wanted)
         this.mean = mean
         this.late = late
         this.gaps = []
@@ -109,7 +109,8 @@ export class Load
         {
             this.calm = 0
             this.behind += isFar ? 2 : 1
-            if(this.behind >= 3 && this.level < this.fit(MOST))
+            // Something that stops the ride again and again isn't a picture with too much in it: only what is hardly seen
+            if(this.behind >= 3 && this.level < this.fit(kind === 'stall' ? 2 : MOST))
             {
                 // It was given back too early
                 if(this.raised && now - this.raised < 20000)
@@ -118,14 +119,15 @@ export class Load
                 if(quality.isMobile && this.heat > 150 && now - (this.changed ?? 0) > 60000)
                     this.hotUntil = now + COOL * 1000
                 this.raised = null
-                this.set(this.level + (isFar ? 2 : 1))
+                this.set(this.level + (isFar && kind !== 'stall' ? 2 : 1))
             }
             return
         }
         this.behind = Math.max(0, this.behind - 1)
         this.calm += WINDOW
         // Work left over for the next step? On a phone half of the time belongs to the system
-        const room = (quality.work ?? 0) < wanted * 1000 * (quality.isMobile ? 0.34 : 0.5)
+        const isLow = this.battery && !this.battery.charging && this.battery.level < 0.2
+        const room = !isLow && (quality.work ?? 0) < wanted * 1000 * (quality.isMobile ? 0.34 : 0.5)
         if(this.calm > this.patience && room && late < 0.04 && !(now < this.hotUntil) && this.level > this.fit(this.isWeak ? 1 : 0))
         {
             this.raised = now
@@ -138,6 +140,12 @@ export class Load
     {
         const { least, cap } = this.game.quality.graphics
         return Math.min(cap, Math.max(level, least, this.warm.least))
+    }
+
+    // Is there something left that can be left out without a stop?
+    get canLess()
+    {
+        return this.level < Math.min(3, this.fit(MOST))
     }
 
     // Another choice of graphics
@@ -159,14 +167,21 @@ export class Load
         this.heat = addHeat(this.heat, { ridden: seconds, rested: rested > 2 ? rested : 0, isCharging: !!this.battery?.charging })
         const next = getHeatStep(this.heat, this.warm.step)
         if(next.step === this.warm.step)
+        {
+            this.warmSince = null
             return
-        // Other pixels only when nobody sees the change
-        if(next.sharp !== this.warm.sharp && !quality.isQuiet)
+        }
+        // Other pixels when nobody sees the change, but not after an hour of driving
+        this.warmSince ??= now
+        const isOther = next.sharp !== this.warm.sharp, isStop = isOther && !quality.isQuiet
+        if(isStop && !quality.mayStop(now - this.warmSince - 20000))
             next.least > this.warm.least && this.set(Math.max(this.level, next.least))
         else
         {
-            const isOther = next.sharp !== this.warm.sharp
+            if(isStop)
+                quality.lastStop = now
             this.warm = next
+            this.warmSince = null
             this.set(this.level)
             isOther && viewport.refresh()
         }

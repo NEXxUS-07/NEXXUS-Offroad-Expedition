@@ -4,10 +4,15 @@ import { Game } from './Game.js'
 import { clamp } from './utilities/maths.js'
 import { Places } from '../data/places.js'
 import { GRAPHICS, getGraphics } from '../data/graphics.js'
+import { judge } from '../data/pressure.js'
 
 // Seconds to settle, and gap between two images of a fast screen
 const SETTLE = { time: 20, fast: 1 / 85 }
+const SCREENS = [ 48, 60, 72, 75, 90, 100, 120, 144, 165 ]        // What a screen may change to, images per second
 const RETRY = 3 * 24 * 3600 * 1000      // Milliseconds
+// Milliseconds. "wait": how long other pixels wait for a quiet moment, "turn": how much longer while the driver steers or brakes hard,
+// "apart": between two of them that the driver may feel, "vain": before fewer pixels are tried again where they changed nothing
+const STOP = { wait: 2200, turn: 1500, apart: 15000, vain: 60000 }
 
 // How much the graphics cost. Each step has a budget of pixels, and the picture is scaled inside that budget.
 // It starts from a guess about the device and settles during the first seconds of riding. Then it holds: Low and High
@@ -23,6 +28,9 @@ export class Quality
         { name: 'Low',  ratio: 2, pixels: 2.1e6, shadows: 512, focus: false },
         { name: 'High', ratio: 2, pixels: 8.3e6, shadows: 2048, focus: true }
     ]
+
+    // Low on a laptop whose chip is part of the processor: finer shadows than the slowest ones get
+    static SHARED = { name: 'Low', ratio: 2, pixels: 2.1e6, shadows: 1024, focus: false }
 
     // Phones leave out the soft top and bottom: it reads the picture 25 times for every pixel
     static MOBILE_TIERS = [
@@ -66,7 +74,7 @@ export class Quality
             if(!this.isMobile)
                 saved.scale = saved.learned = null
         }
-        else if(![ 5, 6, 7, 8, 9 ].includes(saved.version))
+        else if(![ 5, 6, 7, 8, 9, 10 ].includes(saved.version))
             saved = {}
         // Learned while the island was still being prepared: too careful
         else if(saved.version === 8)
@@ -74,6 +82,10 @@ export class Quality
 
         // Low or High picked by the visitor stays. Until then it follows the device. Sharpness always follows the frame rate
         this.isAuto = !isTier(saved.choice)
+        // The graphics chip shares its memory with the processor. Older versions started it with all there is
+        this.isShared = !this.isMobile && this.isSharedChip()
+        if(this.isShared && saved.version < 10)
+            saved.learned = null
         this.tier = this.isAuto ? (isTier(saved.learned) ? saved.learned : this.guess()) : saved.choice
         // Before there were more choices: Low is Balanced now
         this.custom = { sharp: saved.custom?.sharp ?? 1, detail: saved.custom?.detail ?? 0 }
@@ -86,7 +98,7 @@ export class Quality
         try { places = JSON.parse(localStorage.getItem(Quality.PLACES_KEY)) } catch(error) {}
         this.places = new Places(places)
         // Fast screens: all the images, or every second, third or fourth one when the device can't follow. Tried again after a few days
-        const isRecent = saved.version === 9 && Date.now() - saved.date < RETRY
+        const isRecent = saved.version >= 9 && Date.now() - saved.date < RETRY
         this.divider = isRecent && saved.divider >= 1 && saved.divider <= 4 ? saved.divider : 1
         this.date = this.divider > 1 ? saved.date : null
         // Phones, when the processor is the limit: small things far away are left out, in two steps
@@ -123,7 +135,31 @@ export class Quality
 
     get settings()
     {
-        return (this.isMobile ? Quality.MOBILE_TIERS : Quality.TIERS)[this.tier]
+        return this.isShared && !this.tier ? Quality.SHARED : (this.isMobile ? Quality.MOBILE_TIERS : Quality.TIERS)[this.tier]
+    }
+
+    // The one the game would draw with, where a computer has two
+    getChip()
+    {
+        if(this.chip !== undefined)
+            return this.chip
+        this.chip = ''
+        try
+        {
+            const context = document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' })
+            const info = context.getExtension('WEBGL_debug_renderer_info')
+            this.chip = context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER)
+            context.getExtension('WEBGL_lose_context')?.loseContext()
+        }
+        catch(error) { this.chipError = error }           // Not told: it counts as a usual one
+        return this.chip
+    }
+
+    // Intel Iris Xe, UHD and HD, and the ones inside of AMD processors. Not the cards
+    isSharedChip()
+    {
+        const name = this.getChip()
+        return /intel/i.test(name) && !/\barc\b/i.test(name) || /radeon(\(tm\)|™)?( vega \d+)? graphics/i.test(name)
     }
 
     guess()
@@ -132,17 +168,8 @@ export class Quality
         if(this.isMobile)
             return 0
 
-        let name = ''
-        try
-        {
-            const context = document.createElement('canvas').getContext('webgl')
-            const info = context.getExtension('WEBGL_debug_renderer_info')
-            name = context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER)
-            context.getExtension('WEBGL_lose_context')?.loseContext()
-        }
-        catch(error) {}
-
-        if(/swiftshader|llvmpipe|basic render|software/i.test(name) || cores <= 2)
+        const name = this.getChip()
+        if(this.isShared || /swiftshader|llvmpipe|basic render|software/i.test(name) || cores <= 2)
             return 0
         return 1
     }
@@ -237,6 +264,7 @@ export class Quality
         // What was learned with other graphics doesn't count any more
         this.places.known = {}
         this.places.home = this.most
+        this.vain = this.vainUntil = 0
         this.game.load.follow()
         this.set(tier, this.places.home)
     }
@@ -252,6 +280,7 @@ export class Quality
             return
         const scale = Math.min(places.go(name, this.scale, Date.now()), Math.max(this.scale, this.most))
         this.later = this.state = null
+        this.vain = this.vainUntil = 0
         if(scale === this.scale)
             return
         if(!this.isQuiet)
@@ -278,7 +307,7 @@ export class Quality
     {
         if(this.isTest)
             return
-        try { localStorage.setItem(Quality.STORAGE_KEY, JSON.stringify({ [this.isAuto ? 'learned' : 'choice']: this.next?.tier ?? this.tier, scale: this.next?.scale ?? (this.places.name ? this.places.home : this.scale), divider: this.divider, light: this.light, date: this.date ?? (this.isHeavy ? Date.now() : null), target: this.target, preset: this.preset, custom: this.custom, isHeavy: this.isHeavy, version: 9 })); localStorage.setItem(Quality.PLACES_KEY, JSON.stringify(this.places.known)) } catch(error) {}
+        try { localStorage.setItem(Quality.STORAGE_KEY, JSON.stringify({ [this.isAuto ? 'learned' : 'choice']: this.next?.tier ?? this.tier, scale: this.next?.scale ?? (this.places.name ? this.places.home : this.scale), divider: this.divider, light: this.light, date: this.date ?? (this.isHeavy ? Date.now() : null), target: this.target, preset: this.preset, custom: this.custom, isHeavy: this.isHeavy, version: 10 })); localStorage.setItem(Quality.PLACES_KEY, JSON.stringify(this.places.known)) } catch(error) {}
     }
 
     // What is really held of the wish
@@ -393,9 +422,37 @@ export class Quality
         if(gaps.length < 90)
             return
         gaps.sort((a, b) => a - b)
-        const period = gaps[18]
-        this.period = Math.min(this.period ?? Infinity, period)
+        const period = gaps[18], isEven = gaps[80] < gaps[9] * 1.12
         gaps.length = 0
+        if(!(period > this.period * 1.15))
+        {
+            this.period = Math.min(this.period ?? Infinity, period)
+            this.slower = 0
+            return
+        }
+        // Another screen, or the same one that saves power. A device that can't follow has long and short images in between, or a lot to
+        // calculate. Should it be wrong, the first short images put it right
+        const isScreen = SCREENS.some(value => Math.abs(period * value - 1) < 0.03)
+        this.slower = isEven && isScreen && (this.work ?? 0) < period * 400 ? (this.slower ?? 0) + 1 : 0
+        if(this.slower < 3)
+            return
+        this.period = period
+        this.slower = 0
+        this.divider = 1
+        this.restart()
+    }
+
+    // Back from another tab, a window of another size: what was counted before doesn't belong to what comes
+    restart()
+    {
+        if(this.gaps)
+            this.gaps.length = 0
+        this.slower = 0
+        if(!this.state)
+            return
+        this.state.deltas.length = 0
+        this.state.slow = 0
+        this.state.wait = 0.8
     }
 
     // Still too slow for every image of the screen: an even rhythm looks smoother than a changing one
@@ -415,6 +472,37 @@ export class Quality
         }
         this.isSteady = true
         this.steadyTime = 0
+    }
+
+    // Was the last step to fewer pixels worth it? If not they come back, and it isn't tried again for a while
+    checkProbe(state, frame, late, change)
+    {
+        const { probe } = state
+        // It never came to it
+        if(this.scale >= probe.sharp - 0.01)
+        {
+            state.probe = null
+            return true
+        }
+        probe.sum += frame
+        probe.lates += late
+        if(++probe.count < 3)
+            return false
+        state.probe = null
+        state.slow = 0
+        if(probe.sum / 3 < probe.frame * 0.95 || probe.lates / 3 < probe.late * 0.6)
+        {
+            this.vain = 0
+            return true
+        }
+        this.vain = Math.min(3, (this.vain ?? 0) + 1)
+        this.vainUntil = performance.now() + STOP.vain * 2 ** this.vain / 2
+        this.isLimited = true
+        this.canRise = false
+        change(this.tier, probe.sharp)
+        if(this.later)
+            this.later.isBack = true
+        return false
     }
 
     // The visitor picked the images per second: details and sharpness give way until they are reached
@@ -468,10 +556,17 @@ export class Quality
         return !this.isMobile || !!this.game.overlay?.mesh.visible || (this.game.physicalVehicle?.xzSpeed ?? 0) < 0.6
     }
 
-    // Calls back once the change is made. Without a quiet moment for a long time, a really slow ride is worth one stop
+    // Without a quiet moment for some seconds a ride that is still slow is worth one stop, but not one after the other
     setLater(tier, scale, frame)
     {
-        this.later = { tier, scale, since: performance.now(), isUrgent: frame > (this.rhythm || this.period || 1 / 60) * 1.45 && scale < this.scale }
+        this.later = { tier, scale, since: performance.now(), isNeeded: frame > 0 && scale !== this.scale, isPressed: true }
+    }
+
+    // A picture of another size while driving, after "waited" milliseconds. Not in the middle of a turn or of hard braking
+    mayStop(waited)
+    {
+        const { player } = this.game, isHandsFull = Math.abs(player?.steering ?? 0) > 0.6 || player?.braking > 0.6
+        return waited > STOP.wait + (isHandsFull ? STOP.turn : 0) && performance.now() - (this.lastStop ?? - Infinity) > STOP.apart
     }
 
     applyLater()
@@ -480,8 +575,7 @@ export class Quality
         if(!later)
             return
         const now = performance.now()
-        const isDue = later.isUrgent && now - later.since > 6000 && now - (this.lastStop ?? - Infinity) > 45000
-        if(!this.isQuiet && !isDue)
+        if(!this.isQuiet && !(later.isNeeded && later.isPressed && this.mayStop(now - later.since)))
             return
         if(!this.isQuiet)
             this.lastStop = now
@@ -524,13 +618,13 @@ export class Quality
             this.state.deltas.length = 0
             this.state.wait = 0.5
         }
-        const state = this.state ??= { deltas: [], wait: 1.5, age: 0, slow: 0, calm: 0, uneven: 0, stuck: 0 }
+        const state = this.state ??= { deltas: [], wait: 1.5, age: 0, slow: 0, calm: 0, uneven: 0 }
 
         // Loading, or back from another tab
         if(delta > 1)
         {
+            this.restart()
             state.wait = 1
-            state.deltas.length = 0
             return
         }
         state.age += delta
@@ -544,15 +638,18 @@ export class Quality
         const { length } = state.deltas
         // Long and short gaps on purpose: the average counts
         const { isUneven } = this
-        const middle = state.deltas.sort((a, b) => a - b)[Math.floor(length * 0.6)]
-        const frame = isUneven ? time / length : middle
-        const gaps = state.deltas
+        const gaps = state.deltas, usual = this.rhythm || this.period || 1 / 60
+        const { kind, middle, late: share } = this.pressure = judge(gaps, usual, isUneven ? Math.ceil(usual / this.period - 0.01) * this.period : usual)
+        // Every third image late feels as slow as it is on average, though most of them are in time
+        const isMissing = kind === 'missed' && !(this.period < SETTLE.fast)
+        const frame = isUneven || isMissing ? time / length : middle
         this.frame = frame
         state.deltas = []
+        // Something stops it again and again: that isn't cured with fewer pixels, and isn't a smooth ride either
+        this.stalls = kind === 'stall' ? (this.stalls ?? 0) + 1 : 0
         const isSettling = state.age < SETTLE.time
         const change = (tier, scale) =>
         {
-            state.before = frame
             state.calm = state.slow = 0
             state.wait = 0.6
             if(this.isQuiet)
@@ -567,17 +664,21 @@ export class Quality
         // Still waiting for its moment. A ride that is smooth again doesn't need fewer pixels
         if(this.later)
         {
-            if(this.later.scale < this.scale && frame < (this.rhythm || this.period || 1 / 60) * 1.05)
-                state.calmLater = (state.calmLater ?? 0) + 1
-            else
-                state.calmLater = 0
-            if(state.calmLater >= 6)
+            const { later } = this
+            later.isPressed = later.isBack || frame > usual * 1.05
+            state.calmLater = later.scale < this.scale && !later.isPressed ? (state.calmLater ?? 0) + 1 : 0
+            if(state.calmLater >= 4)
             {
                 this.later = null
                 state.calmLater = 0
             }
             return
         }
+
+        if(state.probe && !this.checkProbe(state, frame, share, change))
+            return
+        if(this.stalls && frame <= 1 / 48)
+            return
 
         if(this.target && frame > (this.rhythm || this.period || 1 / 60) * 1.12)
             return this.hold(frame, state, change)
@@ -617,7 +718,7 @@ export class Quality
             }
         }
 
-        if(frame > 1 / 48)
+        if(frame > 1 / 48 || isMissing)
         {
             state.calm = 0
             state.slow++
@@ -632,7 +733,7 @@ export class Quality
             }
 
             // One slow moment isn't a reason to change the picture
-            if(state.slow < (isSettling ? 1 : 4))
+            if(state.slow < (isSettling ? 2 : 4))
                 return
 
             if(this.setLight())
@@ -642,24 +743,15 @@ export class Quality
                 return
             }
 
-            // The processor is the limit, not the pixels: the picture stays sharp. But waiting for the graphics chip looks like
-            // calculating too, so fewer pixels come first: a real phone went from 39 to 58 with them, and was held at 30 instead
-            this.isLimited ||= this.isMobile && this.isBusy && this.scale <= 0.56
-            if(this.isLimited && (this.isBusy || state.stuck >= 2))
-                return state.slow >= 3 && this.setSteady(frame)
-
-            // Two steps down that changed nothing: the limit is elsewhere (battery saver, 30 Hz screen)
-            if(state.before)
-                state.stuck = frame > state.before * 0.93 ? state.stuck + 1 : 0
-            if(state.stuck >= 2)
+            // Fewer pixels changed nothing a while ago: the limit is elsewhere (the calculation, a battery saver, a screen of 30 images)
+            if(performance.now() < (this.vainUntil ?? 0))
             {
-                // Fewer pixels didn't help, so they can come back
                 this.isLimited = true
-                this.canRise = false
-                if(this.scale < 0.7)
-                    change(this.tier, 0.7)
-                return
+                return state.slow >= 3 && this.setSteady(frame)
             }
+            // Details go first, they come and go without a stop. See Load.js
+            if(isMissing && this.game.load.canLess && state.slow < 8)
+                return
 
             const isStrong = frame > 1 / 32
             if(this.isAuto && this.tier > 0 && (isStrong || this.scale <= 0.6))
@@ -671,14 +763,17 @@ export class Quality
                 this.save()
             }
             if(this.scale > 0.45)
+            {
+                // One step, and then a look at what it was good for
+                state.probe = { sharp: this.scale, frame, late: share, count: 0, sum: 0, lates: 0 }
                 change(this.tier, Math.max(0.45, this.scale - (isStrong ? 0.25 : 0.15)))
+            }
             else if(state.slow >= 3)
                 this.setSteady(frame)
             return
         }
 
-        state.slow = state.stuck = 0
-        state.before = null
+        state.slow = 0
         state.calm += time
         this.isLimited = false
         if(state.tried && state.calm > 3)

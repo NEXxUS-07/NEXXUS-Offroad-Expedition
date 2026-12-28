@@ -1,0 +1,159 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { ride } from './help/pace.mjs'
+import { judge } from '../sources/data/pressure.js'
+import { Sea } from '../sources/Game/Worlds/sea-math.js'
+
+const IMAGE = 1000 / 60, DEVICES = [ [ 'laptop', false ], [ 'phone', true ] ]
+const even = () => IMAGE, late = (i) => i % 4 === 3 ? IMAGE * 2 : IMAGE, stalls = (i) => i % 10 === 9 ? IMAGE * 5 : IMAGE
+const isApart = (sizes, seconds) => sizes.every(([ time ], i) => !i || time - sizes[i - 1][0] >= seconds)
+
+test('Four kinds of time, and one long image is none', () =>
+{
+    const list = (gap) => Array.from({ length: 48 }, (_, i) => gap(i) / 1000), wanted = 1 / 60
+    assert.equal(judge(list(even), wanted).kind, 'even')
+    assert.equal(judge(list(late), wanted).kind, 'missed')
+    assert.equal(judge(list(stalls), wanted).kind, 'stall')
+    assert.equal(judge(list(() => 23.33), wanted).kind, 'slow')
+    assert.equal(judge(list(i => i === 20 ? 300 : IMAGE), wanted).kind, 'even')
+    assert.equal(judge([], wanted).kind, 'even')
+})
+
+for(const [ name, isMobile ] of DEVICES)
+{
+    test(`${name}: a smooth ride, and one with a single jerk, stay as they are`, () =>
+    {
+        for(const gap of [ even, (i) => i === 600 ? 250 : IMAGE ])
+        {
+            const { sizes, load, later } = ride({ gap, isMobile })
+            assert.deepEqual([ sizes, load.level, later ?? null ], [ [], 0, null ])
+        }
+    })
+
+    test(`${name}: every fourth image late. Fewer pixels once, kept where they help, given back where not`, () =>
+    {
+        const helped = ride({ isMobile, gap: (i, { scale, begin }) => scale < begin - 0.1 ? IMAGE : late(i) })
+        assert.equal(helped.sizes.length, 1)
+        assert.ok(helped.sizes[0][0] < 8 && helped.quality.scale < helped.begin - 0.1)
+        const vain = ride({ isMobile, gap: late, seconds: 50 })
+        assert.equal(vain.sizes.length, 2, JSON.stringify(vain.sizes))
+        assert.equal(vain.quality.scale, vain.begin)
+        assert.equal(vain.later ?? null, null)
+        // Hours of it: seldom tried again, less often each time
+        const long = ride({ isMobile, gap: late, seconds: 600 })
+        assert.ok(long.sizes.length <= 10 && long.quality.scale <= long.begin, JSON.stringify(long.sizes))
+    })
+
+    test(`${name}: a stop again and again is told, and takes no pixels`, () =>
+    {
+        const { sizes, quality, load } = ride({ isMobile, gap: stalls })
+        assert.deepEqual(sizes, [])
+        assert.ok(quality.stalls > 5 && quality.pressure.kind === 'stall' && load.level <= 2)
+    })
+
+    test(`${name}: always too slow while driving. The change comes within six seconds, not one after the other, and nothing is left waiting`, () =>
+    {
+        for(const time of [ 23.33, 33.33 ])
+        {
+            const { sizes, later, load, quality } = ride({ isMobile, gap: () => time })
+            assert.ok(sizes[0][0] > 2 && sizes[0][0] < 6.5, JSON.stringify(sizes))
+            assert.ok(sizes.length <= 3, JSON.stringify(sizes))
+            isMobile && assert.ok(isApart(sizes, 14.9), JSON.stringify(sizes))
+            assert.equal(later ?? null, null)
+            // An even 30 needs no more than three steps
+            assert.ok(load.level >= (quality.isSteady ? 3 : 4))
+            // Slow pictures are no slower screen
+            assert.equal(quality.hertz, 60)
+        }
+    })
+
+    test(`${name}: slow for some seconds, then smooth again: a change that still waits is dropped, details come back`, () =>
+    {
+        const { load, later, sizes } = ride({ isMobile, seconds: 90, gap: (i, { time }) => time < 3.4 ? 23.33 : IMAGE })
+        assert.ok(load.level < 2 && !later && sizes.length <= (isMobile ? 0 : 1), JSON.stringify([ load.level, sizes ]))
+    })
+
+    test(`${name}: 30 images a second on purpose are not slow`, () =>
+    {
+        const { load, sizes } = ride({ isMobile, gap: () => 1000 / 30, events: { 0: ({ quality }) => { quality.isSteady = true; quality.steadyTime = - 100; quality.state = { deltas: [], wait: 0, age: 30, slow: 0, calm: 0, uneven: 0 } } } })
+        assert.deepEqual([ sizes, load.level ], [ [], 0 ])
+    })
+}
+
+test('Not in the middle of a turn, but not never either', () =>
+{
+    const free = ride({ isMobile: true, gap: () => 33.33 }).sizes[0][0], turning = ride({ isMobile: true, gap: () => 33.33, steering: () => 1 }).sizes[0][0]
+    assert.ok(turning > free + 1 && turning < free + 2, `${free} ${turning}`)
+})
+
+test('Own choices: fewer pixels give way to the speed, details stay in their limits', () =>
+{
+    const choice = (preset) => ({ 'ride-graphics': JSON.stringify({ version: 9, choice: 1, preset, scale: 1 }) })
+    const ultra = ride({ gap: even, saved: choice('ultra') })
+    assert.deepEqual([ ultra.sizes, ultra.quality.preset, ultra.quality.tier, ultra.quality.scale ], [ [], 'ultra', 1, 1 ])
+    const slow = ride({ gap: late, saved: choice('ultra') })
+    assert.equal(slow.load.level, 1)
+    assert.equal(JSON.parse(slow.store['ride-graphics']).preset, 'ultra')
+    const picked = ride({ hertz: 120, gap: (i) => 1000 / 60, saved: { 'ride-graphics': JSON.stringify({ version: 9, learned: 1, scale: 1, target: 90 }) }, seconds: 20 })
+    assert.equal(picked.quality.target, 90)
+})
+
+test('The speed of the screen: learned again when it changes, not from slow pictures, and not from what was before a pause', () =>
+{
+    const screen = (...parts) => ride({ hertz: 120, seconds: 60, gap: (i) => { let left = i; for(const [ count, hertz ] of parts) { if(left < count) return 1000 / hertz; left -= count } return 1000 / parts.at(- 1)[1] } }).quality.hertz
+    assert.equal(screen([ 180, 120 ], [ 1e9, 60 ]), 60)
+    assert.equal(screen([ 180, 120 ], [ 360, 60 ], [ 1e9, 120 ]), 120)
+    for(const hertz of [ 60, 90, 120, 144 ])
+        assert.equal(screen([ 1e9, hertz ]), hertz)
+    // Long and short images in turn, and slow even ones
+    assert.equal(ride({ hertz: 120, gap: (i) => i % 3 ? 1000 / 60 : 1000 / 40 }).quality.hertz, 120)
+    assert.equal(ride({ hertz: 120, gap: () => 23.33 }).quality.hertz, 120)
+    assert.equal(ride({ hertz: 120, gap: () => 1000 / 60, work: 12 }).quality.hertz, 120)
+})
+
+test('90 of 60 images: long and short gaps on purpose are no missed ones', () =>
+{
+    const { sizes, load } = ride({ hertz: 90, gap: (i) => i % 2 ? 1000 / 90 : 2000 / 90 })
+    assert.deepEqual([ sizes, load.level ], [ [], 0 ])
+})
+
+test('Hidden for a while: nothing is counted from it', () =>
+{
+    const { sizes, load } = ride({ isMobile: true, gap: (i) => i % 200 === 199 ? 5000 : IMAGE, seconds: 120 })
+    assert.deepEqual([ sizes, load.level ], [ [], 0 ])
+})
+
+test('A long drive on a phone: less sharpness against the heat comes at last, without standing still', () =>
+{
+    const { load } = ride({ isMobile: true, seconds: 420, gap: even })
+    assert.ok(load.warm.step === 2 && load.warm.sharp === 0.92, JSON.stringify(load.warm))
+})
+
+test('Chips inside of a processor start with Low and finer shadows, cards with High, and own choices stay', () =>
+{
+    const { ...from } = { gap: even, seconds: 1 }, get = (chip, saved) => { const { quality } = ride({ ...from, chip, saved: saved ? { 'ride-graphics': JSON.stringify(saved) } : {} }); return [ quality.tier, quality.settings.shadows, quality.samples ] }
+    for(const chip of [ 'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2), OpenGL 4.6)', 'Intel(R) UHD Graphics 620', 'AMD Radeon(TM) Graphics', 'AMD Radeon Vega 8 Graphics' ])
+    {
+        assert.deepEqual(get(chip), [ 0, 1024, 0 ], chip)
+        assert.deepEqual(get(chip, { version: 9, learned: 1, scale: 1 }), [ 0, 1024, 0 ], chip)
+        assert.deepEqual(get(chip, { version: 9, choice: 1, preset: 'high', scale: 1 }), [ 1, 2048, 4 ], chip)
+    }
+    for(const chip of [ 'NVIDIA GeForce RTX 3050', 'AMD Radeon RX 6600', 'Intel(R) Arc(TM) A750 Graphics', 'Apple M2', '' ])
+        assert.deepEqual(get(chip), [ 1, 2048, 4 ], chip)
+    assert.deepEqual(get('SwiftShader'), [ 0, 512, 0 ])
+})
+
+test('The sea: hidden only where the ground covers all of its sheet or behind the camera, seen until that is known', () =>
+{
+    // Dry land, with a narrow river 90 metres further
+    const all = () => true, sea = new Sea((x) => x > 90 && x < 93 ? - 1 : 4, - 0.3), look = (x, isInView = all) => { let seen; for(let i = 0; i < 60; i++) seen = sea.isSeen(x, 0, 40, isInView); return seen }
+    assert.equal(sea.isSeen(0, 0, 40, all), true)
+    assert.equal(look(0), false)
+    assert.equal(look(55), true)
+    assert.equal(look(55, (left, top, size) => left + size > 93), true)
+    assert.equal(look(55, (left, top, size) => left + size < 80), false)
+    assert.equal(look(150), false)
+    sea.clear()
+    assert.equal(sea.isSeen(0, 0, 40, all), true)
+    assert.equal(new Sea(() => NaN, 0).isSeen(0, 0, 5, all), true)
+})

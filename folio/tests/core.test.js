@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addHeat, getHeatStep } from '../sources/data/heat.js'
 import { DETAILS, getGraphics, GRAPHICS, SHARPNESS } from '../sources/data/graphics.js'
-import { Frames } from '../sources/data/frames.js'
+import { Draws, Frames } from '../sources/data/frames.js'
 import { getGround, makeGround, toHalf } from '../sources/data/ground.js'
 
 test('a phone gives work up in small steps, and gets it back after a rest', () =>
@@ -91,4 +91,27 @@ test('half numbers', () =>
     const back = (half) => { const e = half >> 10 & 31, m = half & 1023; return (half & 0x8000 ? - 1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** - 14 * m / 1024) }
     for(const value of [ 0, 1, - 1, 0.5, 12.25, - 33.7, 1e-4, 0.00003, 65504, 1e9 ])
         assert.ok(Math.abs(back(toHalf(value)) - Math.max(- 65504, Math.min(65504, value))) <= Math.max(6e-8, Math.abs(value) / 1000), String(value))
+})
+
+test('Draws: only real pictures count, a rest or a hidden page is no slow one', () =>
+{
+    const draws = new Draws(100)
+    let now = 0
+    for(let i = 0; i < 61; i++)
+        draws.draw(now += i === 30 ? 120 : 1000 / 60)
+    draws.rest()
+    draws.draw(now += 9000)
+    draws.pause()
+    draws.draw(now += 5000)
+    draws.skipped += 4
+    const { fps, seconds, p50, p95, worst, over33, over50, over100, missed, drawn, rested, skipped } = draws.getNumbers()
+    assert.deepEqual([ over33, over50, over100, missed, drawn, rested, skipped ], [ 1, 1, 1, 6, 63, 1, 4 ])
+    assert.ok(Math.abs(seconds - (59 / 60 + 0.12)) < 1e-3 && Math.abs(fps - 60 / seconds) < 0.01 && Math.abs(p50 - 16.67) < 0.01 && Math.abs(p95 - 16.67) < 0.01 && Math.abs(worst - 120) < 1e-3)
+    // An even 30 that is wanted misses nothing
+    draws.clear()
+    for(let i = 0; i < 300; i++)
+        draws.draw(now += 1000 / 30)
+    assert.deepEqual([ draws.filled, draws.getNumbers(1000 / 30).missed, draws.getNumbers(1000 / 30).over33 ], [ 100, 0, 0 ])
+    draws.clear()
+    assert.equal(draws.getNumbers().fps, 0)
 })

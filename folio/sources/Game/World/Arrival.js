@@ -65,7 +65,7 @@ export class Arrival
         this.setWords(map.title, LINES[map.name] ?? '')
         document.documentElement.classList.add('is-arriving')
         this.element.classList.add('is-on')
-        chase.film = (eye, aim, delta) => this.film(eye, aim, delta)
+        chase.film = (eye, aim) => this.film(eye, aim)
     }
 
     setName({ title, feature } = {})
@@ -101,10 +101,10 @@ export class Arrival
         this.element.classList.remove('is-on')
     }
 
-    film(eye, aim, delta)
+    film(eye, aim)
     {
         const { trail, game, total, curve } = this, { position } = game.physicalVehicle
-        this.time += Math.min(delta, 0.05)
+        this.time += game.ticker.real               // Like the countdown
         if(!trail.run || this.time >= total)
             return this.close(), 0
         if(this.isOn && this.time > total - 1.1)

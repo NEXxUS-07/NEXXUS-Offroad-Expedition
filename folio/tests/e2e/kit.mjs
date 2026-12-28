@@ -42,7 +42,7 @@ export const getFile = (name) =>
 /**
  * "isDrawn": pictures are really drawn. Without a graphics chip that takes most of the time, so only what is looked at is
  */
-export const open = async ({ isPhone = false, width = 640, height = 360, address = '/', isGame = true, isDrawn = false, hash = '#skip-webgl', block = null } = {}) =>
+export const open = async ({ isPhone = false, width = 640, height = 360, address = '/', isGame = true, isDrawn = false, hash = '#skip-webgl', block = null, settings = null } = {}) =>
 {
     const { chromium, devices } = await getPlaywright()
     const browser = await chromium.launch({ args: [ '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc', '--enable-precise-memory-info' ] })
@@ -59,6 +59,8 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
         else if(/^\[core\]/.test(message.text()))
             problems.push(message.text().slice(0, 300))
     })
+    // The graphics of an earlier visit
+    settings && await page.addInitScript((value) => { localStorage.setItem('ride-graphics', value) }, settings)
     await page.route('**/*', (route) =>
     {
         const url = new URL(route.request().url())
@@ -83,6 +85,9 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     })
     if(!isDrawn)
         await kit.run(() => { game.quality.follow = () => {}; game.rendering.render = () => {} })
+    // SLOW=130: each image takes at least so many milliseconds, as on the shared computers of the checks at times
+    if(process.env.SLOW)
+        await kit.run((time) => { const { ticker } = game, { update } = ticker; ticker.update = function(...all) { const end = performance.now() + time; update.apply(this, all); while(performance.now() < end); } }, Number(process.env.SLOW))
 
     // The clock in the hand of the test: "seconds" of the game at full speed, and what the driver does meanwhile
     await kit.run(() =>

@@ -1,3 +1,4 @@
+import { Sea } from './sea-math.js'
 import * as THREE from 'three/webgpu'
 import gsap from 'gsap'
 import { attribute, Fn, float, mix, texture, time, uv, vec2, vec3, vec4 } from 'three/tsl'
@@ -369,6 +370,22 @@ export class Worlds
         // Red Rock has a sea of its own
         const redrock = this.getLand('redrock')
         waterSurface.mesh.visible = plane.isShown || middle - reach < 262 || middle + reach > 384 && middle - reach < 412 || !redrock && middle + reach > 534
+        // And not where all of it lies under the ground, or behind the camera
+        if(waterSurface.mesh.visible && !plane.isShown && middle > 246)
+        {
+            const { sea = this.sea = new Sea((x, z) => terrain.getHeight(x, z), waterSurface.mesh.position.y) } = this, known = RINGS.filter(({ name }) => this.getLand(name)).length
+            if(this.known !== known)
+                this.known = known, sea.clear()
+            const { position, scale } = waterSurface.mesh
+            const { frustum, box } = this.eye ??= { frustum: new THREE.Frustum(), matrix: new THREE.Matrix4(), box: new THREE.Box3() }, { camera } = view, { matrix } = this.eye
+            frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth)
+            waterSurface.mesh.visible = sea.isSeen(position.x, position.z, scale.x / 2, this.isInView ??= (x, z, size) =>
+            {
+                box.min.set(x, position.y - 1, z)
+                box.max.set(x + size, position.y + 1, z + size)
+                return frustum.intersectsBox(box)
+            })
+        }
     }
 
     // Whoever drives a trail is in its land, whatever the ground says
