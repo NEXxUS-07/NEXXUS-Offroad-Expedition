@@ -85,9 +85,9 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     })
     if(!isDrawn)
         await kit.run(() => { game.quality.follow = () => {}; game.rendering.render = () => {} })
-    // SLOW=130: each image takes at least so many milliseconds, as on the shared computers of the checks at times
+    // SLOW=130: each image takes at least so many milliseconds, as on the shared computers of the checks at times. Until the clock is held
     if(process.env.SLOW)
-        await kit.run((time) => { const { ticker } = game, { update } = ticker; ticker.update = function(...all) { const end = performance.now() + time; update.apply(this, all); while(performance.now() < end); } }, Number(process.env.SLOW))
+        await kit.run((time) => { const { ticker } = game, { update } = ticker; window.fast = () => { ticker.update = update }; ticker.update = function(...all) { const end = performance.now() + time; update.apply(this, all); while(performance.now() < end); } }, Number(process.env.SLOW))
 
     // The clock in the hand of the test: "seconds" of the game at full speed, and what the driver does meanwhile
     await kit.run(() =>
@@ -97,8 +97,12 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
         {
             if(test.time)
                 return
+            window.fast?.()
             game.rendering.renderer.setAnimationLoop(null)
             test.time = game.ticker.last * 1000
+            // An even clock from here on: what slow images left in it is up to one step of the physics more or less
+            Object.assign(game.ticker, { lastDeltas: [], deltaAverage: undefined, owed: 0 })
+            Object.assign(game.ticker.steps, { left: 0, isEven: true })
             player.updatePrePhysics = () => { Object.assign(player, { accelerating: test.pads.go ?? 0, braking: test.pads.brake ?? 0, steering: test.pads.steer ?? 0, pressed: 0, boosting: 0 }) }
         }
         test.go = (seconds, each = null, rate = 60) =>

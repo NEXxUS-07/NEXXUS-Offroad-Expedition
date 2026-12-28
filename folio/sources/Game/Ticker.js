@@ -38,7 +38,8 @@ export class Ticker
         const elapsedSeconds = elapsed / 1000
         const real = Math.max(0, elapsedSeconds - this.last)
         this.last = elapsedSeconds
-        this.real = Math.min(real, 0.25)
+        // Up to a second: with less, a device that needs longer for an image waited minutes for its start. A tab that was away skips no more than that
+        this.real = Math.min(real, 1)
         this.delta = this.getEven(Math.min(real, this.maxDelta))
         if(this.isFrozen)
         {

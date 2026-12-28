@@ -159,6 +159,8 @@ export class TowPanel
     {
         this.tab = tab
         this.key = null
+        // With the next image: until then the buttons of the tab before are there
+        this.tick = 0
         if(!this.getChosen())
             this.chosen = null
         this.ui.board.hidden = false

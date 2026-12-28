@@ -174,6 +174,8 @@ const elephants = async (kit) =>
             animals.elephants && (animals.elephants.rest = 0)
             const from = { x: spot.lastX ?? spot.x, z: spot.lastZ ?? spot.z }, y = game.terrain.getHeight(from.x + 10, from.z)
             game.physicalVehicle.moveTo({ x: from.x + 10, y: y + 1.4, z: from.z, clone() { return { ...this } } }, Math.PI)
+            // Put down by the test, from a metre and a half: that landing (0.3 s) is not the animal's. With more than 1 the animals would wait
+            trail.run.calm = 1
             trail.keep = trail.tow = () => {}
             felt.length = 0
             let jump = 0, least = Infinity, called = 0, last = null
