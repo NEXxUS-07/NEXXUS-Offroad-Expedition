@@ -171,6 +171,12 @@ const elephants = async (kit) =>
         const spot = animals.kinds.elephant.spots.filter(spot => !spot.isStill && !(spot.size < 0.7)).sort((a, b) => Math.hypot(a.x - position.x, a.z - position.z) - Math.hypot(b.x - position.x, b.z - position.z))[0]
         for(const how of [ 'parked', 'horn', 'towards', 'again' ])
         {
+            // First it ends the way it is on. It rests after that: if it arrived just now, it would not mind this visit
+            test.pads = { brake: 1 }
+            for(let i = 0; i < 120 && animals.elephants?.spot; i++)
+                test.go(0.25)
+            if(animals.elephants?.spot)
+                throw new Error(`Before "${how}": the elephant never arrives`)
             animals.elephants && (animals.elephants.rest = 0)
             const from = { x: spot.lastX ?? spot.x, z: spot.lastZ ?? spot.z }, y = game.terrain.getHeight(from.x + 10, from.z)
             game.physicalVehicle.moveTo({ x: from.x + 10, y: y + 1.4, z: from.z, clone() { return { ...this } } }, Math.PI)

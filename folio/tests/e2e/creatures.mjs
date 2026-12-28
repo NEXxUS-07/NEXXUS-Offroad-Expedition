@@ -18,6 +18,8 @@ export const creatures = async (map) =>
             const spot = spots.find(({ size, isStill, lift, level }) => size > 0.8 && !isStill && !lift && level === undefined)
             if(!feet || !spot || !(name in animals))
                 continue
+            // Calm, and at its place: the view of the kind before may have been so close that this one runs, and in a gallop no foot stands
+            animals.reset()
             // The same as the shader does: where a foot that stands is, from picture to picture
             Object.assign(place, { x: spot.x + 45, z: spot.z })
             let went = 0, slid = 0, last = null
