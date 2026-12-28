@@ -8,9 +8,11 @@ const PREFIX = 'ride-good-', STATE = 'ride-state', PATIENCE = 8000
 const getVersion = (html) => html.match(/assets\/(index-[\w-]+)\.js/)?.[1] ?? null
 const getState = async () => (await (await caches.open(STATE)).match('/ride-state'))?.json().catch(() => null) ?? {}
 const setState = async (state) => (await caches.open(STATE)).put('/ride-state', new Response(JSON.stringify(state)))
-const getKept = async (path) =>
+// Pages that were started from the copy, and which one: all their files have to be of that version, also when the server has a newer one
+const pinned = new Map()
+const getKept = async (path, version = null) =>
 {
-    const { good } = await getState()
+    const good = version ?? (await getState()).good
     if(!good)
         return null
     const cache = await caches.open(PREFIX + good)
@@ -26,6 +28,15 @@ self.addEventListener('activate', event => event.waitUntil((async () =>
     await self.clients.claim()
 })()))
 
+// One after the other: two windows that keep and go back at the same moment would write over each other
+let line = Promise.resolve()
+const inLine = (work) =>
+{
+    const done = line.then(work)
+    line = done.catch(() => {})
+    return done
+}
+
 // The page: from the server, and only when that gives none in time, from the copy
 const getPage = async (event) =>
 {
@@ -40,14 +51,27 @@ const getPage = async (event) =>
         if(getVersion(await answer.clone().text()) === state.bad)
             answer = null
         else
-            await setState({ good: state.good })
+            await inLine(async () => { const now = await getState(); now.bad === state.bad && await setState({ good: now.good }) })
     }
-    return answer && answer.status < 500 ? answer : await getKept('/') ?? answer ?? ask()
+    if(answer && answer.status < 500)
+        return answer
+    const kept = await getKept('/', state.good)
+    if(!kept)
+        return answer ?? ask()
+    event.resultingClientId && pinned.set(event.resultingClientId, state.good)
+    return kept
 }
 
-const getFile = async (request) =>
+// Which copy a page runs on. The worker may have slept meanwhile: while a version is known as bad, every page is one from the copy
+const getPinned = async (id) => pinned.get(id) ?? ((state) => state.bad ? state.good : null)(await getState())
+
+const getFile = async ({ request, clientId }) =>
 {
-    const { pathname, search } = new URL(request.url)
+    const { pathname, search } = new URL(request.url), version = await getPinned(clientId)
+    // The same name can be another file by now
+    const own = version && await getKept(pathname + search, version)
+    if(own)
+        return own
     let answer = null, problem = null
     try { answer = await fetch(request) } catch(error) { problem = error }
     if(answer?.ok || request.signal?.aborted)
@@ -68,7 +92,7 @@ self.addEventListener('fetch', event =>
     if(request.mode === 'navigate')
         pathname === '/' && event.respondWith(getPage(event))
     else if(pathname.startsWith('/world/') && pathname !== '/world/lock.json')
-        event.respondWith(getFile(request))
+        event.respondWith(getFile(event))
 })
 
 // The page ran well for a while: what it used is kept, whole or not at all
@@ -108,9 +132,19 @@ const keep = async ({ version, paths }) =>
     }
     if(isMore)
         return true
+    // It failed somewhere else while it was being kept here
+    if((await getState()).bad === version)
+    {
+        await caches.delete(name)
+        return false
+    }
     await setState({ good: version })
+    // An older copy goes when no window runs on it any more
+    for(const id of [ ...pinned.keys() ])
+        await self.clients.get(id) || pinned.delete(id)
+    const used = new Set([ ...pinned.values() ].map(version => PREFIX + version))
     for(const other of await caches.keys())
-        other.startsWith(PREFIX) && other !== name && await caches.delete(other)
+        other.startsWith(PREFIX) && other !== name && !used.has(other) && await caches.delete(other)
     return true
 }
 
@@ -119,17 +153,17 @@ self.addEventListener('message', event =>
     const { data, ports: [ port ] } = event
     const answer = (work) => event.waitUntil(work.then(value => port?.postMessage(value), error => port?.postMessage({ error: String(error?.message ?? error) })))
     if(data?.type === 'keep')
-        answer(keep(data))
+        answer(inLine(() => keep(data)))
     // It doesn't start: back to the version that did
     else if(data?.type === 'back')
-        answer((async () =>
+        answer(inLine(async () =>
         {
             const { good } = await getState()
-            if(!good || !await getKept('/'))
+            if(!good || !await getKept('/', good))
                 return false
             await setState({ good, bad: data.version })
             return true
-        })())
+        }))
 })
 
 self.addEventListener('push', event => event.waitUntil((async () =>

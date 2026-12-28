@@ -74,7 +74,7 @@ export class Extreme
         this.clear()
         const { trail } = this, course = this.course = run?.mode === 'extreme' ? COURSES[run.map] : null
         this.anchors = []
-        trail.bed.setRows(course?.rows ?? null)
+        trail.bed.setRows(course?.rows ?? trail.aids.rows)
         if(!course)
             return
         // Another name for the ground there, for the dial and the tips

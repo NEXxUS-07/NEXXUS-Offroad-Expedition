@@ -230,7 +230,7 @@ export const cabinPhone = async () =>
 }
 
 // The cabin of a phone with real fingers: two pedals on the glass, the rest on the car itself
-const hands = async (car, map) =>
+export const hands = async (car, map) =>
 {
     const kit = await open({ isPhone: true }), { page, run } = kit, cdp = await page.context().newCDPSession(page), fingers = new Map()
     const send = (type, list = [ ...fingers ]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: list.map(([ id, [ x, y ] ]) => ({ id, x, y })) })

@@ -1,3 +1,5 @@
+import { GearKeys } from './Inputs/GearKeys.js'
+import { NAMES, ORDER } from '../data/screen.js'
 import { Controls } from './Inputs/Controls.js'
 import { Game } from './Game.js'
 import { Quality } from './Quality.js'
@@ -17,6 +19,8 @@ export class Options
         this.setRadio()
         this.setWeather()
         this.setHaptics()
+        this.setAside()
+        this.setGearKeys()
         this.setAssists()
         this.setGhosts()
         this.setRespawn()
@@ -142,6 +146,41 @@ export class Options
     }
 
     // Only where the phone can do it
+    // Only there after a repair, see index.html
+    setAside()
+    {
+        const row = this.element.querySelector('.js-aside-row')
+        row.hidden = !window.hasAside?.()
+        row.querySelector('button').addEventListener('click', () => { if(window.restoreRide()) location.reload() })
+    }
+
+    // Six buttons with the key of each gear. One waits for the next key that is pressed
+    setGearKeys()
+    {
+        const keys = GearKeys.get(), element = this.element.querySelector('.js-gear-keys'), note = this.element.querySelector('.js-gear-keys-note'), usual = note.textContent
+        element.innerHTML = ORDER.map(gear => `<button class="button is-small" data-key="${gear}" aria-label="Key for ${NAMES[gear]}"><small>${gear.replace('-', '−')}</small><span></span></button>`).join('') + '<button class="button is-small" data-key="reset" aria-label="The usual keys">↺</button>'
+        const buttons = [ ...element.children ], show = () =>
+        {
+            for(const button of buttons)
+                if(button.dataset.key !== 'reset')
+                    button.lastChild.textContent = keys.wanted?.gear === button.dataset.key ? '…' : keys.getName(button.dataset.key)
+        }
+        for(const button of buttons)
+            button.addEventListener('click', () =>
+            {
+                button.blur()
+                note.textContent = usual
+                if(button.dataset.key === 'reset')
+                    return keys.reset()
+                keys.ask(button.dataset.key, (why) => { note.textContent = why ?? usual; show() })
+                note.textContent = 'Press a key'
+                show()
+            })
+        keys.events.on('change', show)
+        this.game.menu.items.get('options').events.on('close', () => { keys.stop() })
+        show()
+    }
+
     setHaptics()
     {
         const { haptics } = this.game

@@ -6,7 +6,7 @@ import { WORLDS } from '../Worlds/Worlds.js'
 import { Crown } from './Crown.js'
 import { Drag } from './Drag.js'
 import { Moto } from './Moto.js'
-import { isJump, Lead } from './Lead.js'
+import { getSent, isJump, Lead } from './Lead.js'
 import { Voice } from './Voice.js'
 import { MOTO_PLACES } from '../Worlds/places.js'
 import { WORLD_NAMES } from '../../data/championship.js'
@@ -20,7 +20,7 @@ import { Link } from './Link.js'
 import { FriendsList } from './FriendsList.js'
 import { getName, SCAN } from './names.js'
 import { Plates } from './Plates.js'
-import { getSeat, keepSeat } from './Seat.js'
+import { getSeat, getSeatDrive, keepSeat, takeSeat } from './Seat.js'
 import { Watch } from './Watch.js'
 
 const COLOURS = [ '#ff5a3c', '#3aa0ff', '#ffc52e', '#b46bff', '#29c7a0', '#ff6fb1', '#f5f0e6', '#7bd13b' ]
@@ -318,7 +318,7 @@ export class Party
         }
         catch(error)
         {
-            this.ui.error.textContent = error.status ? error.message : 'No answer. Check the connection and try again.'
+            this.ui.error.textContent = error.isLeft ? '' : error.status ? error.message : 'No answer. Check the connection and try again.'
         }
         this.isJoining = false
         this.element.classList.remove('is-busy')
@@ -575,12 +575,11 @@ export class Party
     // Every two seconds: the room, and the place on the trail
     keepPlace()
     {
-        const { me } = this.link, { trail } = this.game.world, { run } = trail
-        // At the start of a drive the last place still counts
-        if(!me || run?.isTogether && run.state !== 'running')
+        const { me } = this.link, { trail } = this.game.world
+        if(!me)
             return
-        const drive = run?.isTogether && run.state === 'running' && { map: run.map, stage: run.stage, mode: run.mode, isNight: run.isNight, seed: run.seed, at: Math.round(Math.max(run.keep, trail.metres)), time: Math.round(run.time), fuel: +trail.fuel.toFixed(3), car: trail.records.choice.car, was: trail.getStore() }
-        keepSeat({ room: me.room, name: me.name, drive: drive || null })
+        const drive = getSeatDrive(trail.run, this.game.worlds?.isMoving, (run) => ({ map: run.map, stage: run.stage, mode: run.mode, isNight: run.isNight, seed: run.seed, at: Math.round(Math.max(run.keep, trail.metres)), time: Math.round(run.time), fuel: +trail.fuel.toFixed(3), car: trail.records.choice.car, was: trail.getStore() }))
+        drive !== undefined && keepSeat({ room: me.room, name: me.name, drive })
     }
 
     // Asks once after the page was opened again
@@ -590,16 +589,17 @@ export class Party
         if(!seat || this.isOn)
             return
         const map = seat.drive && MAPS[seat.drive.map]
-        this.invite(map ? `You were disconnected in ${map.title}, ${(seat.drive.at / 1000).toFixed(1)} km` : `You were disconnected from room ${seat.room}`, 'Rejoin', () => { this.rejoin(seat) }, 30, () => { keepSeat(null) })
+        this.invite(map ? `You were disconnected in ${map.title}, ${(seat.drive.at / 1000).toFixed(1)} km` : `You were disconnected from room ${seat.room}`, 'Rejoin', () => { this.rejoin(seat) }, 30, () => { keepSeat(null, seat.key) })
         this.element.querySelector('.invite')?.classList.add('is-lost')
     }
 
-    async rejoin({ room, name, drive })
+    async rejoin({ room, name, drive, key })
     {
         this.ui.name.value ||= name
         await this.join({ room })
         if(!this.isOn)
             return this.alert('Not connected', this.ui.error.textContent, 'lost', 5)
+        takeSeat({ room, name, drive }, key)
         const { trail } = this.game.world
         if(!drive || !MAPS[drive.map] || trail.run)
             return
@@ -762,7 +762,9 @@ export class Party
                 this.lose(other)
         if(isSlow && last?.position.distanceTo(position) < 0.05 && rider.isKnown)
             return
-        this.addSample(rider, position, quaternion.normalize(), isSlow ? LATE_SLOW : null, isSlow ? null : data.getUint16(22), age)
+        // Overtaken on the way: its lights and its car are old too
+        if(!this.addSample(rider, position, quaternion.normalize(), isSlow ? LATE_SLOW : null, isSlow ? null : data.getUint16(22), age))
+            return
         rider.isFlying = !!(values[7] & FLYING)
         rider.lights = values[7]
         this.setTruck(rider, values[7] & TRUCK ? NAMES[values[7] >> 2 & 3] : null)
@@ -774,6 +776,7 @@ export class Party
     {
         rider.isKnown = false
         rider.samples.length = 0
+        rider.clock = null
         rider.mesh.visible = rider.emoji.label.visible = false
         this.plates.hide(rider.plate)
         rider.car?.setVisible(false)
@@ -793,34 +796,11 @@ export class Party
             loadCars(name).catch(() => {}).then(() => { if(rider.isTruck === name && !rider.car && getCar(name, '-far') && this.riders.get(rider.id) === rider) rider.car = new OtherCar(name, PAINTS[rider.look] ?? rider.tint, !this.game.quality.isMobile) })
     }
 
-    // By the clock of the sender: the network delivers unevenly, but the drive was even. In seconds of this device, null when it
-    // comes after a newer one
-    getSent(rider, stamp)
-    {
-        const now = performance.now(), clock = rider.clock ??= { stamp, sent: 0, offset: Infinity, spread: 0, gap: 66 }
-        const step = (stamp - clock.stamp) & 65535
-        if(step > 32768)
-            return null
-        clock.stamp = stamp
-        clock.sent += step
-        const offset = now - clock.sent
-        // The fastest way counts. A bit of patience, as two clocks never run the same
-        if(offset < clock.offset || offset - clock.offset > 1500)
-            clock.offset = offset
-        else
-            clock.offset += (offset - clock.offset) * 0.004
-        clock.spread = Math.max(offset - clock.offset, clock.spread * 0.985)
-        clock.gap += (clamp(step, 16, 200) - clock.gap) * 0.05
-        const late = clamp((clock.gap * 1.6 + clock.spread) / 1000 + 0.015, 0.07, 0.4)
-        rider.late = rider.late > 0.6 || !rider.late ? late : rider.late + (late - rider.late) * 0.06
-        return (clock.sent + clock.offset) / 1000
-    }
-
     addSample(rider, position, quaternion, late = LATE, stamp = null, age = 0)
     {
-        const time = stamp === null ? performance.now() / 1000 - age : this.getSent(rider, stamp), { samples } = rider
+        const time = stamp === null ? performance.now() / 1000 - age : getSent(rider, stamp, performance.now()), { samples } = rider
         if(time === null)
-            return
+            return false
         // The first one after the other way
         while(samples.length && samples.at(- 1).time >= time)
             samples.pop()
@@ -830,6 +810,7 @@ export class Party
         if(stamp === null)
             rider.late = late
         rider.isKnown = true
+        return true
     }
 
     updateRider(rider, delta)
@@ -867,7 +848,7 @@ export class Party
                 if(way > 0.01 && way < 2 && !isJump(before, a))
                     goal.addScaledVector((this.way ??= new THREE.Vector3()).subVectors(a.position, before.position), clamp(time - a.time, 0, GUESS) / way)
             }
-            else if(isJump(a, b))
+            else if(isJump(a, b, before))
             {
                 goal.copy(b.position)
                 turn.copy(b.quaternion)
@@ -876,7 +857,7 @@ export class Party
             {
                 // A curve through the positions: straight pieces would shake at every corner
                 const span = b.time - a.time, k = clamp((time - a.time) / span, 0, 1), k2 = k * k, k3 = k2 * k, after = samples[index + 2]
-                const from = before && a.time - before.time < span * 3 && !isJump(before, a) ? before : a, to = after && after.time - b.time < span * 3 && !isJump(b, after) ? after : b
+                const from = before && a.time - before.time < span * 3 && !isJump(before, a) ? before : a, to = after && after.time - b.time < span * 3 && !isJump(b, after, a) ? after : b
                 const start = span / (b.time - from.time), end = span / (to.time - a.time)
                 for(const axis of [ 'x', 'y', 'z' ])
                 {

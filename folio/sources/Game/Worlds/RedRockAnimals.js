@@ -30,12 +30,12 @@ export class RedRockAnimals extends LandAnimals
         this.runners = {}
     }
 
-    ram(...p) { return this.walk(...p, { pace: 0.6, path: 4, shy: 10, run: 9 }) }
+    ram(spot, time, delta, terrain) { return this.walk(spot, time, delta, terrain, { pace: 0.6, path: 4, shy: 10, run: 9 }) }
 
-    coyote(...p) { return this.walk(...p, { pace: 1.2, path: 9, shy: 12, run: 10 }) }
+    coyote(spot, time, delta, terrain) { return this.walk(spot, time, delta, terrain, { pace: 1.2, path: 9, shy: 12, run: 10 }) }
 
     // Lies still, then it is gone
-    lizard(...p) { return this.walk(...p, { pace: 0.25, path: 1.2, shy: 5, run: 6, step: 14 }) }
+    lizard(spot, time, delta, terrain) { return this.walk(spot, time, delta, terrain, { pace: 0.25, path: 1.2, shy: 5, run: 6, step: 14 }) }
 
     vulture(...p) { return { ...this.fly(...p, { high: 17, beat: 0.9 }), open: 1, beat: Math.sin(p[1] * 0.7) * 0.5 + 0.4 } }
 }

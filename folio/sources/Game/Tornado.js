@@ -46,9 +46,14 @@ export class Tornado
 
     setPath()
     {
+        // Its file didn't come: no storm goes over the island, all the rest is there
+        const model = this.game.resources.tornadoPathReferencesModel
+        this.path = null
+        if(!model)
+            return
         const points = []
 
-        const children = [...this.game.resources.tornadoPathReferencesModel.scene.children]
+        const children = [...model.scene.children]
         children.sort((a, b) =>
         {
             if ( a.name < b.name )
@@ -142,7 +147,7 @@ export class Tornado
 
     start()
     {
-        if(this.running)
+        if(this.running || !this.path)
             return
 
         // Move to position to prevent easing

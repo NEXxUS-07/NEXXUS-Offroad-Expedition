@@ -1,3 +1,5 @@
+import { Points } from './Recovery/Points.js'
+import { getRefusal } from '../../data/screen.js'
 import { makeRope, RopeView } from './Recovery/RopeView.js'
 import * as THREE from 'three/webgpu'
 import { vec4 } from 'three/tsl'
@@ -141,6 +143,7 @@ export class Trail
         this.truck = new Truck()
         this.kit = new CarKit(this)
         this.gates = new TrailGates(this)
+        this.aids = new Points(this)
         this.extreme = new Extreme(this)
         this.choice = new RideChoice(this)
         this.hazards = new Hazards(this)
@@ -431,13 +434,22 @@ export class Trail
         return REACH
     }
 
-    setGear(gear)
+    // "isOne": one touch or one key, not a hand on the lever that feels its way. Reverse at speed is refused then, and the lever stays
+    setGear(gear, isOne = false)
     {
         if(!gear || gear === this.gear)
-            return
+            return false
+        const why = isOne ? getRefusal({ gear, kmh: this.game.physicalVehicle.forwardSpeed * 7.2 }) : null
+        if(why)
+        {
+            this.refused = { gear, why, time: performance.now() }
+            return false
+        }
+        this.refused = null
         this.gear = gear
         this.nextLever = 0
         // The lever itself is heard in CabinSounds.js
+        return true
     }
 
     changeGear()
@@ -627,19 +639,20 @@ export class Trail
 
     // What one tyre stands on. The front ones are in the mud before the rear ones
     // Of the way, eased from one ground to the next. What the tyre touches comes later, see getGround()
-    getBase(wheel, ahead)
+    getBase(wheel)
     {
-        const { run, way } = this.now, { settings, rain, isOn } = this.now
-        const metres = this.metres + ahead * way
+        const { run, along, settings, rain, isOn } = this.now, { hub } = wheel, { position } = this.game.physicalVehicle
+        // Across the track the left wheels can be on ice and the right ones on earth: each asks for its own place
+        const metres = this.metres + (hub.x - position.x) * along.x + (hub.z - position.z) * along.z
         const part = isOn ? this.data.parts.find(([ , from, to ]) => metres >= from && metres <= to) : null
         // A ford has dry banks: only a wheel in the water stands on the bed of the river
-        const isIn = wheel.wet > 0.02, own = run && this.extreme.course ? this.extreme.getKind(metres, wheel.hub) : null, name = own ?? (part ? KINDS[part[0]] : isOn && this.map.isRound && metres > this.length * 0.94 ? 'snow' : this.map.ground ?? 'dirt'), kind = name === 'water' && !isIn ? 'gravel' : name
+        const isIn = wheel.wet > 0.02, line = run ? this.aids.getLine(metres, wheel.hub) : null, own = run && this.extreme.course ? this.extreme.getKind(metres, wheel.hub) : line ? line.kind : null, name = own ?? (part ? KINDS[part[0]] : isOn && this.map.isRound && metres > this.length * 0.94 ? 'snow' : this.map.ground ?? 'dirt'), kind = name === 'water' && !isIn ? 'gravel' : name
         const surface = GROUNDS[kind], match = 1 - Math.min(1, Math.abs(this.psi - surface.psi) / 13)
         const wet = 1 - rain * (surface.deep ? 0.12 : 0.06)
         // Mud fills the tread and is thrown out again by a wheel that turns fast. After a ford the rubber is wet for some seconds
         const { delta } = this.now, isMuddy = kind === 'mud' || kind === 'swamp', turns = Math.min(8, Math.abs(wheel.spin))
         wheel.clog = clamp((wheel.clog ?? 0) + (isMuddy ? 0.1 * Math.min(1, turns) : - 0.05 * turns) * delta - Math.max(0, turns - 3.5) * 0.09 * delta, 0, 1)
-        wheel.damp = clamp((wheel.damp ?? 0) + (isIn ? 1.5 : - 0.11) * delta, 0, 1)
+        wheel.damp = clamp((wheel.damp ?? 0) + (isIn || line?.isWet ? 1.5 : - 0.11) * delta, 0, 1)
         const slick = run ? (1 - wheel.clog * (isMuddy ? 0.1 : 0.16)) * (1 - wheel.damp * (kind === 'rock' || kind === 'slope' || kind === 'wood' ? 0.13 : 0.04)) : 1
         // No ground is the same everywhere: firm and greasy patches, so the four tyres never hold alike
         const { x, z } = wheel.point, patch = run ? (Math.sin(x * 1.13 + Math.sin(z * 0.71) * 2) * Math.sin(z * 1.27 + Math.sin(x * 0.83) * 2)) * (0.05 + surface.deep * 0.11) : 0
@@ -707,9 +720,10 @@ export class Trail
         this.psi += clamp(this.goal - this.psi, - 3.6 * delta * pump, 2.6 * delta * pump)
 
         const { points, index } = this, a = points[Math.max(0, index - 1)], b = points[Math.min(points.length - 1, index + 1)]
-        const way = Math.sign((b[0] - a[0]) * forward.x + (b[1] - a[1]) * forward.z) || 1
-        const weakness = this.weakness
-        this.now = { weakness, level: run ? this.getLevel() : 0, run, way, settings, delta, rain: this.hazards.rain, isOn: isOn || !!run }
+        const weakness = this.weakness, long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, { along = {} } = this.now ?? {}
+        along.x = (b[0] - a[0]) / long
+        along.z = (b[1] - a[1]) / long
+        this.now = { weakness, level: run ? this.getLevel() : 0, run, along, settings, delta, rain: this.hazards.rain, isOn: isOn || !!run }
         // In a gear and without gas the car stands, also on a slope. Not at its own winch that pulls. The rope of a friend opens neither the
         // box nor a brake: hooking on is no order to roll
         const isPulled = this.winch.isOn && this.winch.load > 0.02 || this.other.isOn && this.other.load > 0.02
@@ -724,7 +738,7 @@ export class Trail
         car.items.forEach((wheel, i) => { wheel.worn = this.getWorn(i, axle) })
         car.update({
             train, rain: run ? this.hazards.rain : 0,
-            getBase: (wheel, ahead) => this.getBase(wheel, ahead), getGround: (wheel) => this.getGround(wheel), getWater: () => this.getWater(), psi: run ? this.psi : 24,
+            getBase: (wheel) => this.getBase(wheel), getGround: (wheel) => this.getGround(wheel), getWater: () => this.getWater(), psi: run ? this.psi : 24,
             // A bent track rod pulls to one side
             turn: settings.turn * 1.15, pull: run ? weakness.pull + car.items.reduce((sum, wheel) => sum + (wheel.isFlat ? wheel.side * (wheel.isFront ? 0.1 : 0.04) : 0), 0) : 0,
             locks: this.locks, lsd: 0.03 * locker,
@@ -942,7 +956,8 @@ export class Trail
     // Of the map, and the orange stakes of a course
     get anchors()
     {
-        return this.extreme.anchors?.length ? [ ...this.map.anchors, ...this.extreme.anchors ] : this.map.anchors
+        const own = this.extreme.anchors?.length ? this.extreme.anchors : this.aids.anchors
+        return own.length ? [ ...this.map.anchors, ...own ] : this.map.anchors
     }
 
     // The furthest tree, rock or friend the rope reaches, more or less ahead
@@ -1480,6 +1495,7 @@ export class Trail
             }
             this.rutted = map
             this.setMap(map)
+            this.aids.build(run)
             this.extreme.build(run)
             this.hazards.reset(seed)
             this.hazards.skipTo(at === null ? run.from : at + 14)
@@ -1556,7 +1572,6 @@ export class Trail
     // Chosen, but not started: the network and the graphics card begin already
     prepare(map, car)
     {
-        this.game.worlds.isCovered = true
         clearTimeout(this.preparing)
         this.preparing = setTimeout(() =>
         {
@@ -1627,6 +1642,7 @@ export class Trail
             return
         // Whoever leaves in the middle has given up
         this.extreme.note('left')
+        this.aids.build(null)
         this.extreme.build(null)
         this.data = this.map.data
         this.lesson.stop()
@@ -2107,6 +2123,7 @@ export class Trail
         this.truck.update(delta)
         this.bed.update()
         this.extreme.update()
+        this.aids.update()
         this.looseStones.update()
         this.roadside.update()
         this.repair.update(delta)

@@ -3,7 +3,7 @@ import { Game } from '../Game.js'
 import { lerp } from '../utilities/maths.js'
 import { buildStone, getScanMaterial, whenScans } from './Scans.js'
 
-const COUNT = [ 5, 9 ], AHEAD = 26, BEHIND = 9         // Metres of the trail
+const COUNT = 9, AHEAD = 26, BEHIND = 9                // Metres of the trail. As many on a phone: a stone that is only there on a laptop is another trail
 const EVERY = 4.5                                       // Metres from one that may lie there to the next
 const DENSE = 1.1                                       // Tonnes of a cubic metre in the units of the physics: 2.5 is a car
 const PLACES = { rock: 0.55, slope: 0.4, gravel: 0.45, dirt: 0.16, water: 0.2, sand: 0.08 }
@@ -27,7 +27,7 @@ export class LooseStones
 
     build()
     {
-        const { game: { quality, scene } } = this, most = COUNT[quality.isMobile ? 0 : 1]
+        const { game: { quality, scene } } = this, most = COUNT
         this.mesh?.removeFromParent()
         this.mesh?.geometry.dispose()
         const geometry = buildStone('pale', { peak: 'peak', amazon: 'jungle', safari: 'savanna', redrock: 'redrock' }[this.map])
@@ -93,15 +93,22 @@ export class LooseStones
         }
         if(!this.isReady || !trail.bed.isOn)
             return
-        if(this.at === null || this.at === undefined || Math.abs(metres - this.at) > 1.5)
+        // Whoever turned round finds them on the way back too. Across the trail the way stays as it was
+        const { along } = trail.now ?? {}, { forward } = this.game.physicalVehicle, turned = along ? along.x * forward.x + along.z * forward.z : 1, way = Math.abs(turned) > 0.3 ? Math.sign(turned) : this.way ?? 1
+        if(this.at === null || this.at === undefined || Math.abs(metres - this.at) > 1.5 || way !== this.way)
         {
             this.at = metres
+            this.way = way
             for(const item of items)
-                if(item.row !== null && (item.metres < metres - BEHIND || item.metres > metres + AHEAD + 8))
+                if(item.row !== null && ((item.metres - metres) * way < - BEHIND || (item.metres - metres) * way > AHEAD + 8))
                     this.free(item)
-            const from = Math.max(6, Math.ceil((metres + 5) / EVERY)), to = Math.min(Math.floor((metres + AHEAD) / EVERY), Math.floor(trail.length / EVERY) - 3)
-            for(let row = from; row <= to; row++)
+            // The nearest first
+            const near = Math.ceil((metres * way + 5) / EVERY), far = Math.floor((metres * way + AHEAD) / EVERY), last = Math.floor(trail.length / EVERY) - 3
+            for(let at = near; at <= far; at++)
             {
+                const row = at * way
+                if(row < 6 / EVERY || row > last)
+                    continue
                 if(rows.has(row) || chance(row, 6) > (PLACES[trail.bed.getKind((row + 0.5) * EVERY)] ?? 0))
                     continue
                 const item = items.find(item => item.row === null)

@@ -102,6 +102,11 @@ export class ResourcesLoader
             {
                 this.game.core.errors.add('asset', `Could not load ${_file[1]}`)
                 // A picture that never comes is a plain grey one, so that everything else goes on
+                if(_file[4] === 'optional')
+                {
+                    loadedResources[_file[0]] = null
+                    return progress()
+                }
                 if(_file[2] !== 'texture')
                     return reject(new Error(`Could not load ${_file[1]}`))
                 const canvas = document.createElement('canvas'), context = canvas.getContext('2d')

@@ -1020,13 +1020,17 @@ html.is-in-car:not(.is-mode-touch) .minimap
         width 38px
         height 38px
 
-    .camera:not(.drone):not(.photo-button):not(.garage-button):not(.plane-button)
+    .camera:not(.drone):not(.photo-button):not(.garage-button):not(.plane-button):not(.seat-button)
         left calc(var(--size) * 0.64)
         top calc(var(--size) * -0.17)
 
     .drone
         left calc(var(--size) * 0.9)
         top calc(var(--size) * 0.06)
+
+    .seat-button
+        left calc(var(--size) * 1.03)
+        top calc(var(--size) * 0.38)
 
     .fps
         left calc(var(--size) * 0.88)
@@ -2269,3 +2273,177 @@ html.is-cockpit-clean
 @media (prefers-reduced-motion: reduce)
     html.is-cockpit-clean .cockpit .cluster .gate b.is-on
         animation none
+
+// The gears for the mouse and the keys in the seat, and the screen of the dashboard in the size of a finger
+.cockpit .gear-pad
+    pane()
+    position absolute
+    right calc(12px + env(safe-area-inset-right))
+    bottom calc(12px + env(safe-area-inset-bottom))
+    width 112px
+    padding 6px
+    box-sizing border-box
+    border-radius 14px
+    pointer-events auto
+
+    &[hidden]
+        display none
+
+    .tabs, .status
+        display none
+
+    .gears
+        display grid
+        grid-template-columns 1fr 1fr
+        gap 4px
+
+    button
+        display flex
+        align-items center
+        justify-content center
+        gap 5px
+        min-height 32px
+        padding 0
+        border none
+        border-radius 9px
+        background #00000073
+        color var(--cream)
+        font-size 15px
+        transition background 0.12s, color 0.12s
+
+        kbd
+            min-width 12px
+            padding 0
+            border none
+            background none
+            box-shadow none
+            font inherit
+            font-size 11px
+            color var(--amber)
+
+        &:hover
+            background #ff950033
+
+        &[aria-pressed=true]
+            background var(--amber)
+            color #1d1208
+            text-shadow none
+
+            kbd
+                color inherit
+
+        &.is-refused
+            background #e0402c
+            color #ffffff
+
+    p
+        display flex
+        align-items center
+        margin 0
+
+    .real
+        justify-content space-between
+        padding 6px 4px 1px
+        font-size 13px
+        white-space nowrap
+
+        small
+            font-size 11px
+
+            &.is-loud
+                color #ff8a6a
+
+    // Three rows of 44 pixels, and the tabs beside them
+    &.is-copy
+        right calc(12px + env(safe-area-inset-right))
+        bottom calc(112px + env(safe-area-inset-bottom))
+        display grid
+        grid-template-columns 44px 152px
+        gap 5px
+        width auto
+        background #141414eb
+
+        .tabs
+            display grid
+            grid-template-rows repeat(3, 44px)
+            gap 4px
+
+        .tabs svg, .status svg
+            width 24px
+            height 24px
+            color inherit
+            stroke currentColor
+            filter none
+
+        button
+            min-height 44px
+            font-size 18px
+
+        .gears kbd
+            display none
+
+        .real
+            grid-column 1 / -1
+            padding 0 6px 1px
+
+        &[data-tab=status]
+            .gears, .real
+                display none
+
+            .status
+                display grid
+                grid-template-columns 1fr 1fr
+                grid-template-rows 44px 1fr 1fr
+                gap 4px
+
+        .status p
+            flex-wrap wrap
+            align-content center
+            column-gap 3px
+            padding 0 5px
+            border-radius 9px
+            background #00000073
+            font-size 14px
+            line-height 1.15
+
+            svg
+                width 13px
+                height 13px
+                flex none
+
+            small
+                font-size 11px
+                letter-spacing -0.2px
+
+            b
+                flex-basis 100%
+
+            &[data-tone=worn] b
+                color #ffb04a
+
+            &[data-tone=bad] b
+                color #ff6a55
+
+            &[data-tone=none] b
+                color #a9adb5
+                font-size 12px
+
+        .whole
+            grid-column 1 / -1
+            justify-content space-between
+
+            b
+                flex-basis auto
+                font-size 24px
+
+// It is there twice otherwise
+html.has-gear-copy .cockpit .cluster .shifter
+    visibility hidden
+
+.gear-keys
+    .button
+        margin 2px
+
+        small
+            margin-right 5px
+            opacity 0.7

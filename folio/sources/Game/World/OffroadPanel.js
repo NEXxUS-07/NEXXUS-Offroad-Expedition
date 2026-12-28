@@ -350,6 +350,9 @@ export class OffroadPanel
         {
             if(this.call !== call)
                 return clearInterval(this.clock)
+            // The garage was closed: that is a no
+            if(!this.isOpen)
+                return this.leave(false)
             const left = Math.ceil((end - performance.now()) / 1000)
             this.garage.querySelector('.go').textContent = `Drive  ${Math.max(0, left)}`
             left <= 0 && this.leave(true)

@@ -60,7 +60,7 @@ export class TrailBed
         this.queue = []
         this.at = { x: Infinity, z: 0 }
         this.map = null
-        this.rows = null            // Of a course, see data/extreme.js
+        this.rows = null            // Of a course or a point, see data/extreme.js and data/recovery.js
         this.isOn = false
         this.object = new THREE.Object3D()
     }
@@ -198,7 +198,7 @@ export class TrailBed
         this.at.x = Infinity
     }
 
-    placeRow({ kind, metres, high, gap = 0 }, n)
+    placeRow({ kind, metres, high, gap = 0, sides = [ - 1.65, - 0.55, 0.55, 1.65 ] }, n)
     {
         const at = `row${n}`
         if(this.lines.has(at))
@@ -206,7 +206,7 @@ export class TrailBed
         const here = this.trail.getPlace(metres, 0)
         this.lines.set(at, [ here.x, here.z ])
         if(kind === 'step')
-            for(const [ i, side ] of [ - 1.65, - 0.55, 0.55, 1.65 ].entries())
+            for(const [ i, side ] of sides.entries())
                 this.addBoulder(metres + (chance(n, i, 1) - 0.5) * 0.3, side, 0.66 + chance(n, i, 2) * 0.12, high * (0.88 + chance(n, i, 3) * 0.2), n * 16 + i)
         else if(kind === 'notch')
             for(const [ i, side ] of [ - 1, 1 ].entries())

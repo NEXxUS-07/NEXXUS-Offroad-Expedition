@@ -1,4 +1,5 @@
 const SAFE = 'ride-safe', TRIES = 'ride-rescued'
+const GOOD = 5 * 60                    // Seconds of a good ride until the failures before it don't count any more
 const LONG = 3 * 24 * 3600 * 1000       // The simpler way of drawing stays that long, then the other one gets a new chance
 
 /**
@@ -23,6 +24,20 @@ export class Rescue
             return device.lost.then(({ message }) => { lost(message) })
         const before = renderer.onDeviceLost
         renderer.onDeviceLost = (info) => { before.call(renderer, info); lost(info.message) }
+    }
+
+    // The game runs. An evening with one failure every hour is no broken start
+    static run(notifications)
+    {
+        window.isRidePlain && notifications.show('<div class="top"><div class="title">Started without your saves</div></div><div class="bottom"><div class="description">They are all still there. Load the page again to ride with them</div></div>', '', 12, null, 'plain')
+        let seconds = 0
+        const timer = setInterval(() =>
+        {
+            if(document.hidden || ++ seconds < GOOD)
+                return
+            clearInterval(timer)
+            try { for(const key of [ TRIES, 'ride-repaired' ]) sessionStorage.removeItem(key) } catch(error) { console.warn('No storage', error.message) }
+        }, 1000)
     }
 
     static start(text = '')

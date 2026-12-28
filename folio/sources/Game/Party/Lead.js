@@ -8,10 +8,43 @@ const up = new THREE.Vector3(0, 1, 0), way = new THREE.Vector3(), turn = new THR
  * Put somewhere else, back at a checkpoint: nobody drives that fast. It is there at once. Seen as a drive its solid car would shoot
  * past the place and into whoever stands there
  */
-export const isJump = (a, b) =>
+// With the one "before" it is known how fast it was: a car wins at most 12 m/s in a second. So a short way back is seen also when news got lost
+export const isJump = (a, b, before = null) =>
 {
-    const way = a.position.distanceTo(b.position)
-    return way > 25 || way > 6 && way > Math.abs(b.time - a.time) * 120
+    const way = a.position.distanceTo(b.position), span = Math.abs(b.time - a.time), past = before ? a.time - before.time : 0
+    if(way > 25 || way > 6 && way > span * 120)
+        return true
+    if(way <= 6 || past < 0.01 || past > 2 || isJump(before, a))
+        return false
+    return way > before.position.distanceTo(a.position) / past * span + 3 + 12 * span
+}
+
+/**
+ * By the clock of the sender: the network delivers unevenly, but the drive was even. In seconds of this device, null when it comes after a
+ * newer one. The stamp goes around every 65 seconds: after half of that without news nobody knows what is older, so it begins again
+ */
+export const getSent = (rider, stamp, now) =>
+{
+    if(rider.clock && now - rider.clock.heard > 20000)
+        rider.clock = null
+    const clock = rider.clock ??= { stamp, sent: 0, offset: Infinity, spread: 0, gap: 66 }
+    clock.heard = now
+    const step = (stamp - clock.stamp) & 65535
+    if(step > 32768)
+        return null
+    clock.stamp = stamp
+    clock.sent += step
+    const offset = now - clock.sent
+    // The fastest way counts. A bit of patience, as two clocks never run the same
+    if(offset < clock.offset || offset - clock.offset > 1500)
+        clock.offset = offset
+    else
+        clock.offset += (offset - clock.offset) * 0.004
+    clock.spread = Math.max(offset - clock.offset, clock.spread * 0.985)
+    clock.gap += (clamp(step, 16, 200) - clock.gap) * 0.05
+    const late = clamp((clock.gap * 1.6 + clock.spread) / 1000 + 0.015, 0.07, 0.4)
+    rider.late = rider.late > 0.6 || !rider.late ? late : rider.late + (late - rider.late) * 0.06
+    return (clock.sent + clock.offset) / 1000
 }
 
 /**

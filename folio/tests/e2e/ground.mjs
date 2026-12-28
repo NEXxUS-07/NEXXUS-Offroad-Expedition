@@ -100,6 +100,127 @@ export const grades = async (car) =>
 }
 
 /**
+ * What "grades" leaves out: reverse on every hill, every gear across the hill, dry and wet, and the same drive in pictures of 1/30, 1/60 and 1/120 s
+ */
+export const slopes = async (car) =>
+{
+    const kit = await open({ width: 200, height: 120 }), G = 9.81
+    await kit.trail('peak', { car })
+    const o = await kit.run((GRADES) =>
+    {
+        const { trail } = game.world, vehicle = game.physicalVehicle, { body } = vehicle.chassis.physical, o = { reverse: [], side: [], rates: [] }
+        const gear = (name) => { trail.gear = name; trail.box.reset() }
+        trail.assists.hold = false
+        for(const grade of GRADES)
+            for(const grip of [ 0.9, 0.42 ])
+            {
+                test.floor(grade, grip)
+                gear('R')
+                // On the brake first, then everything it has: with half the gas it rolls down a steep one, as it should
+                test.pads = { brake: 1 }
+                test.go(1)
+                test.pads = { go: 1 }
+                test.go(3)
+                o.reverse.push({ grade, grip, speed: vehicle.forwardSpeed, isFine: test.isFine(), up: vehicle.upward.y })
+            }
+        for(const pitch of [ 5, 10, 15, 20, 30, 40 ])
+            for(const grip of [ 0.9, 0.42 ])
+                for(const way of [ 1, - 1 ])
+                    for(const name of [ 'N', 'R', 'L-', 'L', 'L+' ])
+                    {
+                        const a = pitch * Math.PI / 360, s = Math.sin(way * Math.PI / 4), c = Math.cos(Math.PI / 4)
+                        test.floor(pitch, grip)
+                        body.setRotation({ x: - Math.sin(a) * s, y: Math.cos(a) * s, z: Math.sin(a) * c, w: Math.cos(a) * c }, true)
+                        vehicle.quaternion.copy(body.rotation())
+                        trail.settle()
+                        gear(name)
+                        test.go(0.8)
+                        const { x, y } = vehicle.position
+                        let most = 0
+                        test.go(1.6, () => { const v = body.linvel(); most = Math.max(most, Math.hypot(v.x, v.y)) })
+                        o.side.push({ pitch, grip, way, name, down: Math.hypot(vehicle.position.x - x, vehicle.position.y - y), most, up: vehicle.upward.y, isFine: test.isFine() })
+                    }
+        for(const [ grade, name, go ] of [ [ 0, 'L', 0.4 ], [ 12, 'L', 0.5 ], [ - 12, 'L-', 0 ], [ - 15, 'N', 0 ], [ 0, 'R', 0.4 ] ])
+            o.rates.push({ grade, name, ways: [ 30, 60, 120 ].map((rate) => { test.floor(grade); gear(name); test.go(0.6); const { x } = vehicle.position; test.pads = { go }; test.go(3, null, rate); return vehicle.position.x - x }) })
+        return o
+    }, GRADES)
+    for(const item of o.reverse)
+    {
+        const { grade, grip, speed, isFine, up } = item, a = grade * Math.PI / 180, name = `${car} R ${JSON.stringify(item)}`
+        assert.ok(isFine && up > 0.6, name)
+        // Up to about here the tyres hold: backwards it goes. On steeper ones never faster than it falls. Half a second of the game is one of the physics
+        Math.tan(- a) < grip * 0.6 && assert.ok(speed < 0, name)
+        assert.ok(Math.abs(speed) <= G * 8 * (Math.abs(Math.sin(a)) + grip) * 1.05, name)
+    }
+    for(const item of o.side)
+    {
+        const { pitch, grip, down, most, up, isFine } = item, tan = Math.tan(pitch * Math.PI / 180), name = `${car} across ${JSON.stringify(item)}`
+        assert.ok(isFine, name)
+        assert.ok(most <= G * 4.8 * Math.sin(pitch * Math.PI / 180) * 1.03 + 0.3, name)
+        // Holds well below what the tyres can, slides well above it
+        tan < grip * 0.6 && assert.ok(down < 0.4 && up > 0.75, name)
+        tan > grip * 1.3 && assert.ok(down > 0.3, name)
+    }
+    for(const { grade, name, ways } of o.rates)
+        assert.ok(ways.every(way => Math.abs(way - ways[1]) <= Math.abs(ways[1]) * 0.03 + 0.05), `${car} ${name} ${grade}: ${ways}`)
+    kit.note = `${o.reverse.length} times back, ${o.side.length} across. 30/60/120: ${o.rates.map(({ grade, name, ways }) => `${name} ${grade}: ${ways.map(way => way.toFixed(2)).join('/')} m`).join(', ')}`
+    return kit
+}
+
+/**
+ * What the physics engine may bring back from a ray: a direction of no length, or one that is no number. The car drives on and the recovery is not
+ * needed, and with good ones each number is the same as before
+ */
+export const normals = async () =>
+{
+    const kit = await open({ width: 200, height: 120 }), out = []
+    await kit.trail('peak', { car: 'ridge' })
+    for(const how of [ 'good', 'zero', 'nan', 'far', 'stone' ])
+        out.push(await kit.run((how) =>
+        {
+            const { trail } = game.world, vehicle = game.physicalVehicle, { world } = game.physics, { guard } = game.core, before = guard.numbers.places
+            const turn = { x: 0, y: 0, z: 0 }, nan = { x: NaN, y: NaN, z: NaN }
+            // Really from the engine: the middle of a ball
+            const small = new game.RAPIER.World(turn), ball = small.createRigidBody(game.RAPIER.RigidBodyDesc.dynamic())
+            small.createCollider(game.RAPIER.ColliderDesc.ball(0.2), ball)
+            small.step()
+            const { normal } = small.castRayAndGetNormal(new game.RAPIER.Ray(turn, { x: 0, y: - 1, z: 0 }), 3, true), isReal = Number.isNaN(normal.x)
+            small.free()
+            let asked = 0, most = 0
+            test.floor(8)
+            trail.gear = 'L'
+            trail.box.reset()
+            const { castRayAndGetNormal: cast, castRay: short } = world
+            const is = () => ++asked % 7 === 0
+            how !== 'good' && (world.castRayAndGetNormal = function(...rest)
+            {
+                const hit = cast.apply(this, rest)
+                if(!hit || !is())
+                    return hit
+                const body = { isDynamic: () => true, velocityAtPoint: () => nan, mass: () => 1, applyImpulseAtPoint: () => {} }
+                return { collider: how === 'stone' ? { parent: () => body } : hit.collider, timeOfImpact: how === 'far' ? NaN : hit.timeOfImpact, normal: how === 'zero' ? turn : how === 'nan' ? normal : hit.normal }
+            })
+            how === 'far' && (world.castRay = function(...rest) { const hit = short.apply(this, rest); return hit && is() ? { collider: hit.collider, timeOfImpact: NaN } : hit })
+            const { x } = vehicle.position
+            test.pads = { go: 0.5 }
+            test.go(4, () => { most = Math.max(most, Math.abs(vehicle.position.z), Math.abs(vehicle.chassis.physical.body.linvel().y)) })
+            delete world.castRayAndGetNormal
+            delete world.castRay
+            return { how, isReal, asked, isFine: test.isFine(), wheels: vehicle.car.items.every(({ spin, load, normal: { x, y, z } }) => Number.isFinite(spin + load + x + y + z) && Math.abs(Math.hypot(x, y, z) - 1) < 1e-6), repaired: guard.numbers.places - before, way: vehicle.position.x - x, up: vehicle.upward.y }
+        }, how))
+    const [ good ] = out
+    for(const item of out)
+    {
+        const { how, isReal, asked, isFine, wheels, repaired, way, up } = item
+        assert.ok(isReal && (how === 'good' || asked > 1000), JSON.stringify(item))
+        assert.ok(isFine && wheels && repaired === 0, `A direction (${how}) reaches the car: ${JSON.stringify(item)}`)
+        assert.ok(way > good.way * 0.5 && up > 0.9, `${JSON.stringify(item)}, with good ones ${good.way}`)
+    }
+    kit.note = out.map(({ how, way }) => `${how} ${way.toFixed(2)} m`).join(', ')
+    return kit
+}
+
+/**
  * Logs, trunks, lifted wheels and a stone that rolls
  */
 export const contacts = async (car) =>

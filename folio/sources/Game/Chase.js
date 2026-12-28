@@ -117,6 +117,7 @@ export class Chase
         }, { passive: true })
         for(const type of [ 'touchend', 'touchcancel' ])
             element.addEventListener(type, (event) => { if([ ...event.changedTouches ].some(({ identifier }) => identifier === look.touch?.id)) look.touch = null })
+        addEventListener('blur', () => { mouse = look.touch = null })
         this.turnLook = turn
         // On a phone in a car: a wider picture. It stands still until a thumb is drawn over it, all the way around to both sides
         this.isSteady = () => !!this.game.physicalVehicle?.isTruck && document.documentElement.classList.contains('is-mode-touch') && !!this.game.world?.trail?.run && !this.game.world.trail.kit.cockpit.isPicking
@@ -182,6 +183,30 @@ export class Chase
         if(this.isDrone)
             this.toggleDrone()
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.choice)) } catch(error) {}
+    }
+
+    // The one button of the seat: in, and back to the view from outside that was there before
+    sit()
+    {
+        const { physicalVehicle } = this.game, key = this.isRacing ? 'race' : 'ride'
+        if(!physicalVehicle?.isTruck)
+            return
+        this.look.yaw = this.look.pitch = 0
+        this.game.audio.groups.get('click')?.play()
+        if(this.carView === 'interior' && this.active && !this.isDrone)
+        {
+            const before = this.outside ?? {}
+            this.carView = [ before.view, 'far' ].find(view => CAR_VIEWS.includes(view) && view !== 'interior')
+            if(before.isAbove)
+                this.choice[key] = false
+            before.isDrone && this.toggleDrone()
+            this.outside = null
+            return
+        }
+        this.outside = { view: this.carView, isDrone: this.isDrone, isAbove: !this.active && !this.isDrone }
+        this.carView = 'interior'
+        this.hasLeft = this.choice[key] = true
+        this.isDrone && this.toggleDrone()
     }
 
     // Sits on the car

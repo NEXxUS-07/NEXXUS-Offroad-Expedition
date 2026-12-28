@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
 import { open } from './kit.mjs'
-import { first, friends } from './friends.mjs'
-import { bank, contacts, grades } from './ground.mjs'
+import { first, friends, reach } from './friends.mjs'
+import { bank, contacts, grades, normals, slopes } from './ground.mjs'
 import { lock } from './lock.mjs'
 import { touch } from './touch.mjs'
+import { cabins as brokenCabins, missing, ride as brokenRide } from './faults.mjs'
+import { panels, turning } from './handset.mjs'
+import { wildlife } from './wildlife.mjs'
+import { places as waysPlaces, points, split, voices } from './ways.mjs'
+import { laptop as screenLaptop, phone as screenPhone } from './screens.mjs'
 import { cabin, cabinPhone, cabinSounds, cabinWays, cockpit, cockpitMaps, switches } from './cabins.mjs'
 
 const MAPS = [ 'peak', 'amazon', 'safari', 'redrock' ]
@@ -146,7 +151,8 @@ const arrive = async (isDrive) =>
         // Who drives in is still asked. The game rests behind the question, and Escape goes on, wherever the focus is
         await run(() => { const { gates } = game.world.trail; gates.zone = null; gates.isAsked = false; gates.last.copy(game.player.position) })
         await isWithin('asked at the edge', 10, () => document.querySelector('.offroad-panel.is-open') && game.worlds.isCovered)
-        await page.waitForTimeout(700)
+        // Eight more pictures are drawn, however long this machine takes for them, then it rests
+        await isWithin('rests behind the panel', 10, () => game.rendering.awake < 0)
         const rests = await run(() => { document.activeElement?.blur(); return game.ticker.elapsed })
         await page.waitForTimeout(700)
         assert.equal(await run(() => game.ticker.elapsed), rests, 'Rests behind the panel')
@@ -168,6 +174,10 @@ const places = async () =>
 {
     const kit = await open(), { page, run } = kit, names = await run(() => [ ...new Set(game.map.constructor.LOCATIONS.map(({ respawnName }) => respawnName).filter(Boolean)) ])
     assert.ok(names.length > 15)
+    // After 30 seconds without a land the rider is put on the last ground that is there. A computer without a graphics chip needs longer
+    // to make one: here it is about the places, the way behind the curtain is in the next two
+    for(const land of [ 'amazon', 'safari', 'redrock' ])
+        await run(async (land) => { const { worlds } = game; await worlds.load(land); return !!worlds.getLand(land) }, land)
     for(const name of names)
     {
         await run((name) => new Promise(resolve => { game.player.respawn(name, () => { setTimeout(resolve, 900) }) }), name)
@@ -255,10 +265,10 @@ const allGames = async (isPhone) =>
 /**
  * Off-road: every kind of ground of a map by day or by night
  */
-const offroad = async (name, isNight) =>
+const offroad = async (name, isNight, car = isNight ? 's79' : 'ridge', isPhone = false) =>
 {
-    const kit = await open({ width: 480, height: 270 }), { run } = kit
-    await kit.trail(name, { isNight, car: isNight ? 's79' : 'ridge' })
+    const kit = await open({ isPhone, width: 480, height: 270 }), { run } = kit
+    await kit.trail(name, { isNight, car })
     const { visited, wrong, metres } = await run(async (isNight) =>
     {
         const { trail } = game.world, vehicle = game.physicalVehicle, wrong = [], seen = {}, errands = game.worlds.getLand(trail.map.name)?.errands
@@ -842,6 +852,35 @@ const memory = async () =>
     return kit
 }
 
+// Twenty lands and cars one after the other, with the cabin on the way: nothing is left behind
+const changes = async () =>
+{
+    const kit = await open({ width: 320, height: 200 }), { page, run } = kit, seen = [], cars = [ 'ridge', 's70', 'runner', 's79' ]
+    await run(() => { localStorage.setItem('cabin-guide', '1'); game.inputs.updateMode(1) })
+    for(let i = 0; i < 20; i++)
+    {
+        const car = cars[(i + Math.floor(i / 4)) % 4]
+        await kit.trail(MAPS[i % 4], { car, isNight: i % 3 === 0 })
+        await run(() => { const { chase } = game.view; for(let i = 0; i < 9 && chase.carView !== 'interior'; i++) chase.toggle() })
+        await page.waitForFunction((car) => { const { cabin } = game.world.trail.kit; return cabin.isShown && cabin.item.name === car }, car)
+        await run(() => { const { chase } = game.view; for(let i = 0; i < 9 && chase.carView !== 'far'; i++) chase.toggle() })
+        await page.waitForTimeout(400)
+        assert.ok(await run(() => test.isFine()))
+        await run(() => { game.world.trail.stop() })
+        await page.waitForTimeout(500)
+        // The same land each time
+        if(i % 4 === 3)
+            seen.push(await run(() => { gc(); gc(); const { memory } = game.rendering.renderer.info; return { heap: Math.round(performance.memory.usedJSHeapSize / 1048576), geometries: memory.geometries, textures: memory.textures, bodies: game.physics.world.bodies.len(), colliders: game.physics.world.colliders.len(), nodes: document.querySelectorAll('*').length, voices: Howler._howls.reduce((sum, howl) => sum + howl._sounds.length, 0) } }))
+    }
+    // From the second round on everything has been seen once
+    const [ , second ] = seen, last = seen.at(- 1)
+    for(const name of [ 'geometries', 'textures', 'bodies', 'colliders', 'nodes' ])
+        assert.ok(last[name] <= second[name] * 1.03 + 4, `${name} grows: ${JSON.stringify(seen)}`)
+    assert.ok(last.heap <= second.heap * 1.12 + 10, `Memory grows: ${JSON.stringify(seen)}`)
+    kit.note = seen.map(({ heap, geometries, textures, bodies, voices }) => `${heap} MB, ${geometries} shapes, ${textures} pictures, ${bodies} bodies, ${voices} voices`).join(' → ')
+    return kit
+}
+
 // After a drive only its result: the ways on, and nothing to steer behind them
 const result = async (isPhone) =>
 {
@@ -967,9 +1006,17 @@ export const SECTIONS = {
     'cars 1': () => manoeuvres([ 'ridge' ]), 'cars 2': () => manoeuvres([ 's70' ]), 'cars 3': () => manoeuvres([ 'runner' ]), 'cars 4': () => manoeuvres([ 's79' ]),
     'extreme rules': extremeRules, 'extreme lost': extremeLost, 'extreme others': extremeOthers, 'full laptop': () => full(false), 'full phone': () => full(true), 'extreme peak': () => extremeEnd('peak'), 'extreme amazon': () => extremeEnd('amazon'), 'extreme redrock': () => extremeEnd('redrock'),
     'result laptop': () => result(false), 'result phone': () => result(true), steady, boxes,
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `grades ${car}`, () => grades(car) ], [ `contacts ${car}`, () => contacts(car) ], [ `bank ${car}`, () => bank(car, { lines: [ - 1.15, 0 ], seeds: [ 1, 2 ] }) ] ])),
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `grades ${car}`, () => grades(car) ], [ `contacts ${car}`, () => contacts(car) ], [ `slopes ${car}`, () => slopes(car) ], [ `bank ${car}`, () => bank(car, { lines: [ - 1.15, 0 ], seeds: [ 1, 2 ] }) ] ])),
     'touch peak': () => touch('peak', [ 1, 3, 5, 10 ]), 'touch amazon': () => touch('amazon'), 'touch redrock': () => touch('redrock'), 'touch safari': () => touch('safari'), quick,
     ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `cabin ${car}`, () => cabin(car) ], [ `switches ${car}`, () => switches(car) ], [ `cockpit ${car}`, () => cockpit(car) ], [ `cockpit maps ${car}`, () => cockpitMaps(car) ] ])), 'cabin ways': cabinWays, 'cabin phone': cabinPhone, 'cabin sounds laptop': () => cabinSounds(false), 'cabin sounds phone': () => cabinSounds(true),
     lock, winch, recovery, 'convoy panel': convoyPanel, worker, dashboard, memory,
-    'friends first': first, 'friends direct': () => friends({ hasThird: true }), 'friends 100 ms': () => friends({ trip: 100, shake: 30, loss: 0.02 }), 'friends 250 ms': () => friends({ trip: 250, shake: 60, loss: 0.02 }), 'friends relay': () => friends({ isSlow: true })
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `screen laptop ${car}`, () => screenLaptop(car) ], [ `screen phone ${car}`, () => screenPhone(car) ] ])),
+    'faults ride': brokenRide, 'faults files': brokenCabins, 'faults missing': missing, 'panels own': panels, ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map((car, i) => [ `turning ${car}`, () => turning(car, [ 'peak', 'amazon', 'safari', 'redrock' ][i], i % 2 === 1) ])),
+    ...Object.fromEntries(MAPS.flatMap(map => [ [ `ways ${map}`, () => waysPlaces(map) ], [ `points ${map}`, () => points(map) ] ])), 'ways split': split, 'ways voices': voices,
+    ...Object.fromEntries([ 'safari', 'amazon', 'redrock' ].map(map => [ `wildlife ${map}`, () => wildlife(map) ])),
+    'contacts normals': normals,
+    // Before a release only, no job of GitHub asks for these: every car on every map, day and night, on a laptop and on a phone. All lines of the bank. Twenty changes
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => MAPS.flatMap((map, i) => [ false, true ].flatMap(isNight => [ false, true ].map(isPhone => [ `round ${car} ${i + 1} ${isNight ? 'dark' : 'light'} ${isPhone ? 'thumb' : 'mouse'}`, () => offroad(map, isNight, car, isPhone) ]))))),
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `shore ${car}`, () => bank(car) ])), twenty: changes,
+    'friends first': first, 'friends reach': reach, 'friends direct': () => friends({ hasThird: true }), 'friends 100 ms': () => friends({ trip: 100, shake: 30, loss: 0.02 }), 'friends 250 ms': () => friends({ trip: 250, shake: 60, loss: 0.02 }), 'friends relay': () => friends({ isSlow: true })
 }

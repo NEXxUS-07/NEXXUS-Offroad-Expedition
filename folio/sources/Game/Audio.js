@@ -104,6 +104,7 @@ export class Audio
         if(item.positions !== null && !(item.positions instanceof Array))
             item.positions = [ item.positions ]
         item.distanceFade = options.distanceFade ?? null
+        item.around = options.around ?? 0       // Metres: closer than this it comes from more than one side
         item.rate = options.rate ?? 1
         item.volume = options.volume ?? 0.5
         item.antiSpam = options.antiSpam ?? 0.1
@@ -140,7 +141,8 @@ export class Audio
             if(typeof item.onPlay === 'function')
                 item.onPlay(item, ...parameters)
                 
-            // Play
+            // Play. Its place comes with the next picture, not a moment later
+            item.isPlaced = false
             item.howl.play()
 
             // Save last play for anti spam
@@ -619,6 +621,19 @@ export class Audio
 
     }
 
+    // Where the camera hears it: a direction, the distance is in the volume. "around": metres it is wide
+    getSide(position, around = 0)
+    {
+        const side = (this.side ??= new THREE.Vector3()).copy(position).applyMatrix4(this.game.view.camera.matrixWorldInverse), away = side.length()
+        if(!(away > 0.01))
+            return side.set(0, 0, - 0.1)
+        side.divideScalar(away)
+        side.z *= 0.1
+        const share = around ? clamp(away / around, 0, 1) : 1
+        // In the middle of it: straight ahead
+        return side.set(side.x * share, side.y * share, share < 1 ? side.z * share - (1 - share) : side.z)
+    }
+
     update()
     {
         this.globalRate = this.game.time.scale / this.game.time.defaultScale
@@ -663,10 +678,7 @@ export class Audio
                     if(distanceFadeMultiplier > 0 && (isMoving || !item.isPlaced))
                     {
                         item.isPlaced = true
-                        const cameraRelativePosition = closestPosition.clone()
-                        cameraRelativePosition.applyMatrix4(this.game.view.camera.matrixWorldInverse)
-                        cameraRelativePosition.normalize()
-                        cameraRelativePosition.z *= 0.1
+                        const cameraRelativePosition = this.getSide(closestPosition, item.around)
                         item.howl.pos(cameraRelativePosition.x, cameraRelativePosition.y, cameraRelativePosition.z)
                     }
                 }

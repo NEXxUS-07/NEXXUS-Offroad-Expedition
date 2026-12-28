@@ -37,6 +37,9 @@ export class Soil
     {
         const cell = this.cells.get(key) ?? { pack: 0, water: rain * 0.5, time: this.time, rolled: 0 }
         this.drain(cell, rain)
+        // The ground never forgets: nothing that is no number may get in
+        if(!Number.isFinite(load + slip + speed + deep))
+            return cell
         const work = clamp(speed, 0, 3) * delta
         const firm = work * Math.min(1.6, load) * Math.max(0, 1 - slip * 3) * (1 - cell.water * 0.6) * 1.1
         const loose = work * slip * (0.6 + cell.water) * deep * 1.6

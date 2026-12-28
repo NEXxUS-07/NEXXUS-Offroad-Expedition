@@ -4,6 +4,8 @@ import { Howler } from 'howler'
 import { Game } from '../Game.js'
 import { GEARS } from './Cockpit.js'
 import { CabinSounds } from './CabinSounds.js'
+import { CabinScreen } from './CabinScreen.js'
+import { GearPad } from './GearPad.js'
 import { CabinTouch } from './CabinTouch.js'
 import { getDragged, getFov, getGears, getGlance, getLamps, getLean, getLook, getNeedle, getReached, getWeather, Head, STEERING } from '../../data/cabin.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
@@ -13,6 +15,7 @@ import { clamp } from '../utilities/maths.js'
 const VERSION = 2
 const SURFACES = 8                                   // In grain.webp: leather, moulded, smooth, rubber, cloth, brushed, wood, carpet
 const TILES = [ 0.04, 0.036, 0.06, 0.05, 0.05, 0.12, 0.34, 0.05 ], DEEP = [ 0.9, 0.75, 0.3, 0.6, 0.9, 0.5, 0.55, 1 ]     // How wide one square is in metres, how deep
+const PATIENCE = 60                                  // Seconds for all the files of a cabin
 const KEPT = { phone: 1, laptop: 2 }                 // Cabins that stay in the memory
 const LAMPS = { amber: [ 1, 0.5, 0.06 ], red: [ 1, 0.12, 0.06 ], blue: [ 0.25, 0.55, 1 ], green: [ 0.25, 0.9, 0.35 ] }
 const OFF = [ 0.09, 0.09, 0.1 ], SWITCH = [ 0.62, 0.62, 0.6 ]
@@ -37,6 +40,7 @@ export class Cabin
         this.trail = kit.trail
         this.truck = kit.truck
         this.kept = new Map()
+        this.coming = new Map()     // One load for each, however often it is asked for
         this.turn = 0               // Of the loads: only the last one asked for counts
         this.item = null
         this.isShown = false
@@ -52,6 +56,8 @@ export class Cabin
         this.board = { amount: 0, from: { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 0 }, to: { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 0 } }
         this.touch = new CabinTouch(this)
         this.sounds = new CabinSounds(this)
+        this.screen = new CabinScreen(this)
+        this.pad = new GearPad(this)
         this.setTaps()
         this.setHands()
     }
@@ -101,6 +107,15 @@ export class Cabin
             if(this.hand && !this.touch.isClean || !this.isShown || event.target !== canvasElement || event.button !== 0 || event.shiftKey || isSteering(event))
                 return
             const { glance, touch } = this, isClean = touch.isClean && event.pointerType !== 'mouse'
+            // The screen: nothing happens before the finger is up again on the same button
+            const target = this.hand || touch.wheel?.id === event.pointerId ? null : this.screen.getTarget(event.clientX, event.clientY)
+            if(target)
+            {
+                take(event)
+                glance.rest = GLANCE.rest
+                this.hand = { id: event.pointerId, act: 'screen', target, x: event.clientX, y: event.clientY, isTouch: event.pointerType !== 'mouse' }
+                return
+            }
             let found = this.getReach(event.clientX, event.clientY, event.pointerType === 'mouse' ? 16 : 40), isWheel = false
             if(isClean)
                 ({ found, isWheel } = touch.take(event, found))
@@ -149,6 +164,14 @@ export class Cabin
             this.glance.rest = GLANCE.after
             if(!this.isShown || hand.act === 'horn' || hand.act === 'gear' || Math.hypot(event.clientX - hand.x, event.clientY - hand.y) > 24)
                 return
+            if(hand.act === 'screen')
+            {
+                const { target, isTouch } = hand, last = this.screen.getTarget(event.clientX, event.clientY)
+                // Too small for a finger here: the same, large enough, beside the pedals
+                if(isTouch && this.screen.getLeast() < 44)
+                    return this.pad.open(target.tab)
+                return last && last.tab === target.tab && last.gear === target.gear ? this.screen.press(target) : undefined
+            }
             this.sounds.release(hand.act)
             if(hand.act === 'wipers')
                 this.wipe.choice = this.wipe.choice === null ? !this.weather.isWiping : null
@@ -298,7 +321,7 @@ export class Cabin
     /**
      * Loading
      */
-    async load(name)
+    load(name)
     {
         const kind = this.game.quality.isMobile ? '-low' : '', key = name + kind
         const kept = this.kept.get(key)
@@ -306,31 +329,57 @@ export class Cabin
         {
             this.kept.delete(key)
             this.kept.set(key, kept)
-            return kept
+            return Promise.resolve(kept)
         }
+        if(!this.coming.has(key))
+            this.coming.set(key, this.fetch(name, kind, key).finally(() => { this.coming.delete(key) }))
+        return this.coming.get(key)
+    }
+
+    async fetch(name, kind, key)
+    {
+        const file = `vehicle/interior/${name}.glb?cb=${VERSION}`, { resourcesLoader } = this.game
         const pictures = new THREE.TextureLoader(), get = (file) => pictures.loadAsync(`vehicle/interior/${file}.webp?cb=${VERSION}`)
-        const [ { model }, picture, light ] = await Promise.all([
-            this.game.resourcesLoader.load([ [ 'model', `vehicle/interior/${name}.glb?cb=${VERSION}`, 'gltf' ] ]),
+        let timer = null
+        const parts = [
+            resourcesLoader.load([ [ 'model', file, 'gltf' ] ]),
             get(name), get(`${name}-light${kind}`), this.grain ??= this.loadGrain(kind).catch((error) => { this.grain = null; throw error })
-        ])
-        // The files are kept here, not twice
-        this.game.resourcesLoader.cache.delete(`vehicle/interior/${name}.glb?cb=${VERSION}`)
-        const item = this.build(key, name, model.scene, picture, light)
-        const other = this.kept.get(key)
-        if(other)
+        ]
+        try
         {
-            this.dispose(item)
-            return other
+            // A line that is dead says nothing at all: outside one can go on
+            const late = new Promise((resolve, reject) => { timer = setTimeout(reject, PATIENCE * 1000, new Error('no answer')) })
+            const [ { model }, picture, light ] = await Promise.race([ Promise.all(parts), late ])
+            const item = this.build(key, name, model.scene, picture, light)
+            this.kept.set(key, item)
+            return item
         }
-        this.kept.set(key, item)
+        catch(error)
+        {
+            // What did come is of no use alone. The surfaces belong to all of them
+            for(const part of parts.slice(1, 3))
+                part.then(picture => picture.dispose(), () => {})
+            throw error
+        }
+        finally
+        {
+            clearTimeout(timer)
+            // The files are kept here, not twice. When something else was missing the model may still be on its way
+            resourcesLoader.cache.delete(file)
+            parts[0].then(() => { resourcesLoader.cache.delete(file) }, () => {})
+        }
+    }
+
+    // The one in use stays, and the one that is on its way in
+    trim()
+    {
         const most = this.game.quality.isMobile ? KEPT.phone : KEPT.laptop
-        for(const [ old, value ] of [ ...this.kept ])
-            if(this.kept.size > most && value !== this.item && value !== item)
+        for(const [ key, item ] of [ ...this.kept ])
+            if(this.kept.size > most && item !== this.item && item.name !== this.asked)
             {
-                this.kept.delete(old)
-                this.dispose(value)
+                this.kept.delete(key)
+                this.dispose(item)
             }
-        return item
     }
 
     // The surfaces of all cabins, one layer each. The file has only heights: the slopes are made here once, so nothing of them is lost
@@ -339,10 +388,19 @@ export class Cabin
         const image = await new THREE.ImageLoader().loadAsync(`vehicle/interior/grain${kind}.webp?cb=${VERSION}`), size = image.width, canvas = document.createElement('canvas'), context = canvas.getContext('2d', { willReadFrequently: true })
         canvas.width = size
         canvas.height = size * SURFACES
+        // Unpacked beside the game, not in the middle of a picture
+        await image.decode?.()
         context.drawImage(image, 0, 0)
         const { data } = context.getImageData(0, 0, size, size * SURFACES), out = new Uint8Array(data.length), high = size / 128
+        let since = performance.now()
         for(let layer = 0; layer < SURFACES; layer++)
         {
+            // Not all in one go: that was a picture that stood still
+            if(performance.now() - since > 6)
+            {
+                await new Promise(resolve => { setTimeout(resolve, 0) })
+                since = performance.now()
+            }
             const from = layer * size * size, at = (x, y) => data[(from + ((y + size) % size) * size + (x + size) % size) * 4]
             for(let y = 0; y < size; y++)
                 for(let x = 0; x < size; x++)
@@ -373,9 +431,9 @@ export class Cabin
         this.load(name).then((item) =>
         {
             // Another car, or outside again meanwhile
-            if(turn !== this.turn)
-                return
-            this.take(item)
+            if(turn === this.turn)
+                this.take(item)
+            this.trim()
         }).catch((error) =>
         {
             if(turn !== this.turn)
@@ -393,6 +451,7 @@ export class Cabin
             return
         this.item?.group.removeFromParent()
         this.item = item
+        this.screen.setMount(item.name)
         this.truck.body.add(item.group)
         item.group.visible = this.isShown
         this.isShown && this.setCut(true)
@@ -407,6 +466,7 @@ export class Cabin
             material.dispose()
         item.picture.dispose()
         item.light.dispose()
+        this.kept.size || this.screen.drop()
     }
 
     /**
@@ -472,7 +532,7 @@ export class Cabin
         mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4())
         mesh.frustumCulled = false
         group.add(mesh)
-        item.triangles = indices / 3 + slots.length * 2 + 2
+        item.triangles = indices / 3 + (slots.length + 5) * 2 + 2
         item.materials.push(mesh.material)
         this.setSlots(item, slots)
         this.setGlass(item, glass, wipers)
@@ -571,6 +631,8 @@ export class Cabin
 
     setSlots(item, slots)
     {
+        // The screen in the middle comes last, over all the others
+        slots = [ ...slots, ...this.screen.getSlots(item.name).map(one => ({ name: 'display', tint: [ 1, 1, 1 ], ...one })) ]
         const count = slots.length, position = new Float32Array(count * 12), place = new Float32Array(count * 8), tint = new Float32Array(count * 16), corner = new Float32Array(count * 12), index = [], geometry = new THREE.BufferGeometry(), matrix = new THREE.Matrix4(), point = new THREE.Vector3()
         item.slots = {}
         slots.forEach(({ name, m, w, h, uv: spot, tint: [ r, g, b ] }, i) =>
@@ -581,10 +643,10 @@ export class Cabin
                 point.set(x * w / 2, y * h / 2, 0).applyMatrix4(matrix).toArray(position, (i * 4 + k) * 3)
                 // The last one: how much of it shines by itself
                 tint.set([ r, g, b, name === 'face' || name === 'screen' ? 0 : 1 ], (i * 4 + k) * 4)
-                corner.set([ x, y, name === 'glass' ? 1 : name === 'face' ? 0.5 : 0 ], (i * 4 + k) * 3)
+                corner.set([ x, y, name === 'display' ? 2 : name === 'glass' ? 1 : name === 'face' ? 0.5 : 0 ], (i * 4 + k) * 3)
             })
             index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3)
-            if(name !== 'face' && name !== 'screen' && name !== 'glass')
+            if(name !== 'face' && name !== 'screen' && name !== 'glass' && name !== 'display')
                 (item.slots[name] ??= []).push(i)
             this.putSpot(place, i, spot)
         })
@@ -599,7 +661,7 @@ export class Cabin
         const { turn } = this.getSky(), spot = attribute('corner', 'vec3'), { fog } = this.game
         material.outputNode = Fn(() =>
         {
-            const day = lighting.colorUniform.mul(lighting.intensityUniform), away = spot.xy.length(), isGlass = step(0.75, spot.z), isFace = step(0.25, spot.z).mul(isGlass.oneMinus())
+            const day = lighting.colorUniform.mul(lighting.intensityUniform), away = spot.xy.length(), isScreen = step(1.5, spot.z), isGlass = step(0.75, spot.z).mul(isScreen.oneMinus()), isFace = step(0.25, spot.z).mul(isGlass.oneMinus()).mul(isScreen.oneMinus())
             // A printed face lies deep in its housing: darker under the upper edge
             const deep = mix(float(1), smoothstep(1.02, 0.55, spot.xy.add(vec2(0, 0.24)).length()).mul(0.62).add(0.3), isFace)
             const lit = dot.rgb.mul(tone.rgb).mul(mix(day.mul(0.62).mul(deep).add(this.shine.mul(vec3(0.85, 0.62, 0.36))), vec3(1), tone.a))
@@ -607,7 +669,9 @@ export class Cabin
             const n = normalWorld, view = cameraPosition.sub(positionWorld).normalize(), back = reflect(view.negate(), n).toVar()
             const way = turn.mul(back).add(vec3(spot.x.mul(0.35), spot.y.mul(0.35), 0)).normalize(), seen = smoothstep(- 0.05, 0.75, way.y.add(way.x.mul(0.25)))
             const glance = n.dot(view).clamp(0, 1).oneMinus().pow(4).mul(0.6).add(0.055), alpha = seen.mul(glance).add(smoothstep(0.86, 1, away).mul(0.12)).mul(step(away, 1))
-            return mix(vec4(lit, dot.a), vec4(fog.color.mul(day.max(0.2)).mul(1.1), alpha), isGlass)
+            // As bright as one can read it by day, softer in the dark
+            const shown = texture(this.screen.texture, uv()).rgb.mul(day.r.max(day.g).max(day.b).clamp(0, 1).mul(0.42).add(0.58))
+            return mix(mix(vec4(lit, dot.a), vec4(fog.color.mul(day.max(0.2)).mul(1.1), alpha), isGlass), vec4(shown, 1), isScreen)
         })()
         geometry.computeVertexNormals()
         const mesh = item.dash = new THREE.Mesh(geometry, material)
@@ -776,6 +840,7 @@ export class Cabin
         this.look(false)
         this.glance.amount = 0
         this.setName(isShown && this.game.view.chase.isSteady())
+        isShown || this.pad.hide()
         this.mouse = null
         this.point(null)
         this.game.layout?.settle()
@@ -835,6 +900,8 @@ export class Cabin
         this.touch.update(delta)
         this.updateCamera(delta)
         this.updateHands(delta)
+        this.screen.update(delta)
+        this.pad.update()
         this.isFresh = false
     }
 

@@ -16,6 +16,9 @@ export class Viewport
     measure()
     {
         const bounding = this.domElement.getBoundingClientRect()
+        // Between two sides of a phone there can be a moment without any
+        if(this.width && !(bounding.width && bounding.height))
+            return false
 
         this.width = bounding.width
         this.height = bounding.height
@@ -24,6 +27,7 @@ export class Viewport
         this.pixelRatioPure = window.devicePixelRatio
 
         this.pixelRatio = Game.getInstance().quality.getPixelRatio(this.width, this.height)
+        return true
     }
 
     // Same size, other sharpness
@@ -40,9 +44,10 @@ export class Viewport
         const throttleDuration = 400
         let throttleTimeout = null
         let settled = { width: this.width, height: this.height }
-        addEventListener('resize', () =>
+        const update = () =>
         {
-            this.measure()
+            if(!this.measure())
+                return
             this.events.trigger('change')
 
             if(throttleTimeout)
@@ -53,6 +58,10 @@ export class Viewport
             throttleTimeout = setTimeout(() =>
             {
                 throttleTimeout = null
+                // The last word: some phones say the size before they have it
+                const { width, height } = this
+                if(this.measure() && (width !== this.width || height !== this.height))
+                    this.events.trigger('change')
 
                 // Phone address bars come and go: the world doesn't need to be rebuilt for that
                 if(this.width === settled.width && Math.abs(this.height - settled.height) < settled.height * 0.2)
@@ -60,6 +69,10 @@ export class Viewport
                 settled = { width: this.width, height: this.height }
                 this.events.trigger('throttleChange')
             }, throttleDuration)
-        })
+        }
+        addEventListener('resize', update)
+        // Turned upside down it is as wide as before, and no resize tells that the camera of the phone is on the other side now
+        const turned = () => { requestAnimationFrame(update) }
+        screen.orientation?.addEventListener ? screen.orientation.addEventListener('change', turned) : addEventListener('orientationchange', turned)
     }
 }

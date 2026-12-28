@@ -199,7 +199,7 @@ export class Winch
             this.out = Math.min(1, this.out + delta / this.time)
             if(this.out === 1)
             {
-                hookSound()
+                hookSound(this.target)
                 game.haptics?.play('land', 0.4)
                 this.isGround && game.world.effects.burst('dust', this.target, 7, 1.6, 1.1, 0.6)
             }

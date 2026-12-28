@@ -4,7 +4,7 @@ import { Game } from '../../Game.js'
 // Made here, no recordings: a hook of steel, a rope that creaks, a rope that tears, the motor of the winch
 const getContext = () => Howler.ctx?.state === 'running' && !Game.getInstance().audio.mute.active ? Howler.ctx : null
 
-const ring = (context, { type = 'square', from, to = from, length, volume, filter = 2400, delay = 0 }) =>
+const ring = (context, { type = 'square', from, to = from, length, volume, filter = 2400, delay = 0, place = null }) =>
 {
     const start = context.currentTime + delay, tone = context.createOscillator(), gain = context.createGain(), low = context.createBiquadFilter()
     tone.type = type
@@ -14,18 +14,27 @@ const ring = (context, { type = 'square', from, to = from, length, volume, filte
     low.frequency.value = filter
     gain.gain.setValueAtTime(volume, start)
     gain.gain.exponentialRampToValueAtTime(0.0005, start + length)
-    tone.connect(low).connect(gain).connect(Howler.masterGain)
+    tone.connect(low).connect(gain)
+    // At the hook, not in the middle of the head. Without the panner it is heard as before
+    if(place && context.createStereoPanner)
+    {
+        const pan = context.createStereoPanner()
+        pan.pan.value = Math.max(- 1, Math.min(1, Game.getInstance().audio.getSide(place, 3).x)) * 0.8
+        gain.connect(pan).connect(Howler.masterGain)
+    }
+    else
+        gain.connect(Howler.masterGain)
     tone.start(start)
     tone.stop(start + length + 0.02)
 }
 
-export const hookSound = () =>
+export const hookSound = (place = null) =>
 {
     const context = getContext()
     if(!context)
         return
     for(const [ from, delay ] of [ [ 1420, 0 ], [ 2130, 0.01 ], [ 960, 0.09 ] ])
-        ring(context, { from, to: from * 0.93, length: 0.16, volume: 0.05, filter: 5200, delay })
+        ring(context, { from, to: from * 0.93, length: 0.16, volume: 0.05, filter: 5200, delay, place })
 }
 
 export const creakSound = (load) =>

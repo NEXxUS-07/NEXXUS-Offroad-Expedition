@@ -229,7 +229,7 @@ export const friends = async ({ trip = 0, shake = 0, loss = 0, isSlow = false, h
         const again = await enter(context)
         const back = await again.evaluate(async () =>
         {
-            const seat = JSON.parse(localStorage.getItem('ride-seat')), { Party } = await (async () => { document.querySelector('.js-party-trigger').click(); while(!game.party) await new Promise(resolve => setTimeout(resolve, 100)); return { Party: game.party } })()
+            const seat = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('ride-seat-')))), { Party } = await (async () => { document.querySelector('.js-party-trigger').click(); while(!game.party) await new Promise(resolve => setTimeout(resolve, 100)); return { Party: game.party } })()
             const { trail } = game.world, { takeBack } = trail
             let at = null
             trail.takeBack = function(was) { takeBack.call(this, was); at = { psi: this.psi, goal: this.goal, coolant: this.box.train.coolant, fluid: this.box.train.fluid, damage: this.damage, flat: game.physicalVehicle.car.items.findIndex(({ isFlat }) => isFlat), kits: this.run.kits, cans: this.run.cans, charge: this.winch.charge, fuel: this.fuel, gear: this.gear } }
@@ -359,4 +359,151 @@ export const first = async () =>
     assert.ok(holds.other <= holds.second && holds.third > holds.second && holds.most <= holds.first + 4 && holds.state === 'running' && holds.isFree, JSON.stringify(holds))
     notes.push('common start waits 4 s at most')
     return { problems, note: notes.join(', '), browser: { close: async () => { await browser.close(); site.stop() } } }
+}
+
+// How far a rope goes, and what two people do at the same moment. The network is even here: what is wrong is wrong every time
+export const reach = async () =>
+{
+    const site = await serve({ hasRooms: true }), browser = await launch(), problems = [], notes = []
+    const kit = { problems, browser: { close: async () => { await browser.close(); site.stop() } } }
+    const open = async () => { const context = await browser.newContext({ viewport: { width: 480, height: 300 }, serviceWorkers: 'block' }); await trace(context); return load({ context, site, problems }) }
+    const [ A, B ] = await Promise.all([ open(), open() ]), pages = [ A, B ]
+    await join(B, await join(A))
+    await Promise.all(pages.map(page => page.waitForFunction(() => [ ...game.party.link.peers.values() ].some(peer => peer.isOpen))))
+    const ids = await Promise.all(pages.map(page => page.evaluate(() => game.party.link.me.id)))
+    await Promise.all(pages.map(page => page.evaluate(() => { game.world.trail.start({ map: 'peak', stage: 4, mode: 'explore', isTogether: true, seed: 7, isNight: false }) })))
+    await Promise.all(pages.map(page => page.waitForFunction(() => game.world.trail.run?.state === 'running', null, { polling: 100 })))
+    // The road is straight and free on paper: only the distance counts. Both stand where they are put
+    await Promise.all(pages.map(page => page.evaluate(() =>
+    {
+        const { trail } = game.world, rope = window.rope = trail.kit.rope
+        trail.hazards.update = () => {}
+        trail.tow = () => {}
+        trail.assists.hold = true
+        trail.kit.park(true)
+        rope.isShut = () => false
+        window.told = []
+        window.pushed = 0
+        rope.tell = (text) => { told.push(text) }
+        const { car } = game.physicalVehicle, { addImpulse } = car
+        window.put = (metres) => { const at = trail.getPlace(metres); game.physicalVehicle.moveTo({ x: at.x, y: at.y + 1.1, z: at.z }, at.angle); Object.assign(trail, { index: Math.floor(metres / 3), metres }); trail.run.lost = - 1e4 }
+        rope.connect = ((connect) => function(...all)
+        {
+            const isOn = connect.apply(this, all), item = [ ...this.lines.values() ].at(- 1)
+            if(isOn && item?.pull)
+            {
+                const { step } = item.pull
+                item.pull.step = function(h, car)
+                {
+                    car.addImpulse = function(x, y, z, arm) { window.pushed = Math.max(pushed, Math.hypot(x, y, z)); addImpulse.call(car, x, y, z, arm) }
+                    step.call(this, h, car)
+                    delete car.addImpulse
+                }
+            }
+            return isOn
+        })(rope.constructor.prototype.connect)
+    })))
+    const gap = () => A.evaluate((id) => { const V = game.player.position.constructor; return rope.getPlace(rope.me, 1, new V())?.distanceTo(rope.getPlace(id, 4, new V()) ?? new V()) }, ids[1])
+    const clear = () => Promise.all(pages.map(page => page.evaluate(() => { rope.release(); rope.asked = rope.request = null; rope.panel.hideRequest(); rope.pauses.clear(); for(const rider of game.party.riders.values()) rider.nextAsk = 0; told.length = 0; window.pushed = 0 })))
+    const settle = async (metres) =>
+    {
+        await A.evaluate(() => put(60))
+        await B.evaluate((metres) => put(metres), metres)
+        await A.waitForTimeout(1800)
+        return gap()
+    }
+    const ask = (type) => A.evaluate(([ type, id ]) => { rope.ask(rope.getRiders().find(end => end.id === id), type, 1, 4); return { asked: !!rope.asked, told: told.at(- 1) } }, [ type, ids[1] ])
+    const own = (page) => page.evaluate(() => rope.own.length), limits = { rope: 5.2, winch: 19.7 }
+    let base = 60 - (await settle(75) - 15), yes = 0, no = 0
+    for(const type of [ 'winch', 'rope' ])
+        for(const wanted of [ 5, 10, 15, 18, 22 ])
+        {
+            await clear()
+            // The hooks as far apart as asked for, by looking twice
+            let metres = 60 + wanted + 4, away = await settle(metres)
+            for(let i = 0; i < 3 && Math.abs(away - wanted) > 0.25; i++)
+                away = await settle(metres += wanted - away)
+            assert.ok(Math.abs(away - wanted) < 0.6, `${wanted} m became ${away}`)
+            const { asked, told } = await ask(type), isIn = away <= limits[type]
+            assert.equal(asked, isIn, `${type} ${away.toFixed(2)} m of ${limits[type]}: ${told}`)
+            if(!isIn)
+            {
+                no++
+                assert.equal(await own(B), 0)
+                continue
+            }
+            await B.waitForFunction(() => rope.request)
+            await B.evaluate(() => rope.answer(true))
+            await Promise.all(pages.map(page => page.waitForFunction(() => rope.own[0]?.pull.isReady)))
+            await A.waitForTimeout(700)
+            const both = await Promise.all(pages.map(page => page.evaluate(() => ({ length: rope.own[0].line.length, pushed, owner: rope.own[0].pull.isOwner, count: rope.own.length }))))
+            assert.ok(Math.abs(both[0].length - both[1].length) < 0.25 && both[0].owner !== both[1].owner && both.every(({ pushed, count }) => pushed === 0 && count === 1), `${type} ${wanted}: ${JSON.stringify(both)}`)
+            yes++
+        }
+    notes.push(`${yes} ropes, ${no} refused`)
+
+    // Both ask at once: one question is left, one answer, one rope
+    for(let i = 0; i < 3; i++)
+    {
+        await clear()
+        await settle(70)
+        await Promise.all(pages.map((page, i) => page.evaluate(([ id, from, to ]) => { rope.ask(rope.getRiders().find(end => end.id === id), 'rope', from, to) }, [ ids[1 - i], ...i ? [ 4, 1 ] : [ 1, 4 ] ])))
+        await A.waitForTimeout(700)
+        const state = await Promise.all(pages.map(page => page.evaluate(() => ({ asked: rope.asked?.key ?? null, request: rope.request?.key ?? null, told }))))
+        const keys = state.flatMap(({ asked, request }) => [ asked, request ]).filter(key => key !== null)
+        assert.ok(keys.length === 2 && keys[0] === keys[1], `Two questions: ${JSON.stringify(state)}`)
+        await Promise.all(pages.map(page => page.evaluate(() => { rope.request && rope.answer(true) })))
+        await Promise.all(pages.map(page => page.waitForFunction(() => rope.own[0]?.pull.isReady)))
+        await A.waitForTimeout(500)
+        assert.deepEqual(await Promise.all(pages.map(own)), [ 1, 1 ])
+    }
+    notes.push('crossed questions: one rope')
+
+    // Put back at a checkpoint, near and far: never seen on the way
+    await clear()
+    for(const way of [ 7, 12, 18, 25 ])
+    {
+        await settle(80)
+        const seen = A.evaluate(async (id) =>
+        {
+            const rider = game.party.riders.get(id), list = [], start = performance.now()
+            while(performance.now() - start < 1500)
+            {
+                await new Promise(requestAnimationFrame)
+                list.push(rider.position.toArray())
+            }
+            return list
+        }, ids[1])
+        await B.waitForTimeout(400)
+        await B.evaluate((metres) => put(metres), 80 + way)
+        const list = await seen, from = list[0], to = list.at(- 1), whole = Math.hypot(...from.map((value, i) => to[i] - value))
+        const between = list.filter(place => { const a = Math.hypot(...from.map((value, i) => place[i] - value)); return a > whole * 0.25 && a < whole * 0.75 }).length
+        assert.ok(whole > way * 0.7 && between === 0, `${way} m: ${between} pictures on the way, ${whole.toFixed(1)} m`)
+    }
+    notes.push('put back 7 to 25 m: at once')
+
+    // Gone while the rope is tight: no push afterwards, the controls stay
+    await clear()
+    await settle(72)
+    await ask('winch')
+    await B.waitForFunction(() => rope.request)
+    await B.evaluate(() => rope.answer(true))
+    await Promise.all(pages.map(page => page.waitForFunction(() => rope.own[0]?.pull.isReady)))
+    await A.evaluate(() => { window.motor = setInterval(() => { rope.panel.held = rope.own[0] ? { key: rope.own[0].key, way: 1 } : null }, 50) })
+    await A.waitForFunction(() => pushed > 0, null, { timeout: 30000 })
+    await B.context().close()
+    await A.waitForFunction(() => !rope.own.length, null, { timeout: 40000 })
+    const alone = await A.evaluate(async () =>
+    {
+        clearInterval(motor)
+        window.pushed = 0
+        rope.panel.held = null
+        await new Promise(resolve => setTimeout(resolve, 1500))
+        const { trail } = game.world
+        return { pushed, lines: rope.lines.size, isFree: game.player.state !== game.player.constructor.STATE_LOCKED, fast: Math.abs(game.physicalVehicle.forwardSpeed), state: trail.run.state }
+    })
+    assert.ok(alone.pushed === 0 && alone.lines === 0 && alone.isFree && alone.fast < 3 && alone.state === 'running', JSON.stringify(alone))
+    notes.push('gone under tension: no push, free')
+    kit.note = notes.join(', ')
+    return kit
 }

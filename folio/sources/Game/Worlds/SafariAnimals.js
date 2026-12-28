@@ -12,7 +12,7 @@ const MODELS = {
 const MOST = { elephant: 6, giraffe: 5, zebra: 9, buffalo: 14, antelope: 12, oryx: 7, lion: 3, lioness: 5, cheetah: 2, hyena: 5, rhino: 3, warthog: 6, ostrich: 5, hippo: 5, crocodile: 5, meerkat: 8, flamingo: 12, egret: 10, vulture: 5, cobra: 3 }
 
 /**
- * Everything that lives in the Safari. Herds that cross the trail and an angry rhino are "runners": World/Hazards.js moves them
+ * Everything that lives in the Safari. The herd and the rhino that stand beside the trail are "runners": World/Hazards.js moves them
  */
 export class SafariAnimals extends LandAnimals
 {
@@ -43,7 +43,7 @@ export class SafariAnimals extends LandAnimals
                 for(let i = 0; i < count; i++)
                 {
                     const [ x, z, angle ] = beside(metres + (i - count / 2) * 5, side * (far + i % 2 * 5))
-                    add(kind, x, z, { yaw: random() * 6.28, away: angle, isStill: true, ...i === 1 && { size: 0.45 } })
+                    add(kind, x, z, { yaw: random() * 6.28, away: angle, isStill: true, isPhoto: name === 'photo', ...i === 1 && { size: 0.45 } })
                 }
         // Lions on the blocks of the hills
         data.plants.kopje.forEach(([ x, z, turn, scale ], i) => { i % 3 === 0 && add('lion', origin.x - x, origin.z - z, { lift: 3.1 * scale, yaw: turn, size: 1.15 }) })
@@ -79,12 +79,19 @@ export class SafariAnimals extends LandAnimals
         return { x: spot.x, y: terrain.getHeight(spot.x, spot.z), z: spot.z, yaw: spot.yaw + Math.sin(time * 0.3) * 0.1, pitch: Math.sin(time * 0.8) * 0.02 - 0.03, beat: Math.sin(time * 0.6 + spot.phase) * 0.12 }
     }
 
-    elephant(spot, time, delta, terrain, index)
+    // The settings are the fifth: the number of an animal, which also comes along, belongs only to those that fly
+    elephant(spot, time, delta, terrain)
     {
-        const angry = this.elephants ??= new Elephants(this), state = angry.move(spot, time, delta, terrain) ?? this.graze(spot, time, delta, terrain, { pace: 0.75, path: 9, shy: 6, run: 3, step: 2.6 })
+        const wary = this.elephants ??= new Elephants(this), state = wary.move(spot, time, delta, terrain) ?? this.graze(spot, time, delta, terrain, { pace: 0.75, path: 9, shy: 6, run: 3, step: 2.6 })
         spot.lastX = state.x
         spot.lastZ = state.z
         return state
+    }
+
+    reset()
+    {
+        this.elephants?.reset()
+        super.reset()
     }
 
     update(delta)
@@ -93,36 +100,36 @@ export class SafariAnimals extends LandAnimals
         super.update(delta)
     }
 
-    giraffe(...p) { return this.graze(...p, { pace: 0.8, path: 8, shy: 11, run: 6, step: 3 }) }
+    giraffe(spot, time, delta, terrain) { return this.graze(spot, time, delta, terrain, { pace: 0.8, path: 8, shy: 11, run: 6, step: 3 }) }
 
-    zebra(...p) { return this.graze(...p, { pace: 0.7, path: 6, shy: 13, run: 10 }) }
+    zebra(spot, time, delta, terrain) { return this.graze(spot, time, delta, terrain, { pace: 0.7, path: 6, shy: 13, run: 10 }) }
 
-    buffalo(...p) { return this.graze(...p, { pace: 0.5, path: 5, shy: 8, run: 7, step: 5 }) }
+    buffalo(spot, time, delta, terrain) { return this.graze(spot, time, delta, terrain, { pace: 0.5, path: 5, shy: 8, run: 7, step: 5 }) }
 
-    oryx(...p) { return this.graze(...p, { pace: 0.7, path: 6, shy: 13, run: 11 }) }
+    oryx(spot, time, delta, terrain) { return this.graze(spot, time, delta, terrain, { pace: 0.7, path: 6, shy: 13, run: 11 }) }
 
-    antelope(...p)
+    antelope(spot, time, delta, terrain)
     {
-        const state = this.graze(...p, { pace: 0.7, path: 5, shy: 16, run: 12 })
+        const state = this.graze(spot, time, delta, terrain, { pace: 0.7, path: 5, shy: 16, run: 12 })
         // Springboks jump when they run
-        if(p[0].fled > 0 && p[0].fled < 26)
-            state.y += Math.abs(Math.sin(p[1] * 5)) * 0.8
+        if(spot.isScared && spot.fled > 0 && spot.fled < spot.long)
+            state.y += Math.abs(Math.sin(time * 5)) * 0.8
         return state
     }
 
     lion(spot, time, delta, terrain) { return { x: spot.x, y: terrain.getHeight(spot.x, spot.z) + spot.lift, z: spot.z, yaw: spot.yaw + Math.sin(time * 0.25) * 0.5, pitch: Math.sin(time * 1.1) * 0.02, beat: Math.sin(time * 0.5) * 0.08 } }
 
-    lioness(...p) { return this.walk(...p, { pace: 1, path: 10, shy: 6, run: 8 }) }
+    lioness(spot, time, delta, terrain) { return this.walk(spot, time, delta, terrain, { pace: 1, path: 10, shy: 6, run: 8 }) }
 
-    cheetah(...p) { return this.walk(...p, { pace: 1.6, path: 14, shy: 14, run: 15 }) }
+    cheetah(spot, time, delta, terrain) { return this.walk(spot, time, delta, terrain, { pace: 1.6, path: 14, shy: 14, run: 15 }) }
 
-    hyena(...p) { return this.walk(...p, { pace: 1.2, path: 9, shy: 9, run: 8 }) }
+    hyena(spot, time, delta, terrain) { return this.walk(spot, time, delta, terrain, { pace: 1.2, path: 9, shy: 9, run: 8 }) }
 
-    rhino(...p) { return this.walk(...p, { pace: 0.6, path: 6, shy: 6, run: 6, step: 4 }) }
+    rhino(spot, time, delta, terrain) { return this.walk(spot, time, delta, terrain, { pace: 0.6, path: 6, shy: 6, run: 6, step: 4 }) }
 
-    warthog(...p) { return this.walk(...p, { pace: 0.8, path: 4, shy: 10, run: 9, step: 11 }) }
+    warthog(spot, time, delta, terrain) { return this.walk(spot, time, delta, terrain, { pace: 0.8, path: 4, shy: 10, run: 9, step: 11 }) }
 
-    ostrich(...p) { return this.walk(...p, { pace: 1.1, path: 9, shy: 15, run: 13, step: 5 }) }
+    ostrich(spot, time, delta, terrain) { return this.walk(spot, time, delta, terrain, { pace: 1.1, path: 9, shy: 15, run: 13, step: 5 }) }
 
     hippo(spot, time) { return { x: spot.x + Math.sin(time * 0.1) * 1.2, y: spot.level - 0.1 + Math.sin(time * 0.35) * 0.16, z: spot.z + Math.cos(time * 0.13), yaw: spot.yaw + Math.sin(time * 0.12) * 0.6, beat: Math.sin(time * 0.9) } }
 

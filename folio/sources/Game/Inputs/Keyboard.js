@@ -16,6 +16,8 @@ export default class Keyboard
 
             this.pressed = []
         })
+        // A phone puts the page away without that: whoever holds something lets go too
+        document.addEventListener('visibilitychange', () => { document.hidden && dispatchEvent(new Event('blur')) })
 
         // Key down event
         addEventListener('keydown', (_event) =>
@@ -28,7 +30,7 @@ export default class Keyboard
             this.events.trigger('down', [ _event.code, _event.key ])
         })
 
-        // Key up event
+        // Key up event. Before anybody else: a panel that opened meanwhile keeps its keys, but not a key that was held before
         addEventListener('keyup', (_event) =>
         {
             // Code
@@ -44,6 +46,6 @@ export default class Keyboard
                 this.pressed.splice(indexKey, 1)
 
             this.events.trigger('up', [ _event.code, _event.key ])
-        })
+        }, { capture: true })
     }
 }

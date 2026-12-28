@@ -362,6 +362,13 @@ export class TowRope
             rider.nextAsk = now + PAUSE * 800
             if(!this.isAllowed(rider) || !this.kit.isOn)
                 return answer(1)
+            // Both asked at the same moment. The lower key counts, on both sides: one question, one answer, one rope
+            if(this.asked?.to === rider.id)
+            {
+                if(this.asked.key < key)
+                    return
+                this.asked = null
+            }
             if(this.request)
                 return answer(2)
             if(this.getProblem({ who: rider.id, hook: message.f }, { who: this.me, hook: message.h }, type))
@@ -478,7 +485,7 @@ export class TowRope
         this.game.physicalVehicle.car.pulls.push(item.pull)
         item.seals = [ this.getSeal(me), this.getSeal(other.id) ]
         item.start = { position: other.position.clone(), isOver: this.getState(other) === 'Overturned', isStuck: !!other.rider?.status?.isStuck }
-        hookSound()
+        hookSound(other.position)
         this.game.haptics?.play('land', 0.4)
         this.kit.trail.run && (this.kit.trail.run.ropes = (this.kit.trail.run.ropes ?? 0) + 1)
         this.panel.close()

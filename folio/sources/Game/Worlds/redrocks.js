@@ -79,10 +79,21 @@ export const redGround = ({ p, away, soil, side }) => Fn(() =>
     return result
 })()
 
+// Only the look of it is missing then, the way over it is the same: smooth stone
+const getPlain = () =>
+{
+    Game.getInstance().core.errors.add('asset', 'No picture of the stone, it is smooth')
+    const canvas = document.createElement('canvas'), context = canvas.getContext('2d')
+    canvas.width = canvas.height = 4
+    context.fillStyle = 'rgb(128,128,158)'
+    context.fillRect(0, 0, 4, 4)
+    return canvas
+}
+
 let pieces = null, loading = null, material = null
 export const loadRocks = () => loading ??= (async () =>
 {
-    const [ response, image ] = await Promise.all([ fetch('redrock/rocks.bin?cb=1'), new THREE.ImageLoader().loadAsync('redrock/stone.webp?cb=1') ])
+    const [ response, image ] = await Promise.all([ fetch('redrock/rocks.bin?cb=1'), new THREE.ImageLoader().loadAsync('redrock/stone.webp?cb=1').catch(getPlain) ])
     picture.image = image
     picture.needsUpdate = true
     if(!response.ok)

@@ -1,6 +1,7 @@
 import { CAR_GROUP } from '../Party/Bumpers.js'
 import { getForce, press, release, warm } from '../../data/brakes.js'
 import { Soil } from '../../data/soil.js'
+import { getHit, getTilt, isNumber } from '../../data/touch.js'
 import * as THREE from 'three/webgpu'
 import { clamp, lerp } from '../utilities/maths.js'
 
@@ -235,7 +236,7 @@ export class CarPhysics
             ray.origin.x = x + up.x * ABOVE
             ray.origin.y = y + up.y * ABOVE
             ray.origin.z = z + up.z * ABOVE
-            const hit = world.castRayAndGetNormal(ray, reach, true, 8, SOLID, undefined, body)
+            const hit = getHit(world.castRayAndGetNormal(ray, reach, true, 8, SOLID, undefined, body))
             if(!hit)
             {
                 lengths[i] = drops[i] = Infinity
@@ -248,7 +249,7 @@ export class CarPhysics
             drops[i] = hit.timeOfImpact - ABOVE + rut - bump
             lengths[i] = drops[i] - high
             const sample = samples[i]
-            sample.tilt = hit.normal.x * sideward.x + hit.normal.y * sideward.y + hit.normal.z * sideward.z
+            sample.tilt = getTilt(hit.normal, sideward)
             sample.rut = rut
             sample.on = bump > 0 ? bed.on : null
             sample.body = isLoose ? solid : null
@@ -264,7 +265,7 @@ export class CarPhysics
             ray.origin.x = hub.x + ahead.x * out + sideward.x * wide + up.x * ABOVE
             ray.origin.y = hub.y + ahead.y * out + sideward.y * wide + up.y * ABOVE
             ray.origin.z = hub.z + ahead.z * out + sideward.z * wide + up.z * ABOVE
-            const hit = world.castRay(ray, reach, true, 8, SOLID, undefined, body), drop = hit ? hit.timeOfImpact - ABOVE : Infinity
+            const hit = getHit(world.castRay(ray, reach, true, 8, SOLID, undefined, body)), drop = hit ? hit.timeOfImpact - ABOVE : Infinity
             if(!hit || drop > drops[i] - 0.11)
                 continue
             drops[i] = drop
@@ -324,8 +325,10 @@ export class CarPhysics
         wheel.move.set(0, 0, 0)
         if(wheel.body)
         {
-            wheel.move.copy(wheel.body.velocityAtPoint(wheel.point))
+            const move = wheel.body.velocityAtPoint(wheel.point)
             wheel.given.set(0, 0, 0)
+            // A stone that is lost itself doesn't take the car with it: like ground that stands still
+            isNumber(move) ? wheel.move.copy(move) : wheel.body = null
         }
     }
 
@@ -446,7 +449,7 @@ export class CarPhysics
         // First what lies there along the way, then what the tyre really touches, then what that holds
         items.forEach((wheel, i) =>
         {
-            wheel.base = drive.getBase(wheel, vehicle.wheels.items[i].basePosition.x)
+            wheel.base = drive.getBase(wheel)
             this.feel(wheel, radius, soft)
             wheel.ground = drive.getGround(wheel)
             // What was driven here before

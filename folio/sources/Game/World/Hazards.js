@@ -3,12 +3,13 @@ import { Game } from '../Game.js'
 import { wildRock } from './Wild.js'
 import { ball, part, tube } from './Props.js'
 import { clamp, lerp } from '../utilities/maths.js'
+import { getEscape } from '../Worlds/escape.js'
 
 const ROCKS = 7
 const GAP = 58                  // Metres between two events
 const SIGN = - 1         // Falls away from the wall
-const WARNINGS = { snowball: 'Snowball! Move aside', rocks: 'Falling rocks!', fire: 'Burning tree!', rain: 'Cloudburst: the mud gets deeper', gust: 'Storm wind! Hold on', snake: 'Anaconda! Let it pass', nuts: 'Monkeys throw coconuts!', tree: 'Falling tree!', stampede: 'Buffalo herd! Wait or race them', charge: 'Angry rhino! Get out of its way', sand: 'Sandstorm! Follow the markers' }
-const HURT = { snowball: 0.17, rocks: 0.1, fire: 0.13, tree: 0.13, snake: 0.15, nuts: 0.06, stampede: 0.15, charge: 0.2 }
+const WARNINGS = { snowball: 'Snowball! Move aside', rocks: 'Falling rocks!', fire: 'Burning tree!', rain: 'Cloudburst: the mud gets deeper', gust: 'Storm wind! Hold on', snake: 'An anaconda beside the trail', nuts: 'Monkeys shake the palms', tree: 'Falling tree!', stampede: 'Buffalo beside the trail', charge: 'A rhino: give it room', sand: 'Sandstorm! Follow the markers' }
+const HURT = { snowball: 0.17, rocks: 0.1, fire: 0.13, tree: 0.13 }
 const SEGMENTS = 17
 
 const createRandom = (seed) => () =>
@@ -20,8 +21,8 @@ const createRandom = (seed) => () =>
 }
 
 /**
- * The mountain is alive: snowballs, falling rocks, burning trees, cloudbursts and wind. In the jungle it's snakes, coconuts and
- * falling trees, in the Safari herds that cross, a rhino and sandstorms. Where they can happen is in data/offroad.js. Each climb has other events at other
+ * The mountain is alive: snowballs, falling rocks, burning trees, cloudbursts and wind. In the jungle it's falling trees,
+ * in the Safari sandstorms. Animals only show themselves beside the trail and go away: nothing of them touches a car. Where they can happen is in data/offroad.js. Each climb has other events at other
  * places, but everybody in a race gets the same ones. Close dodges in a row are worth more and more coins.
  * Everything is built once and only moved, so nothing has to be prepared during a ride.
  */
@@ -41,6 +42,7 @@ export class Hazards
         this.sand = 0               // How much of it is in the air
         this.rest = 0               // Seconds until something can hit again
         this.object = new THREE.Vector3()
+        this.herds = []
 
         this.ball = this.build([ ball(1, '#f4f7ff'), ...[ 0, 1, 2, 3, 4, 5 ].map(i => ball(0.42, i % 2 ? '#dfe6ff' : '#ffffff', [ Math.sin(i * 2.4) * 0.66, Math.cos(i * 1.7) * 0.66, Math.sin(i * 1.1 + 1) * 0.6 ])) ])
         this.rocks = Array.from({ length: ROCKS }, (_, i) => ({ mesh: this.build([ wildRock(1.08, [ 0, 0, 0 ], [ 1.1, 0.9, 1 ], { seed: 80 + i * 3, moss: 0, detail: 3, dark: [ '#4f4b46', '#5c554d', '#565450' ][i % 3], light: [ '#a09a90', '#b0a593', '#979796' ][i % 3] }) ]), velocity: new THREE.Vector3(), radius: 0.6 + i % 3 * 0.18, isOn: false }))
@@ -87,6 +89,7 @@ export class Hazards
     reset(seed = Math.floor(Math.random() * 1e9))
     {
         this.clear()
+        this.clearHerds()
         const random = this.random = createRandom(seed)
         this.combo = this.bonus = this.dodges = 0
         const { hazards, rain, name: map } = this.trail.map
@@ -128,8 +131,15 @@ export class Hazards
             mesh.visible = false
         for(const rock of [ ...this.rocks, ...this.nuts ])
             rock.isOn = false
-        for(const runner of this.getRunners('buffalo').concat(this.getRunners('rhino')))
-            runner.state = null
+    }
+
+    // The herd and the rhino go on by themselves after their event, until nobody sees them
+    clearHerds()
+    {
+        for(const { list } of this.herds)
+            for(const { runner } of list)
+                runner.state = null
+        this.herds = []
     }
 
     // Animals of the Safari that are kept for this
@@ -164,12 +174,10 @@ export class Hazards
             active.list = this[kind]
             active.list.forEach((rock, i) => { Object.assign(rock, { isOn: false, isDone: false, closest: Infinity, delay: 0.15 + random() * 0.5, metres: at + 18 + i * 5 + random() * 3, speed: lerp(3.6, 6, random()) }) })
         }
-        else if(kind === 'stampede')
-            Object.assign(active, { metres: at + 34, way: active.inside, list: this.getRunners('buffalo').map((runner, i) => ({ runner, side: - 17 - i * 3.1 - random() * 2, ahead: (random() - 0.5) * 9, speed: lerp(5.2, 6.6, random()) })) })
-        else if(kind === 'charge')
-            Object.assign(active, { metres: at + 48, runner: this.getRunners('rhino')[0], lane: 0, speed: 3 })
+        else if(kind === 'stampede' || kind === 'charge')
+            this.setHerd(kind, active)
         else if(kind === 'snake')
-            Object.assign(active, { metres: at + 26, way: active.inside, head: - 6.4 })
+            Object.assign(active, { metres: at + 34, way: active.inside, head: - 6.4 })
         else if(kind === 'fire' || kind === 'tree')
         {
             const place = trail.getPlace(at + 38, active.inside * 4.3)
@@ -222,6 +230,14 @@ export class Hazards
         this.game.haptics?.play('land', 0.4)
     }
 
+    // Animals are not dodged, but whoever drives on quietly gets the same two coins as before
+    passBy()
+    {
+        this.dodges++
+        this.bonus += 2
+        this.trail.praise('Left in peace  +2', 1)
+    }
+
     update(delta)
     {
         const { active, trail, game } = this
@@ -239,10 +255,12 @@ export class Hazards
         this.sand += clamp((active?.kind === 'sand' && active.time < 13 ? 1 : 0) - this.sand, - delta * 0.4, delta * 0.45)
         Object.assign(game.climate.local ??= {}, { rain: this.rain, wind: this.wind })
 
+        this.herds.length && this.moveHerds(delta)
         if(!trail.isLive)
         {
             if(active)
                 this.clear()
+            trail.run || this.herds.length && this.clearHerds()
             return
         }
         if(!active)
@@ -338,12 +356,14 @@ Object.assign(Hazards.prototype, {
                 // Not before the rider is close
                 if(trail.metres < rock.metres - 10 || (rock.delay -= delta) > 0)
                     continue
-                const { x, y, z, angle } = trail.getPlace(rock.metres, active.inside * (active.kind === 'nuts' ? 5.2 : 6.4))
+                const { x, y, z, angle } = trail.getPlace(rock.metres, active.inside * (active.kind === 'nuts' ? 6.6 : 6.4))
                 rock.isOn = mesh.visible = true
                 rock.age = 0
                 mesh.scale.setScalar(radius)
                 mesh.position.set(x, Math.max(y + 7, game.terrain.getHeight(x, z) + 2), z)
-                velocity.set(- Math.sin(angle) * active.inside * rock.speed, 0, - Math.cos(angle) * active.inside * rock.speed)
+                // Coconuts only drop out of their palm, to the side that is not the trail
+                const speed = active.kind === 'nuts' ? - 0.5 : rock.speed
+                velocity.set(- Math.sin(angle) * active.inside * speed, 0, - Math.cos(angle) * active.inside * speed)
             }
             rock.age += delta
             velocity.y -= 19 * delta
@@ -361,7 +381,7 @@ Object.assign(Hazards.prototype, {
             const away = this.getAway(position, mesh.position.x, mesh.position.y, mesh.position.z) - radius
             rock.closest = Math.min(rock.closest, away)
             active.closest = Math.min(active.closest, away)
-            if(away < 0.6)
+            if(away < 0.6 && active.kind !== 'nuts')
                 this.hit(mesh.position.x, mesh.position.z, 5, 'earth')
             if(rock.age > 3)
             {
@@ -371,7 +391,9 @@ Object.assign(Hazards.prototype, {
         }
         if(trail.metres > active.at + 62 || !isAny && active.time > 4)
         {
-            if(!active.isHit && trail.metres > active.at + 24 && active.closest < 9)
+            if(active.kind === 'nuts')
+                this.passBy()
+            else if(!active.isHit && trail.metres > active.at + 24 && active.closest < 9)
                 this.dodge(active.closest, 2.2)
             return !isAny || trail.metres > active.at + 62
         }
@@ -451,49 +473,32 @@ Object.assign(Hazards.prototype, {
         return this.runRocks(...parameters)
     },
 
-    // Comes out of the leaves when somebody is close, and crosses the trail without any hurry
+    // Looks out of the leaves beside the trail, and goes back into them before anybody is there
     runSnake(active, delta, position)
     {
         const { trail, game, snake } = this
         const ahead = active.metres - trail.metres
-        if(ahead < 17)
-            active.head += delta * 1.25
+        active.head += ahead > 19 ? delta * 1.25 : - delta * 2.4
+        active.head = Math.min(active.head, - 4.4)
         const { angle } = trail.getPlace(active.metres)
-        let least = Infinity, atX = 0, atZ = 0
         snake.forEach((mesh, i) =>
         {
-            const side = active.head - i * 0.62
-            const wave = Math.sin(side * 1.05 + 1) * 0.75
-            const place = trail.getPlace(active.metres + wave, side * active.way)
-            const isLow = side < - 6.6 || side > 7.6
-            const y = game.terrain.getHeight(place.x, place.z) + (isLow ? - 0.7 : 0.22)
-            mesh.visible = side > - 7.4 && side < 8.4
+            const side = active.head - i * 0.3, long = i * 0.5
+            const wave = Math.sin(long * 1.05 + 1) * 0.75
+            // Most of it lies along the trail, in the leaves
+            const place = trail.getPlace(active.metres + long + wave, side * active.way)
+            const y = game.terrain.getHeight(place.x, place.z) + (side < - 8.6 ? - 0.7 : 0.22)
+            mesh.visible = side > - 9.4
             mesh.position.set(place.x, mesh.visible && mesh.userData.isUp ? lerp(mesh.position.y, y, Math.min(1, delta * 6)) : y, place.z)
             mesh.userData.isUp = mesh.visible
-            // Along the wave
-            mesh.rotation.y = angle - active.way * (Math.PI / 2 - Math.cos(side * 1.05 + 1) * 0.66)
-            if(!mesh.visible)
-                return
-            const away = this.getAway(position, place.x, y, place.z)
-            if(away < least)
-            {
-                least = away
-                atX = place.x
-                atZ = place.z
-            }
+            mesh.rotation.y = angle - active.way * (Math.PI / 2 - Math.cos(long * 1.05 + 1) * 0.66)
         })
-        active.closest = Math.min(active.closest, least)
-        if(least < 1.35)
-        {
-            this.hit(atX, atZ, 6, 'earth')
-            active.isHit = true
-        }
         if(ahead < - 5 && !active.isDone)
         {
             active.isDone = true
-            active.isHit || this.dodge(active.closest, 2.6)
+            this.passBy()
         }
-        return ahead < - 16 || active.head > 20 && ahead > - 5 && active.isDone
+        return active.isDone
     },
 
     // The mud gets deeper while it pours
@@ -533,69 +538,92 @@ Object.assign(Hazards.prototype, {
         return false
     },
 
-    // A herd runs over the trail, one behind the other
-    runStampede(active, delta, position)
+    // It stands beside the trail, far enough ahead to be seen in time. "herds" are moved on after this event: here it is only passed
+    runStampede(active)
     {
-        const { trail, game } = this, ahead = active.metres - trail.metres
-        let isAny = false
-        for(const item of active.list)
-        {
-            if(ahead < 30)
-                item.side += item.speed * delta
-            const isThere = item.side < 24
-            isAny ||= isThere
-            const place = trail.getPlace(active.metres + item.ahead, item.side * active.way), y = game.terrain.getHeight(place.x, place.z)
-            const { runner } = item, phase = active.time * 15 + item.ahead * 3
-            runner.state = { x: place.x, y: y + Math.abs(Math.sin(phase * 0.5)) * 0.14, z: place.z, yaw: place.angle - active.way * Math.PI / 2, beat: phase, pitch: Math.sin(phase * 0.5) * 0.07, size: isThere && ahead < 60 ? 1.05 : 0 }
-            if(!isThere || ahead > 30)
-                continue
-            Math.random() < 0.25 && game.world.effects.emit('dust', place.x, y + 0.3, place.z, (Math.random() - 0.5) * 2, 1 + Math.random(), (Math.random() - 0.5) * 2, 1.6)
-            const away = this.getAway(position, place.x, y + 0.9, place.z)
-            active.closest = Math.min(active.closest, away)
-            if(away < 1.9)
-                this.hit(place.x, place.z, 6, 'dust')
-        }
-        if(ahead < 24 && !active.isHeard)
-        {
-            active.isHeard = true
-            game.haptics?.play('land', 0.7)
-        }
-        if(ahead < - 7 && !active.isDone)
-        {
-            active.isDone = true
-            active.isHit || active.closest < 14 && this.dodge(active.closest, 4)
-        }
-        return ahead < - 26 || !isAny && active.time > 3
+        const { trail } = this
+        if(!active.herd || trail.metres < active.herd.metres + 4)
+            return !active.herd
+        this.passBy()
+        return true
     },
 
-    // It has seen the car and comes straight down the trail. It cannot turn quickly
-    runCharge(active, delta, position)
+    runCharge(active)
     {
-        const { trail, game } = this, { runner } = active
-        if(!runner)
-            return true
-        const ahead = active.metres - trail.metres
-        active.speed = Math.min(9.5, active.speed + delta * (ahead < 40 ? 2.6 : 0))
-        active.metres -= active.speed * delta * (ahead < 40 ? 1 : 0)
-        // Where the car was a moment ago, until it is close
-        if(ahead > 9)
+        return this.runStampede(active)
+    },
+
+    // On the side with free ground, never on another part of the trail
+    setHerd(kind, active)
+    {
+        const { trail, random, game } = this, { terrain } = game, runners = this.getRunners(kind === 'charge' ? 'rhino' : 'buffalo'), { animals } = game.worlds.getLand('safari') ?? {}
+        const metres = active.at + 58
+        if(!runners.length || this.herds.some(({ list }) => list[0].runner === runners[0]) || metres > trail.length - 30)
+            return
+        const isClear = (x, z, room) => !animals.isWet(x, z) && trail.points.every(([ px, pz ]) => Math.hypot(px - x, pz - z) > room)
+        for(const way of [ active.inside, - active.inside ])
         {
-            const { x, z, angle } = trail.getPlace(trail.metres), side = (position.x - x) * Math.sin(angle) + (position.z - z) * Math.cos(angle)
-            active.lane += clamp(side - active.lane, - delta * 2.2, delta * 2.2)
+            const list = [], far = kind === 'charge' ? 11 : 10
+            for(const [ i, runner ] of runners.entries())
+                for(let tries = 0; tries < 6; tries++)
+                {
+                    const { x, z, angle } = trail.getPlace(metres + (random() - 0.5) * 12, way * (far + (i % 3) * 3 + random() * 2 + tries))
+                    if(!isClear(x, z, 8) || list.some(other => Math.hypot(other.x - x, other.z - z) < 2.6))
+                        continue
+                    list.push({ runner, x, z, yaw: random() * 6.28, speed: 0, most: lerp(5.2, 6.6, random()), wait: random() * 0.6, beat: 0 })
+                    break
+                }
+            if(!list.length)
+                continue
+            // One way for all of them, away from the trail
+            const { angle } = trail.getPlace(metres), away = angle - way * Math.PI / 2, middle = list[0]
+            const free = getEscape({ x: middle.x, z: middle.z, wanted: away, points: trail.points, getHeight: (x, z) => terrain.getHeight(x, z), isWet: (x, z) => animals.isWet(x, z), long: 70, room: 14 })
+            if(!free)
+                continue
+            active.herd = { kind, metres, list, ...free, time: 0, mode: 'calm' }
+            this.herds.push(active.herd)
+            return
         }
-        const place = trail.getPlace(active.metres, clamp(active.lane, - 4, 4)), y = game.terrain.getHeight(place.x, place.z), phase = active.time * 14
-        runner.state = { x: place.x, y: y + Math.abs(Math.sin(phase * 0.5)) * 0.12, z: place.z, yaw: place.angle + Math.PI, beat: phase, pitch: Math.sin(phase * 0.5) * 0.06, size: 1.2 }
-        Math.random() < 0.4 && game.world.effects.emit('dust', place.x, y + 0.3, place.z, (Math.random() - 0.5) * 3, 1 + Math.random(), (Math.random() - 0.5) * 3, 1.9)
-        const away = this.getAway(position, place.x, y + 0.9, place.z)
-        active.closest = Math.min(active.closest, away)
-        if(away < 2.3 && !active.isHit)
-            this.hit(place.x, place.z, 9, 'dust')
-        if(ahead < - 6 && !active.isDone)
+    },
+
+    moveHerds(delta)
+    {
+        const { trail, game } = this, { position } = game.player, { place: eye } = game.view, { terrain } = game
+        for(const herd of this.herds)
         {
-            active.isDone = true
-            active.isHit || this.dodge(active.closest, 3.4)
+            const ahead = herd.metres - trail.metres, near = Math.min(...herd.list.map(({ x, z }) => Math.hypot(x - position.x, z - position.z)))
+            herd.time += delta
+            if(herd.mode === 'calm' && (ahead < 44 || near < 40))
+                Object.assign(herd, { mode: 'notice', time: 0 })
+            else if(herd.mode === 'notice' && herd.time > (near < 22 ? 0.3 : 1))
+            {
+                Object.assign(herd, { mode: 'leave', time: 0 })
+                // One of them says that they go
+                trail.feel.wild.isOn !== false && trail.feel.wild.play('buffalo', 0.3, herd.list[0])
+            }
+            let isAny = false
+            for(const item of herd.list)
+            {
+                const isLeaving = herd.mode === 'leave' && herd.time > item.wait && (item.gone ?? 0) < herd.long
+                item.speed += clamp((isLeaving ? item.most : 0) - item.speed, - delta * 5, delta * 5)
+                const goal = herd.mode === 'calm' ? item.yaw : herd.mode === 'notice' ? Math.atan2(item.z - position.z, position.x - item.x) : herd.way
+                item.yaw += clamp(Math.atan2(Math.sin(goal - item.yaw), Math.cos(goal - item.yaw)), - delta * 3, delta * 3)
+                const step = item.speed * delta
+                item.gone = (item.gone ?? 0) + step
+                item.x += Math.cos(herd.way) * step
+                item.z -= Math.sin(herd.way) * step
+                item.beat += step * 2.4
+                const y = terrain.getHeight(item.x, item.z), run = item.speed / item.most, isSeen = Math.hypot(item.x - eye.x, item.z - eye.z) < 85
+                isAny ||= isSeen
+                item.runner.state = { x: item.x, y: y + Math.abs(Math.sin(item.beat * 0.5)) * 0.14 * run, z: item.z, yaw: item.yaw, beat: item.beat + Math.sin(herd.time * 0.6 + item.wait * 9) * 0.12 * (1 - run), pitch: Math.sin(item.beat * 0.5) * 0.07 * run - 0.03 * (1 - run), size: item.runner.size }
+                run > 0.5 && isSeen && Math.random() < 0.12 && game.world.effects.emit('dust', item.x, y + 0.3, item.z, (Math.random() - 0.5) * 2, 1 + Math.random(), (Math.random() - 0.5) * 2, 1.6)
+            }
+            herd.isOver = !isAny && herd.time > 1 && ahead < 40
+            if(herd.isOver)
+                for(const { runner } of herd.list)
+                    runner.state = null
         }
-        return ahead < - 34 || active.metres < 20
+        this.herds = this.herds.filter(({ isOver }) => !isOver)
     },
 
     // Nothing to be seen but the next marker, and the wind pushes

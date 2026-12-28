@@ -51,7 +51,14 @@ export class Link
 
     async join(options)
     {
+        const turn = this.turn = (this.turn ?? 0) + 1
         const me = await post('join', { ...options, tab: TAB, keep: !!this.me, old: this.getOld() })
+        // Left while the server was still answering: not back in, and it is told
+        if(this.turn !== turn)
+        {
+            post('leave', { id: me.id, key: me.key }).catch(() => {})
+            throw Object.assign(new Error('Left'), { isLeft: true })
+        }
         // The same room again: nobody has left, the microphone stays on
         this.isRenewing = this.me?.room === me.room
         if(!this.isRenewing || this.me.id !== me.id)
@@ -81,6 +88,7 @@ export class Link
     // On purpose: the others hear it, before the lines are cut
     leave()
     {
+        this.turn = (this.turn ?? 0) + 1
         const lines = [ ...this.peers.values() ].filter(({ isOpen }) => isOpen)
         for(const peer of lines)
         {
@@ -167,7 +175,7 @@ export class Link
             if(error.status === 410)
             {
                 try { await this.join(this.options) }
-                catch(again) { this.close(); this.on.lost?.() }
+                catch(again) { if(!again.isLeft) { this.close(); this.on.lost?.() } }
             }
             else
             {
@@ -208,6 +216,8 @@ export class Link
                 if(me.number > j)
                     this.call(peer).catch(() => {})
             }
+            // Who was away and came back is a later one now: the number says who calls, and who works out a rope
+            peer.number = j
             peer.isMine = !!o
             peer.seen = now - q
             if(!peer.isOpen && s)

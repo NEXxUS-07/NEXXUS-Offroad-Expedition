@@ -40,6 +40,7 @@ export class CabinTouch
         this.isClean = this.isAll = false
         this.amount = 0             // How far the view stands aside, so that the pedals lie beside the switches
         this.aside = 0
+        this.game.viewport.events.on('change', () => { this.size = 0 })
         this.wheel = null           // The finger on the rim
         this.turn = 0
         this.vectors = { middle: new THREE.Vector3(), side: new THREE.Vector3(), up: new THREE.Vector3() }
@@ -94,9 +95,11 @@ export class CabinTouch
             this.game.layout?.settle(true)
             this.measure()
         }
-        if(isClean && this.size !== innerWidth * 1e4 + innerHeight)
+        // With a mouse the panel of the gears is where the pedals are on a phone
+        const isAside = isClean || this.cabin.pad.isBeside
+        if(isAside && this.size !== innerWidth * 1e4 + innerHeight)
             this.measure()
-        this.amount = this.cabin.isFresh ? + isClean : clamp(this.amount + (isClean ? 1 : - 1) * delta / 0.3, 0, 1)
+        this.amount = this.cabin.isFresh ? + isAside : clamp(this.amount + (isAside ? 1 : - 1) * delta / 0.3, 0, 1)
         this.updateSigns()
         if(this.guided)
             this.updateGuide(delta)
@@ -110,13 +113,14 @@ export class CabinTouch
     // How far to the side the view has to go, once for a screen and for the places of the pedals
     measure()
     {
-        const { cabin } = this, { held } = this.game.stick, eye = cabin.item?.eye.bone.position
+        const { cabin } = this, { held } = this.game.stick, { pad, screen } = cabin, eye = cabin.item?.eye.bone.position
         this.size = innerWidth * 1e4 + innerHeight
-        if(!eye || !this.isClean)
+        if(!eye || !this.isClean && !pad.isBeside)
             return
-        const boxes = [ held.pedal, held.brake ].map(element => element.getBoundingClientRect()).filter(({ width, left }) => width && left > innerWidth / 2)
+        const boxes = (this.isClean ? [ held.pedal, held.brake ] : [ pad.element ]).map(element => element.getBoundingClientRect()).filter(({ width, left }) => width && left > innerWidth / 2)
         const place = ({ at, size }) => ({ at: at.map((value, i) => value - eye.getComponent(i)), wide: size[0] })
-        this.aside = getAside({ points: cabin.item.controls.filter(control => cabin.isSwitch(control) || control.act === 'gear').map(place), wheel: cabin.item.parts.steering_wheel.home.x - eye.x, edge: Math.min(innerWidth, ...boxes.map(({ left }) => left)) - 8, width: innerWidth, height: innerHeight, fov: cabin.getUsual(), pitch: cabin.getDown() })
+        const { base, wide } = screen.mount, corner = this.vectors.side.set(wide / 2, 0, 0).applyMatrix4(base).sub(eye).toArray()
+        this.aside = getAside({ points: [ ...cabin.item.controls.filter(control => cabin.isSwitch(control) || control.act === 'gear').map(place), { at: corner, wide: 0 } ], wheel: cabin.item.parts.steering_wheel.home.x - eye.x, edge: Math.min(innerWidth, ...boxes.map(({ left }) => left)) - 8, width: innerWidth, height: innerHeight, fov: cabin.getUsual(), pitch: cabin.getDown() })
     }
 
     /**
@@ -155,7 +159,7 @@ export class CabinTouch
             return { found: this.cabin.item.controls.find(({ act }) => act === 'horn') }
         if(rim.far < REACH.thumb && !this.wheel && !this.game.stick.active)
         {
-            this.wheel = { id: event.pointerId, x: event.clientX, y: event.clientY, angle: rim.angle, turn: 0 }
+            this.wheel = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, turn: 0 }
             this.game.stick.hold(0)
             return { isWheel: true }
         }
@@ -167,11 +171,13 @@ export class CabinTouch
         const { wheel } = this
         if(event.pointerId !== wheel?.id)
             return
-        const { angle, far } = this.getRim(event.clientX, event.clientY)
+        // Both places in the picture of now: when the view or the size of the window has moved the wheel, the hand has not turned it
+        const { angle, far } = this.getRim(event.clientX, event.clientY), before = this.getRim(wheel.lastX, wheel.lastY)
         // Over the middle there is no direction
-        if(far > 0.2)
-            wheel.turn = getTurned(wheel.turn, wheel.angle, angle, FULL)
-        wheel.angle = angle
+        if(far > 0.2 && before.far > 0.2)
+            wheel.turn = getTurned(wheel.turn, before.angle, angle, FULL)
+        wheel.lastX = event.clientX
+        wheel.lastY = event.clientY
         const side = Math.abs(wheel.turn) / FULL
         this.game.stick.hold(Math.sign(wheel.turn) * this.game.controls.shape(clamp((side - 0.02) / 0.98, 0, 1), 0.3))
     }

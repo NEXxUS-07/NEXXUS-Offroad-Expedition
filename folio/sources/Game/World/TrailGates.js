@@ -182,7 +182,13 @@ export class TrailGates
             return
         this.isAsked = { x: position.x, z: position.z }
         this.game.haptics?.play('road', 1)
-        import('./OffroadPanel.js').then(({ OffroadPanel }) => { OffroadPanel.show(zone) })
+        import('./OffroadPanel.js').then(({ OffroadPanel }) =>
+        {
+            const { worlds, isPanelOpen, studio, modals, menu } = this.game
+            // It loads for a moment the first time: whoever has gone on, or opened something else, is not asked any more
+            if(this.isAsked && !this.trail.run && worlds.canMove && !worlds.isAway && !isPanelOpen && !studio.mode && !modals.current && menu.state === menu.constructor.CLOSED)
+                OffroadPanel.show(zone)
+        })
     }
 
     update(delta)

@@ -2,7 +2,10 @@ import { loft, orb, plain, sheet } from './skins.js'
 import * as THREE from 'three/webgpu'
 import { bodies } from './bodies.js'
 import { clamp } from '../utilities/maths.js'
+import { getEscape } from './escape.js'
 
+// Metres that a walk reaches to the side, for those that live close to the trail
+const ROOM = { giraffe: 5, zebra: 4, buffalo: 4, oryx: 4, antelope: 4, lioness: 6, cheetah: 8, hyena: 5.5, rhino: 4.5, warthog: 3, ostrich: 5.5, elephant: 6, ram: 3, coyote: 5.5, lizard: 0.8, jaguar: 0, capybara: 0 }
 const FAR = 85, NEAR = 24          // Metres: up to the first they are drawn, up to the second with all corners
 export const DARK = '#17130f', NONE = [ 0, 0, 0, 0 ]
 export const pair = (make) => [ - 1, 1 ].flatMap(make)
@@ -44,7 +47,43 @@ export class LandAnimals
         let seed = 5
         this.random = () => (seed = (seed * 9301 + 49297) % 233280) / 233280
         this.setSpots()
+        this.clearTrail()
         this.hide()
+    }
+
+    // Nobody stands in the way: those that live on the ground keep their whole walk beside the trail
+    clearTrail()
+    {
+        const { points } = this.world
+        for(const [ name, { spots } ] of Object.entries(this.kinds))
+            for(const spot of spots)
+            {
+                if(this.free.includes(name) || spot.isRunner || spot.lift || spot.level !== undefined)
+                    continue
+                const room = (ROOM[name] ?? 0) + 4.4
+                for(let k = 0; k < 3; k++)
+                {
+                    let best = Infinity, near = null
+                    for(const point of points)
+                    {
+                        const away = (point[0] - spot.x) ** 2 + (point[1] - spot.z) ** 2
+                        if(away < best)
+                            best = away, near = point
+                    }
+                    best = Math.sqrt(best)
+                    if(best >= room)
+                        break
+                    const x = best > 0.1 ? (spot.x - near[0]) / best : 1, z = best > 0.1 ? (spot.z - near[1]) / best : 0
+                    spot.x = near[0] + x * (room + 0.3)
+                    spot.z = near[1] + z * (room + 0.3)
+                }
+            }
+    }
+
+    isWet(x, z)
+    {
+        const { origin } = this.world, { pools, river } = this.world.spec.data, u = origin.x - x, w = origin.z - z
+        return !!pools?.some(([ px, pz, , radius ]) => (px - u) ** 2 + (pz - w) ** 2 < (radius + 1.5) ** 2) || !!river?.some(([ px, pz ]) => (px - u) ** 2 + (pz - w) ** 2 < 49)
     }
 
     add(name, x, z, more = {})
@@ -68,7 +107,9 @@ export class LandAnimals
             flock.x = Infinity
         for(const { spots } of Object.values(this.kinds))
             for(const spot of spots)
-                spot.fled = 0
+            {
+                Object.assign(spot, spot.home, { fled: 0, isScared: false, way: undefined, home: undefined, lastX: undefined, lastZ: undefined })
+            }
     }
 
     hide()
@@ -104,7 +145,8 @@ export class LandAnimals
             {
                 if(spot.isRunner && !spot.state)
                     continue
-                spot.near = Math.hypot(spot.x - px, spot.z - pz)
+                // From where it is now, also when it went away from its place
+                spot.near = Math.hypot((spot.lastX ?? spot.x) - px, (spot.lastZ ?? spot.z) - pz)
                 const state = spot.state ?? this[name](spot, this.time + spot.phase, delta, terrain, i)
                 const isClose = !low || Math.hypot(state.x - px, state.z - pz) < NEAR, { place, pose } = isClose ? high : low
                 const at = (isClose ? close++ : far++) * 4
@@ -130,25 +172,35 @@ export class LandAnimals
         }
     }
 
-    // Walks a few steps and back, and runs into the forest when somebody comes too close
+    // Walks a few steps and back, and goes away over free ground when somebody comes close. There it waits until nobody is near, and walks home
     walk(spot, time, delta, terrain, { pace, path, shy, run, step = 7 })
     {
-        if(spot.near < shy)
+        if(spot.near < shy && !spot.isScared)
+        {
+            const { x, z } = this.game.view.place, fromX = spot.lastX ?? spot.x, fromZ = spot.lastZ ?? spot.z
             spot.isScared = true
+            // Already on the way: on in the same direction
+            if(!(spot.fled > 0))
+            {
+                const wanted = Math.atan2(z - fromZ, fromX - x)
+                const free = getEscape({ x: spot.x, z: spot.z, wanted: spot.away ?? wanted, points: this.world.points, getHeight: (x, z) => terrain.getHeight(x, z), isWet: (x, z) => this.isWet(x, z), long: 30, least: 8, room: 5, steep: 1 })
+                spot.way = free?.way ?? wanted
+                spot.long = free?.long ?? 0
+            }
+        }
         else if(spot.near > 60)
             spot.isScared = false
-        spot.fled = clamp(spot.fled + (spot.isScared ? run : - run) * delta, 0, 26)
-        // They stand for a while at both ends
-        const round = (time * pace / path + spot.phase) % 2, gone = clamp((round < 1 ? round : 2 - round) * 1.5 - 0.25, 0, 1), at = gone - 0.5
-        const isRunning = spot.isScared && spot.fled < 26
-        const away = spot.away ?? Math.atan2(this.game.view.place.z - spot.z, spot.x - this.game.view.place.x)
-        if(spot.isScared && spot.way === undefined)
-            spot.way = away
-        if(!spot.isScared && spot.fled === 0)
-            spot.way = undefined
+        const long = spot.long ?? 0, was = spot.fled
+        spot.fled = clamp(spot.fled + (spot.isScared ? run : - Math.min(run, 1.6)) * delta, 0, long)
+        const isRunning = spot.isScared && spot.fled > was, isBack = !spot.isScared && spot.fled > 0 && spot.fled < was
+        // They stand for a while at both ends, and stop their walk while they are away
+        spot.walked = (spot.walked ?? time) + (spot.fled > 0 || spot.isScared ? 0 : delta)
+        const round = (spot.walked * pace / path + spot.phase) % 2, gone = clamp((round < 1 ? round : 2 - round) * 1.5 - 0.25, 0, 1), at = gone - 0.5
         const way = spot.way ?? 0
         const x = spot.x + Math.cos(spot.yaw) * at * path + Math.cos(way) * spot.fled, z = spot.z - Math.sin(spot.yaw) * at * path - Math.sin(way) * spot.fled
-        return { x, y: terrain.getHeight(x, z), z, yaw: isRunning ? way : spot.yaw + (round < 1 ? 0 : Math.PI), beat: isRunning ? time * 15 : gone * path * step, size: spot.fled >= 26 ? 0 : spot.size }
+        spot.lastX = x
+        spot.lastZ = z
+        return { x, y: terrain.getHeight(x, z), z, yaw: isRunning ? way : isBack ? way + Math.PI : spot.fled > 0 ? way + 2.6 : spot.yaw + (round < 1 ? 0 : Math.PI), beat: isRunning ? time * 15 : isBack ? spot.fled * step : gone * path * step, size: spot.size }
     }
 
     // Circles in a flock, ahead of the rider
