@@ -5,6 +5,7 @@ import { Game } from './Game.js'
 import { Quality } from './Quality.js'
 import { DETAILS, GRAPHICS, PARTS } from '../data/graphics.js'
 import { Ghosts } from './World/Ghosts.js'
+import { homeSky } from './HomeSky.js'
 
 export class Options
 {
@@ -18,6 +19,8 @@ export class Options
         this.setControls()
         this.setRadio()
         this.setWeather()
+        this.setMirrors()
+        this.setHints()
         this.setHaptics()
         this.setAside()
         this.setGearKeys()
@@ -211,12 +214,61 @@ export class Options
         element.addEventListener('click', () => { this.game.radio.next() })
     }
 
+    setHints()
+    {
+        const element = this.element.querySelector('.js-hints-replay'), text = element.querySelector('span')
+        this.game.menu.items.get('options').events.on('open', () => { text.textContent = 'Show again' })
+        element.addEventListener('click', () =>
+        {
+            const touch = this.game.world?.trail?.kit?.cabin?.touch
+            if(!touch)
+                return
+            touch.replay()
+            text.textContent = 'In the seat'
+        })
+    }
+
+    setMirrors()
+    {
+        const element = this.element.querySelector('.js-mirrors-toggle'), get = () => this.game.world?.trail?.kit?.cabin?.mirrors, show = () => { element.querySelector('span').textContent = { auto: 'Auto', live: 'Live', plain: 'Plain' }[get()?.mode ?? 'auto'] }
+        this.game.menu.items.get('options').events.on('open', show)
+        element.addEventListener('click', () => { const mirrors = get(); mirrors?.setMode({ auto: 'live', live: 'plain', plain: 'auto' }[mirrors.mode]); show() })
+    }
+
     setWeather()
     {
         const element = this.element.querySelector('.js-weather-toggle')
         const text = element.querySelector('span')
-        this.game.menu.items.get('options').events.on('open', () => { text.textContent = this.game.climate.title })
-        element.addEventListener('click', () => { this.game.climate.toggle(); text.textContent = this.game.climate.title })
+        const { game } = this, home = homeSky, show = () => { text.textContent = game.climate.title }
+        this.game.menu.items.get('options').events.on('open', () => { show(); home.tell() })
+        element.addEventListener('click', () => { game.climate.toggle(); show() })
+        const light = this.element.querySelector('.js-daylight-toggle')
+        light.addEventListener('click', () => { home.setLocal(!home.isLocal) })
+        // A city by name, or roughly here. Nothing is asked for before one of the two is pressed
+        const form = this.element.querySelector('.js-sky-place'), input = form.querySelector('input'), note = form.querySelector('.note'), list = form.querySelector('.places'), forget = form.querySelector('.js-sky-forget')
+        let said = null
+        const choose = (place) => { said = null; home.setPlace(place); game.climate.setMode(place ? 'real' : game.climate.mode === 'real' ? 'living' : game.climate.mode); list.replaceChildren(); input.value = ''; show() }
+        const say = (message) => { said = message; note.textContent = message }
+        for(const type of [ 'keydown', 'keyup', 'keypress' ])
+            input.addEventListener(type, (event) => { event.stopPropagation(); type === 'keydown' && event.key === 'Escape' && input.blur() })
+        form.addEventListener('submit', async (event) =>
+        {
+            event.preventDefault()
+            if(input.value.trim().length < 2)
+                return say('Type the name of a city')
+            say('Looking...')
+            const found = await home.find(input.value)
+            list.replaceChildren(...(found ?? []).map((place) => { const button = document.createElement('button'); button.type = 'button'; button.className = 'button is-small'; button.textContent = place.name; button.addEventListener('click', () => { choose(place) }); return button }))
+            say(found === null ? 'No answer. The simulated weather goes on' : found.length ? 'Which one?' : 'No city with that name')
+        })
+        form.querySelector('.js-sky-here').addEventListener('click', async () =>
+        {
+            say('Asking your browser...')
+            const problem = await home.locate()
+            problem ? say(problem) : choose(home.place)
+        })
+        forget.addEventListener('click', () => { choose(null) })
+        home.onChange(() => { light.querySelector('span').textContent = home.isLocal ? 'Your local time' : 'Four-minute days'; forget.hidden = !home.place; said === null && (note.textContent = home.text) })
     }
 
     // Only where the phone can do it

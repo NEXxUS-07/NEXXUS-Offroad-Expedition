@@ -229,6 +229,24 @@ const elephants = async (kit) =>
     return `elephant went ${done.map(({ went }) => went.toFixed(0)).join(', ')} m`
 }
 
+// Whoever lives in a tree or on a stone sits on it, high above the ground and never over the trail; snakes lie by a bush
+const seated = ({ run }, map) => run((map) =>
+{
+    const land = game.worlds.getLand(map), { animals } = land, { terrain } = game, found = {}, bad = []
+    for(const [ name, { spots } ] of Object.entries(animals.kinds))
+        for(const spot of spots)
+        {
+            if(!spot.seat)
+                continue
+            found[name] = (found[name] ?? 0) + 1
+            const near = Object.values(land.trees).map(({ matrices, count }) => { let best = Infinity; for(let i = 0; i < count; i++) best = Math.min(best, Math.hypot(matrices[i * 16 + 12] - spot.seat.x, matrices[i * 16 + 14] - spot.seat.z)); return best }), high = spot.seat.y - terrain.getHeight(spot.seat.x, spot.seat.z), trail = Math.min(...land.points.map(([ x, z ]) => Math.hypot(x - spot.x, z - spot.z)))
+            const y = [ 0, 1, 2, 5, 9 ].map(time => animals[name](spot, time, 0.1, terrain, 0).y - spot.seat.y)
+            Math.min(...near) < 4 && high > 1.2 && trail > 3.4 && y.every(value => Math.abs(value) < 0.45) || bad.push(`${name}: ${Math.min(...near).toFixed(1)} m from it, ${high.toFixed(1)} m up, ${trail.toFixed(1)} m from the trail, moves ${y.map(v => v.toFixed(2))}`)
+        }
+    return { found, bad }
+}, map)
+
+const SEATS = { safari: { lion: 2 }, amazon: { monkey: 4, toucan: 3, sloth: 2 }, redrock: {} }
 const WALKS = { safari: [ 'giraffe', 'zebra', 'buffalo', 'oryx', 'antelope', 'lioness', 'cheetah', 'hyena', 'rhino', 'warthog', 'ostrich' ], redrock: [ 'ram', 'coyote', 'lizard' ], amazon: [ 'jaguar', 'capybara' ] }
 const EVENTS = { safari: [ [ 'stampede', 420, false ], [ 'stampede', 2700, true ], [ 'charge', 1010, false ], [ 'charge', 3240, true ] ], amazon: [ [ 'snake', 300, false ], [ 'snake', 620, true ], [ 'nuts', 420, false ], [ 'nuts', 1200, true ] ], redrock: [] }
 
@@ -240,11 +258,15 @@ export const wildlife = async (map) =>
     assert.deepEqual([ bad, shown.bad ], [ [], [] ], 'Not a number')
     for(const name of WALKS[map])
         assert.ok(walked[name] > 4 && shown.seen[name] > 0, `${name}: walks ${walked[name]} m, ${shown.seen[name]} drawn`)
+    const { found, bad: loose } = await seated(kit, map)
+    assert.deepEqual(loose, [], 'Nobody floats')
+    for(const [ name, least ] of Object.entries(SEATS[map]))
+        assert.ok(found[name] >= least, `${name}: ${found[name]} seats`)
     await watch(kit)
     for(const [ kind, at, isQuick ] of EVENTS[map])
         notes.push(await replay(kit, map, kind, at, isQuick))
     if(map === 'safari')
         notes.push(await elephants(kit))
-    kit.note = `${WALKS[map].length} kinds walk; ${notes.join('; ')}`
+    kit.note = `${WALKS[map].length} kinds walk; seats ${JSON.stringify(found)}; ${notes.join('; ')}`
     return kit
 }

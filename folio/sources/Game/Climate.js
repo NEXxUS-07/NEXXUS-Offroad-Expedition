@@ -2,6 +2,7 @@ import { GamePicker } from './GamePicker.js'
 import { Color } from 'three/webgpu'
 import { Game } from './Game.js'
 import { lerp } from './utilities/maths.js'
+import { homeSky } from './HomeSky.js'
 
 const STORAGE_KEY = 'ride-weather'
 
@@ -14,6 +15,7 @@ const SKIES = [
     { name: 'rain', seconds: 60 }
 ]
 const LENGTH = SKIES.reduce((sum, { seconds }) => sum + seconds, 0)
+const MODES = [ 'living', 'real', 'clear' ]
 const FADE = 14             // Seconds from one to the next
 
 const VALUES = {
@@ -37,8 +39,9 @@ export class Climate
     constructor()
     {
         this.game = Game.getInstance()
-        this.isLiving = true
-        try { this.isLiving = localStorage.getItem(STORAGE_KEY) !== 'clear' } catch(error) {}
+        this.home = homeSky
+        this.mode = 'living'
+        try { const mode = localStorage.getItem(STORAGE_KEY); this.mode = MODES.includes(mode) ? mode : 'living' } catch(error) {}
         this.amounts = { rain: 0, thunder: 0 }
         this.flash = 0
         this.forced = null
@@ -65,13 +68,25 @@ export class Climate
 
     get title()
     {
-        return this.isLiving ? 'Living' : 'Always clear'
+        return { living: 'Living', real: 'Real place', clear: 'Always clear' }[this.mode]
     }
 
+    get isLiving()
+    {
+        return this.mode !== 'clear'
+    }
+
+    // Without a place there is no real weather to choose
     toggle()
     {
-        this.isLiving = !this.isLiving
-        try { localStorage.setItem(STORAGE_KEY, this.isLiving ? 'living' : 'clear') } catch(error) {}
+        const list = MODES.filter(mode => mode !== 'real' || this.home.place)
+        this.setMode(list[(list.indexOf(this.mode) + 1) % list.length])
+    }
+
+    setMode(mode)
+    {
+        this.mode = mode
+        try { localStorage.setItem(STORAGE_KEY, mode) } catch(error) {}
     }
 
     getSky()
@@ -80,6 +95,9 @@ export class Climate
             return 'clear'
         if(this.forced)
             return this.forced
+        // Lightning hunts nobody because of a storm in a real city: that one is only seen and heard
+        if(this.home.shown > 0.5)
+            return this.home.weather.wet > 0.05 && !this.home.weather.isSnow ? 'rain' : 'clear'
         let time = Date.now() / 1000 % LENGTH
         return SKIES.find(({ seconds }) => (time -= seconds) < 0).name
     }
@@ -115,7 +133,8 @@ export class Climate
                 target *= 1 - desert.strength
             value = lerp(value, target, amounts[sky])
         }
-        return value
+        const { shown, weather } = this.home
+        return shown > 0 && weather && !this.forced ? lerp(value, weather.values[name] ?? value, shown) : value
     }
 
     // The last word: a cloudburst and the wind of the trails, see World/Hazards.js. Also in the lands, which have a weather of their own
@@ -136,7 +155,12 @@ export class Climate
         if(worlds?.current)
             return
         const high = plane?.isActive ? 0.35 : 1
-        const wet = Math.max(this.amounts.rain * 0.4, this.amounts.thunder * 0.9, this.local?.rain ?? 0) * high
+        const wet = Math.max(this.amounts.rain * 0.4, this.amounts.thunder * 0.9, this.local?.rain ?? 0, this.home.shown * (this.home.weather?.isFog ? 0.95 : (this.home.weather?.wet ?? 0) * 0.8)) * high
+        if(this.home.shown > 0 && this.home.weather?.isFog)
+        {
+            near.value *= 1 - this.home.shown * 0.45
+            far.value *= 1 - this.home.shown * 0.4 * high
+        }
         if(wet > 0.005)
         {
             for(const { value } of [ colorA, colorB ])
@@ -174,6 +198,8 @@ export class Climate
     {
         const { notifications, inputs, reveal, worlds } = this.game
         this.isNews = false
+        if(this.home.shown > 0.5)
+            return
         const text = { rain: [ 'Light rain', 'The ground is wet and shiny' ], thunder: [ 'Thunderstorm', 'Lightning hunts you: turn away from the blue ring' ] }[this.sky]
         if(!text || reveal.step < 2 || worlds.current || !inputs.filters.has('wandering'))
             return
@@ -260,7 +286,9 @@ export class Climate
         if(this.wantsParty && this.game.reveal.step === 2)
             this.answerLink()
 
-        const { ticker, world } = this.game
+        const { ticker, world, worlds, party } = this.game
+        const isHome = !worlds?.current && !world.trail?.isWild && !world.trail?.run && !party?.isOn
+        this.home.update(ticker.delta, isHome, this.mode === 'real' && !this.forced, this.game.reveal.step < 2)
         this.follow()
         if(this.isNews)
             this.tell()

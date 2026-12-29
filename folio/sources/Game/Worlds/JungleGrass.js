@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { atan, attribute, cameraPosition, color, float, Fn, max, mix, mod, rotateUV, select, texture, uniform, varying, vec2, vec3, vertexIndex } from 'three/tsl'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
+import { getBend } from '../World/Bend.js'
 import { GRASS } from '../World/Wild.js'
 
 /**
@@ -44,8 +45,11 @@ export class JungleGrass
             const height = random.mul(0.75).add(0.25).mul(cloud.mul(1.5).add(0.15)).mul(grows).mul(size)
             const angle = atan(place.y.sub(cameraPosition.z), place.x.sub(cameraPosition.x)).add(- Math.PI * 0.5)
             const flat = rotateUV(vec2(across.mul(bladeWidth).mul(grows).mul(random.mul(0.22).add(0.26)), 0).add(place), angle, place).toVar()
-            const lean = vec2(random.mul(47).sin(), random.mul(91).cos()).mul(random.mul(43).fract().mul(0.55).add(0.18)).add(wind.offsetNode(place).mul(1.6)).mul(tip).mul(height)
-            return vec3(flat.x.add(lean.x), data.x.add(level).add(height.mul(tip)).sub(0.04).add(grows.lessThan(0.05).select(- 60, 0)), flat.y.add(lean.y))
+            const lean = vec2(random.mul(47).sin(), random.mul(91).cos()).mul(random.mul(43).fract().mul(0.55).add(0.18)).add(wind.offsetNode(place).mul(1.6)).mul(tip).mul(height).toVar()
+            // Where a car went it lies, see World/Bend.js
+            const bent = getBend(place).toVar(), fold = bent.xy.add(bent.zw.mul(0.45)).toVar(), up = fold.length().min(1).mul(0.76).oneMinus()
+            lean.addAssign(fold.mul(tip).mul(height))
+            return vec3(flat.x.add(lean.x), data.x.add(level).add(height.mul(tip).mul(up)).sub(0.04).add(grows.lessThan(0.05).select(- 60, 0)), flat.y.add(lean.y))
         })()
         this.mesh = new THREE.Mesh(grass.geometry, material)
         this.mesh.frustumCulled = false

@@ -1,5 +1,6 @@
 import { PAINTS } from '../Cars.js'
 import { CARS, MAPS } from '../../../data/offroad.js'
+import { cleanName } from '../../../data/carname.js'
 import { BYTES } from '../../../data/soil.js'
 import { clamp } from '../../utilities/maths.js'
 
@@ -89,6 +90,15 @@ export class Convoy
             rider.status = { damage: share(message.d), fuel: share(message.f), charge: share(message.w), isStuck: !!(flags & 1), isOver: !!(flags & 2), map: MAP_NAMES[message.m] ?? null, drive: this.readDrive(message.g) }
             if(Number.isInteger(message.p) && PAINTS[message.p])
                 rider.paint = message.p
+            // Lamps and the name on its doors: only from who has them, and never more than plain short text
+            rider.isHazard = !!(flags & 4)
+            rider.isWhite = !!(flags & 8)
+            const sign = cleanName(message.t)
+            if(sign !== (rider.sign ?? ''))
+            {
+                rider.sign = sign
+                rider.car?.setName(sign)
+            }
             this.party.hearDrive(rider)
         }
         else if(a === 'say' && PHRASES[message.i] && now - (rider.lastSaid ?? 0) > QUIET * 700)
@@ -313,7 +323,6 @@ export class Convoy
             depth > (car.ruts.get(key) ?? 0) && car.ruts.set(key, Math.min(0.4, depth))
             car.soil.read(view, 9 + i * CELL, key)
         }
-        car.wash()
     }
 
     /**
@@ -341,14 +350,15 @@ export class Convoy
         if(this.sent < 0)
         {
             this.sent = 1.5
-            const { mapIndex } = this, isOver = vehicle.upward.y < 0.35
-            const state = [ Math.round(trail.damage * 20) * 5, Math.round(trail.fuel * 20) * 5, Math.round(trail.winch.charge * 10) * 10, (this.stuck > 2.5 ? 1 : 0) | (isOver ? 2 : 0), mapIndex, party.link.peers.size, trail.records.choice.paint, ...this.getDrive() ].join()
-            if(state !== this.state || this.time > 12)
+            const { choice } = trail.records, sign = choice.names[choice.car] ?? '', { mapIndex } = this, isOver = vehicle.upward.y < 0.35
+            const state = [ Math.round(trail.damage * 20) * 5, Math.round(trail.fuel * 20) * 5, Math.round(trail.winch.charge * 10) * 10, (this.stuck > 2.5 ? 1 : 0) | (isOver ? 2 : 0) | (kit.isHazard ? 4 : 0) | (kit.fog === 'white' ? 8 : 0), mapIndex, party.link.peers.size, trail.records.choice.paint, ...this.getDrive() ].join()
+            if(state !== this.state || sign !== this.sign || this.time > 12)
             {
                 this.state = state
+                this.sign = sign
                 this.time = 0
                 const [ d, f, w, s, m, , p, ...g ] = state.split(',').map(Number)
-                this.say({ a: 'car', d, f, w, s, m, p, g })
+                this.say({ a: 'car', d, f, w, s, m, p, g, ...sign && { t: sign } })
             }
             if(mapIndex !== this.lastMap)
             {

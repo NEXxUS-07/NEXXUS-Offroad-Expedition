@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { attribute, cameraPosition, color, float, Fn, mix, normalLocal, normalWorld, positionLocal, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { attribute, cameraPosition, color, float, Fn, If, mix, modelWorldMatrixInverse, normalLocal, normalWorld, positionLocal, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { pictures } from './Wild.js'
@@ -17,7 +17,7 @@ export const getWheels = (name) => { const [ x, z ] = CARS[name].place; return [
 export const PAINTS = [ '#c9301c', '#e39a1b', '#2766a8', '#4a6b35', '#dcd8cd', '#3a3e44', '#aab2ba' ]
 export const LOOSE = [ 'bar', 'load', 'spare' ]         // Tear off in this order
 
-const VERSION = 3
+const VERSION = 4
 const loads = new Map()
 const cars = {}
 
@@ -39,6 +39,7 @@ const load = (names, kind) => Promise.all(names.map((name) =>
                 geometry.setAttribute('ink', attributes.color)
                 geometry.setAttribute('look', attributes.color_1)
             }
+            parts.body.userData.room = getRoom(parts.body)
             parts.mirrored = parts.wheel.clone().rotateY(Math.PI)       // Its outer side looks to +z
         }).catch((error) => { loads.delete(key); throw error }))
     return loads.get(key)
@@ -75,7 +76,7 @@ export const buildParts = (paint = PAINTS[0], name = 'ridge', isFine = false) =>
     const car = isFine && getCar(name) || getCar(name, '-far')
     if(!car)
         return { body: getEmpty(), wheel: getEmpty(), mirrored: getEmpty() }
-    return { body: painted(mergeGeometries([ car.body, ...LOOSE.map(part => car[part]) ]), paint), wheel: painted(car.wheel.clone(), paint), mirrored: painted(car.mirrored.clone(), paint) }
+    return { room: car.body.userData.room, body: painted(mergeGeometries([ car.body, ...LOOSE.map(part => car[part]) ]), paint), wheel: painted(car.wheel.clone(), paint), mirrored: painted(car.mirrored.clone(), paint) }
 }
 
 // In one piece and with its own paint, standing. "height" is that of the ground
@@ -110,6 +111,8 @@ export const getTyrePosition = () => Fn(() =>
 })()
 
 export const dirt = uniform(0.08)
+// On the whole car, 0 to 1 each: mud, dust, snow, and how much of what lies open the rain has washed. See data/coat.js. Next to it how warm the bonnet is
+export const cover = uniform(new THREE.Vector4(0.04, 0.05, 0, 0)), bonnet = uniform(0)
 // Mud that is still wet: dark, and it shines. 0 to 1. And where the wheels are, for what they throw into the arches
 export const damp = uniform(0)
 export const arch = uniform(1.3)
@@ -128,6 +131,78 @@ const getShell = () => Fn(() =>
 })()
 export const paint = uniform(new THREE.Color(PAINTS[0]))
 export const getInk = () => { const ink = attribute('ink', 'vec4'); return mix(ink.rgb.max(0).pow(2.2), paint, ink.a.step(0.5)) }
+
+/**
+ * The panes are clear: behind each of them one looks into the cabin and out of the other side. There is one material and one draw, so the way
+ * of the eye is followed here, through a room as large as the panes around it, with the seats and the wheel in it. What the file has painted
+ * on the glass stays for cars that don't say where their panes are. "room" of a mesh: { low, high }, see getRoom()
+ */
+const getRoom = ({ attributes: { position, ink, look } }) =>
+{
+    const low = new THREE.Vector3(9, 9, 9), high = new THREE.Vector3(- 9, - 9, - 9), point = new THREE.Vector3()
+    for(let i = 0; i < position.count; i++)
+        if(look.array[i * 4] > 252 && ink.array[i * 4 + 3] < 128)
+        {
+            point.fromBufferAttribute(position, i)
+            low.min(point)
+            high.max(point)
+        }
+    return high.x > low.x ? { low, high } : null
+}
+const NOWHERE = new THREE.Vector3()
+const roomSide = (side) => uniform(new THREE.Vector3()).onObjectUpdate(({ object }) => object.userData.room?.[side] ?? NOWHERE)
+const getCabin = (behind, own, around = null) =>
+{
+    const low = roomSide('low'), high = roomSide('high')
+    return Fn(() =>
+    {
+        const result = vec3(own).toVar()
+        If(behind.greaterThan(0.5).and(high.y.greaterThan(0.5)), () =>
+        {
+            const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz, way = positionLocal.sub(eye).normalize().toVar(), belt = low.y.add(0.05)
+            const floor = low.y.sub(0.62), least = vec3(low.x.sub(0.02), floor, low.z.sub(0.02)).toVar(), most = vec3(high.x.add(0.02), high.y.add(0.03), high.z.add(0.02)).toVar()
+            const from = positionLocal.clamp(least, most).toVar(), one = way.abs().max(0.0001).mul(way.sign().add(0.0001).sign()).reciprocal().toVar()
+            const ends = way.sign().mul(most.sub(least)).add(most.add(least)).mul(0.5).sub(from).mul(one).toVar(), far = ends.x.min(ends.y).min(ends.z).max(0).toVar(), hit = from.add(way.mul(far)).toVar()
+            // Out of the panes on the other side: the land and the sky. Between them the pillars, below them the doors
+            const across = step(ends.z, ends.x.min(ends.y)), along = step(ends.x, ends.z.min(ends.y)).mul(across.oneMinus())
+            const middle = low.x.add(high.x).mul(0.5), pillar = hit.x.sub(middle).abs().smoothstep(0.035, 0.05).mul(hit.x.smoothstep(low.x.add(0.05), low.x.add(0.07))).mul(hit.x.smoothstep(high.x.sub(0.26), high.x.sub(0.28)))
+            const isOpen = hit.y.smoothstep(belt, belt.add(0.02)).mul(hit.y.smoothstep(high.y.sub(0.02), high.y.sub(0.05))).mul(across.mul(pillar).add(along.mul(hit.z.abs().smoothstep(high.z.sub(0.08), high.z.sub(0.11)))))
+            const high2 = way.y, world = Game.getInstance().fog.color
+            const outside = around ?? mix(soil.mul(0.75), mix(world, world.mul(vec3(0.72, 0.82, 0.98)), high2.smoothstep(0.1, 0.7)), high2.smoothstep(- 0.1, 0.02))
+            const roof = step(ends.y, ends.x.min(ends.z)).mul(step(0, way.y)), inner = mix(vec3(0.075, 0.07, 0.066).mul(hit.y.sub(floor).mul(0.8).add(0.45)), vec3(0.2, 0.195, 0.185), roof).toVar()
+            inner.assign(mix(inner, outside, isOpen))
+            // Two seats with their head rests, a bench behind them in a long car, the dashboard: boxes, the nearest one counts
+            const depth = far.toVar(), side = high.z.mul(0.47), seat = high.x.sub(1.02)
+            const add = (middleX, middleY, middleZ, x, y, z, tone) =>
+            {
+                const to = vec3(middleX, middleY, middleZ).sub(from), size = vec3(x, y, z).mul(one.abs()), into = to.mul(one).sub(size), out = to.mul(one).add(size)
+                const near = into.x.max(into.y).max(into.z).toVar(), isHit = near.lessThan(out.x.min(out.y).min(out.z)).and(near.greaterThan(0)).and(near.lessThan(depth))
+                If(isHit, () =>
+                {
+                    const at = from.add(way.mul(near))
+                    depth.assign(near)
+                    inner.assign(tone.mul(at.y.sub(floor).mul(0.75).add(0.4)).mul(into.x.greaterThan(into.y.max(into.z)).select(0.85, 1.15)))
+                })
+            }
+            const cloth = vec3(0.17, 0.125, 0.1)
+            for(const way of [ - 1, 1 ])
+            {
+                add(seat, belt.sub(0.12), side.mul(way), 0.08, 0.27, 0.2, cloth)
+                add(seat.sub(0.03), belt.add(0.225), side.mul(way), 0.05, 0.07, 0.11, cloth.mul(0.8))
+            }
+            add(high.x.sub(0.14), belt.sub(0.1), float(0), 0.2, 0.12, high.z, vec3(0.06, 0.057, 0.055))
+            // The wheel: a ring that leans towards the driver
+            const lean = vec3(0.88, - 0.47, 0), hub = vec3(high.x.sub(0.46), belt.add(0.01), side.negate()), reach = hub.sub(from).dot(lean).div(way.dot(lean)).toVar(), ring = from.add(way.mul(reach)).sub(hub).length()
+            If(reach.greaterThan(0).and(reach.lessThan(depth)).and(ring.sub(0.165).abs().lessThan(0.016)), () => { inner.assign(vec3(0.045)) })
+            // A little green and dark, as car glass is
+            result.assign(inner.mul(vec3(0.8, 0.86, 0.83)))
+        })
+        return result
+    })()
+}
+
+// The colours of a car with clear panes, for a room with a light of its own: "around" is what one sees behind them
+export const getClearInk = (around) => { const ink = attribute('ink', 'vec4'); return getCabin(smoothstep(0.965, 0.99, attribute('look', 'vec4').x).mul(ink.a.step(0.5).oneMinus()), getInk(), around) }
 
 // What lies on the road, for the light and the mud below the car: see Underbody.js
 export const soil = uniform(new THREE.Color('#8a7a66'))
@@ -164,12 +239,19 @@ export const getCarMaterial = (positionNode = null, hasShell = false) =>
     const low = smoothstep(1.55, 0.5, positionLocal.y), grain = texture(pictures.detail, positionLocal.xz.mul(1.7).add(positionLocal.y.mul(1.3))).rg
     // Never one brown coat: the sills are covered, the doors to the middle, the bonnet and the roof only get drops, the glass still less
     const isGlass = smoothstep(0.965, 0.99, gloss).mul(attribute('ink', 'vec4').a.step(0.5).oneMinus())
-    const cover = smoothstep(0.42, 0.68, spots.g.mul(0.3).add(grain.r.mul(0.16)).add(low.mul(low).mul(0.5)).add(dirt.mul(0.4)).sub(0.2).sub(isGlass.mul(0.1))).mul(smoothstep(0, 0.12, dirt)).mul(0.93)
+    // Rain and spray reach what is open and looks up
+    const { x: mudded, y: dusty, z: snowy, w: washed } = cover, open2 = open.smoothstep(0.35, 0.8).mul(normalLocal.y.max(0).mul(0.75).add(0.25)), rinsed = washed.mul(open2).oneMinus().toVar()
+    const film = smoothstep(0.42, 0.68, spots.g.mul(0.3).add(grain.r.mul(0.16)).add(low.mul(low).mul(0.5)).add(mudded.mul(0.4)).sub(0.2).sub(isGlass.mul(0.1))).mul(smoothstep(0, 0.12, mudded)).mul(0.93).mul(rinsed)
     // Dust lies on the sills and on what looks up. What the tyres throw hangs around the arches, first and thickest, in splashes
     const around = vec2(positionLocal.x.abs().sub(arch), positionLocal.y.sub(0.5)).length()
     const thrown = smoothstep(1.02, 0.5, around).mul(smoothstep(0.25, 0.55, positionLocal.z.abs()))
-    const mud = smoothstep(0.4, 0.62, spots.r.mul(0.5).add(grain.r.mul(0.3)).add(thrown.mul(dirt.mul(0.75).add(0.1))).sub(0.12)).mul(thrown).mul(smoothstep(0.1, 0.4, dirt)).toVar()
-    const dust = low.mul(low).mul(0.55).add(normalLocal.y.max(0).mul(0.3)).add(0.08).mul(grain.g.mul(0.5).add(0.5)).mul(dirt.mul(2.4).min(1)).mul(0.62).toVar()
+    const mud = smoothstep(0.4, 0.62, spots.r.mul(0.5).add(grain.r.mul(0.3)).add(thrown.mul(mudded.mul(0.75).add(0.1))).sub(0.12)).mul(thrown).mul(smoothstep(0.1, 0.4, mudded)).toVar()
+    // Out of the wind it stays: in every corner, and on the back where the air turns behind the car
+    const lee = open.smoothstep(0.85, 0.3).mul(0.6).add(normalLocal.x.negate().smoothstep(0.4, 0.9).mul(positionLocal.x.smoothstep(- 1, - 1.5)).mul(0.9))
+    const dust = low.mul(low).mul(0.55).add(normalLocal.y.max(0).mul(0.3)).add(lee).add(0.08).min(1).mul(grain.g.mul(0.5).add(0.5)).mul(dusty.mul(1.6).min(1)).mul(0.95).mul(rinsed).mul(isGlass.mul(0.6).oneMinus()).toVar()
+    // Snow lies on what is level, never on glass or lamps. Over a warm engine it goes first
+    const isLamp = look.w.step(0.02), hot = positionLocal.x.smoothstep(0.25, 0.7).mul(positionLocal.y.smoothstep(1.62, 1.4)).mul(bonnet)
+    const snow = smoothstep(0.42, 0.6, spots.g.mul(0.3).add(grain.r.mul(0.2)).add(snowy.mul(0.85)).sub(hot.mul(0.85)).sub(0.08)).mul(normalWorld.y.smoothstep(0.55, 0.8)).mul(positionLocal.y.smoothstep(0.85, 1)).mul(smoothstep(0.02, 0.15, snowy)).mul(isGlass.oneMinus()).mul(isLamp.oneMinus()).mul(open.smoothstep(0.2, 0.45)).toVar()
     const n = normalWorld, view = cameraPosition.sub(positionWorld).normalize(), mirrored = reflect(view.negate(), n)
     const facing = n.dot(view).clamp(0, 1), edge = facing.oneMinus().pow(5)
     // The lacquer shows the land: the ground below, a dark line of trees and rocks at the horizon, the sky that gets darker above
@@ -177,7 +259,7 @@ export const getCarMaterial = (positionNode = null, hasShell = false) =>
     const ridge = mirrored.y.sub(hills).toVar()
     const sky = mix(soil.mul(0.34), mix(fog.color.mul(0.3), mix(fog.color.mul(1.05), fog.color.mul(vec3(0.5, 0.63, 0.86)), mirrored.y.smoothstep(0.2, 0.95)), ridge.smoothstep(0.02, 0.17)), ridge.smoothstep(- 0.12, 0.03))
     const sun = mirrored.dot(lighting.directionUniform).max(0), isPaint = attribute('ink', 'vec4').a.step(0.5)
-    let ink = getInk()
+    let ink = getCabin(isGlass, getInk())
     const floor = hasShell ? step(normalLocal.y, - 0.55).mul(step(positionLocal.y, 1.12)).mul(step(positionLocal.z.abs(), 0.74)) : float(0)
     // Nobody paints a floor from below: undercoat
     if(hasShell)
@@ -185,11 +267,12 @@ export const getCarMaterial = (positionNode = null, hasShell = false) =>
     // Paint in layers: flakes that are lighter towards the eye and deeper at the side, and lacquer above. Rubber and black plastic are matt, grey where they are worn
     const isMatt = smoothstep(0.62, 0.4, gloss).mul(metal.oneMinus()).mul(isPaint.oneMinus())
     ink = mix(ink.mul(mix(float(1), facing.mul(0.5).add(0.68).mul(grain.r.sub(0.5).mul(0.1).add(1)), isPaint)), ink.add(facing.oneMinus().pow(3).mul(0.05)).mul(grain.g.mul(0.7).add(0.68)), isMatt)
-    const clean = cover.max(mud).oneMinus().mul(dust.mul(0.85).oneMinus()).toVar(), wet = mud.mul(damp)
+    const clean = film.max(mud).max(snow).oneMinus().mul(dust.mul(0.85).oneMinus()).toVar(), wet = mud.mul(damp)
     const mirror = mix(vec3(edge.mul(0.62).add(0.042)), ink, metal.mul(0.8))
     let shine = sky.mul(mirror).mul(gloss.mul(gloss)).add(sun.pow(gloss.mul(110).add(8)).mul(gloss.pow(3)).mul(1.5)).add(sun.pow(420).mul(gloss.pow(6)).mul(3)).mul(clean).add(sky.mul(edge.mul(0.6).add(0.07)).add(sun.pow(40).mul(0.35)).mul(wet)).mul(open.mul(0.7).add(0.3)).mul(floor.mul(0.9).oneMinus())
-    let base = mix(ink.mul(metal.mul(0.45).oneMinus()), mix(color('#4a3422'), color('#7a5b3c'), spots.g), cover)
-    base = mix(mix(base, soil.mul(1.05), dust), soil.mul(spots.g.mul(0.35).add(0.38)).mul(damp.mul(0.45).oneMinus()), mud).mul(open.mul(0.8).add(0.2))
+    let base = mix(ink.mul(metal.mul(0.45).oneMinus()), mix(color('#4a3422'), color('#7a5b3c'), spots.g), film)
+    base = mix(mix(base, soil.mul(1.05), dust), soil.mul(spots.g.mul(0.35).add(0.38)).mul(damp.mul(0.45).oneMinus()), mud)
+    base = mix(base, vec3(0.8, 0.85, 0.92).mul(grain.g.mul(0.18).add(0.86)), snow).mul(open.mul(0.8).add(0.2))
     // From the seat the bonnet is right in front of the eyes: less flat colour, more of the sky in its paint
     if(hasShell)
     {
@@ -197,7 +280,7 @@ export const getCarMaterial = (positionNode = null, hasShell = false) =>
         base = base.mul(mix(float(1), high.mul(0.1).add(0.66), near))
         shine = shine.mul(near.mul(0.6).oneMinus()).add(fog.color.mul(mix(float(0.75), float(1.35), high)).mul(coat))
     }
-    const made = new MeshDefaultMaterial({ colorNode: (positionNode && !hasShell ? base.mul(old.mul(1.1).add(1)) : base).add(shine).add(ink.mul(look.w).mul(clean).mul(1.2)), hasWater: false, ...positionNode && hasShell ? { alphaNode: getShell() } : {} })
+    const made = new MeshDefaultMaterial({ colorNode: (positionNode && !hasShell ? base.mul(old.mul(1.1).add(1)) : base).add(shine).add(ink.mul(look.w).mul(clean.max(0.6)).mul(1.2)), hasWater: false, ...positionNode && hasShell ? { alphaNode: getShell() } : {} })
     if(positionNode)
         made.positionNode = positionNode
     else

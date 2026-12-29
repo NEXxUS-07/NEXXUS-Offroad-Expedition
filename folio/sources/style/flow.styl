@@ -142,6 +142,24 @@ html.is-mode-touch .trail .flow
     svg
         color #ffb45e
 
+    // During the work it stops it: a cross over the tyre
+    &.is-stop
+        animation none
+
+        b
+            display none
+
+        &::after
+            content ''
+            position absolute
+            left 18%
+            right 18%
+            top calc(50% - 2px)
+            height 4px
+            border-radius 2px
+            background #ffffff
+            transform rotate(-45deg)
+
 .arrival
     position fixed
     inset 0
@@ -225,6 +243,18 @@ html.is-mending
     .trail > :not(.warn):not(.cue)
         opacity 0
         pointer-events none
+
+    // Only the way out of the work stays. A class, not :has(): with that the browser went over all buttons of the page for every number
+    .trail > .tools.is-mending
+        opacity 1
+
+        button:not(.is-stop)
+            opacity 0
+            pointer-events none
+
+        .is-stop
+            pointer-events auto
+
 
     .trail,
     .cockpit

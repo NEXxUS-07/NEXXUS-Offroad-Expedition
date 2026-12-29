@@ -21,11 +21,14 @@ export class Radio
         { name: 'Boy', by: 'Kounine', path: 'sounds/musics/Boy.mp3', gain: 1.2 },
         { name: 'Baguira', by: 'Kounine', path: 'sounds/musics/Baguira.mp3', gain: 1.25 },
         { name: 'Full Throttle', by: 'NEXXUS29', path: 'sounds/musics/FullThrottle.mp3', gain: 0.4, isLoop: true },
-        { name: 'Deep Packet', by: 'NEXXUS29', path: 'sounds/musics/DeepPacket.mp3', gain: 0.45, isLoop: true }
+        { name: 'Deep Packet', by: 'NEXXUS29', path: 'sounds/musics/DeepPacket.mp3', gain: 0.45, isLoop: true },
+        { name: 'First Light', by: 'NEXXUS29', path: 'sounds/musics/FirstLight.mp3', gain: 0.62, isLoop: true }
     ]
 
     // Station of each situation. "open": how clear it sounds at rest, from 0 to 1. "wait": seconds before it starts
     static SCENES = {
+        // At the headquarters, while nobody drives: the theme of the expedition, quiet
+        camp: { station: 6, open: 0.32, wait: 0.5 },
         day: { station: 2 },
         night: { station: 3 },
         canyon: { station: 1 },
@@ -50,7 +53,8 @@ export class Radio
         try { saved = localStorage.getItem(STORAGE_KEY) } catch(error) {}
         const index = parseInt(saved)
         this.choice = index >= - 1 && index < STATIONS.length ? index : AUTO        // - 1 is off
-        this.scene = 'day'
+        this.scene = 'camp'
+        this.rest = Infinity            // Seconds that the vehicle stands
         this.level = 0
         this.storm = 0
         this.decks = []
@@ -264,6 +268,8 @@ export class Radio
             if(desert.strength > 0.5)
                 return 'canyon'
         }
+        if(!world?.trail?.isWild && this.rest > 9)
+            return 'camp'
         return dayCycles.intervalEvents.get('night')?.inInterval ? 'night' : 'day'
     }
 
@@ -297,6 +303,9 @@ export class Radio
             return
         const { player, physicalVehicle: vehicle, ticker, menu, climate } = this.game
         const { delta } = ticker
+        // It goes on until somebody really drives, not for a push
+        const pace = vehicle?.xzSpeed ?? 0
+        this.rest = pace > 3 ? 0 : pace < 0.6 ? this.rest + delta : this.rest
         this.listen(delta)
         if(!this.decks.length || this.isAway || this.isSwitching || this.game.audio.mute.active)
             return

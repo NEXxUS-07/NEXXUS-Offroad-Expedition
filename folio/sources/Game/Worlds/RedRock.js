@@ -194,9 +194,6 @@ export default class RedRock extends Land
         // Over the start
         const [ sx, sz, sy ] = data.points[21], angle = Math.atan2(data.points[21][1] - data.points[23][1], data.points[23][0] - data.points[21][0])
         const place = new THREE.Vector3(sx, sy + 7.6, sz)
-        this.add([ ...[ - 1, 1 ].flatMap(s => [ tube(0.13, 0.13, 8.8, 8, '#6a6d72', [ 0, 4.1, s * 4.7 ]), tube(0.13, 0.13, 8.8, 8, '#6a6d72', [ 0.9, 4.1, s * 4.7 ]), ...[ 1, 2.6, 4.2, 5.8, 7.4 ].map((y, i) => box(1.3, 0.08, 0.08, '#8b8f95', [ 0.45, y, s * 4.7 ], [ 0, 0, i % 2 ? 0.7 : - 0.7 ])) ]), box(0.16, 1.9, 9.6, '#241c2c', [ 0.1, 7.6, 0 ]), box(0.2, 0.12, 9.7, '#ff6a1c', [ 0.1, 6.6, 0 ]), box(0.2, 0.12, 9.7, '#ff6a1c', [ 0.1, 8.6, 0 ]) ])
-            .position.set(sx, sy, sz)
-        this.group.children.at(- 1).rotation.y = angle
         this.addBoard(9, 1.7, 1024, (c, w, h) =>
         {
             c.fillStyle = '#241c2c'

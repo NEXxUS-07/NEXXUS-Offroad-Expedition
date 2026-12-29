@@ -12,11 +12,17 @@ const REACH = 0.62, DEEP = 0.26         // Metres of the model around a hit that
  * links between them and the frame bend along, without one more draw. A hit pushes the points around it in, once
  */
 export const axles = uniform(new THREE.Vector4())        // Front: up and tilt, rear: up and tilt
+export const knuckles = uniform(new THREE.Vector4())     // How far the front wheels are turned, left and right, and where: x, and z to both sides
+const TURNS = 2                         // "limb" of a brake caliper in front: it goes up and down with the axle, and turns with its wheel
 
 export const getAxlePosition = () =>
 {
-    const limb = attribute('limb', 'float'), front = limb.max(0), rear = limb.negate().max(0), { z } = positionLocal
-    const moved = positionLocal.add(vec3(0, axles.x.add(axles.y.mul(z)).mul(front).add(axles.z.add(axles.w.mul(z)).mul(rear)), 0))
+    const limb = attribute('limb', 'float'), front = limb.clamp(0, 1), rear = limb.negate().max(0), { z } = positionLocal
+    // With the wheel, around the pin of the knuckle
+    const angle = z.greaterThan(0).select(knuckles.x, knuckles.y).mul(limb.step(TURNS - 0.5)).toVar(), c = angle.cos(), s = angle.sin()
+    const x0 = knuckles.z, z0 = z.sign().mul(knuckles.w), dx = positionLocal.x.sub(x0), dz = z.sub(z0)
+    const turned = vec3(x0.add(dx.mul(c)).add(dz.mul(s)), positionLocal.y, z0.add(dz.mul(c)).sub(dx.mul(s)))
+    const moved = turned.add(vec3(0, axles.x.add(axles.y.mul(z)).mul(front).add(axles.z.add(axles.w.mul(z)).mul(rear)), 0))
     return moved.mul(attribute('simple', 'float').mul(old).oneMinus())
 }
 
@@ -24,7 +30,9 @@ export const getAxlePosition = () =>
 const isSimple = (x0, y0, z0, x1, y1, z1, x) => y0 < 0.69 && y1 < 1.13 && Math.max(- z0, z1) < 0.83 && Math.min(Math.abs(x0 - x), Math.abs(x1 - x), Math.abs(x0 + x), Math.abs(x1 + x), x0 < x && x1 > x || x0 < - x && x1 > - x ? 0 : 9) < 0.24 && x1 - x0 < 1.6 && Math.abs(x0) < x + 0.8 && Math.abs(x1) < x + 0.8 && (y0 < 0.53 || y1 > 0.88 && z1 - z0 < 0.2 || y1 - y0 < 0.1 && z1 - z0 < 0.45)
 
 // Which points hang on an axle: 1 for the front, - 1 for the rear, less for what reaches from there to the frame
-export const setLimbs = (geometry, x) =>
+// A brake caliper of the front wheels: a small block beside the hub, see brakes() in scripts/cardetail.py. "z": the middle of the wheel
+export const isCaliper = (x0, y0, z0, x1, y1, z1, x, z) => x1 - x0 < 0.16 && y1 - y0 < 0.18 && z1 - z0 < 0.12 && Math.hypot((x0 + x1) / 2 - x, (y0 + y1) / 2 - RADIUS) < 0.17 && Math.abs((x0 + x1) / 2 - x) > 0.05 && Math.abs(Math.abs((z0 + z1) / 2) - z + 0.07) < 0.06
+export const setLimbs = (geometry, x, z = 9) =>
 {
     const { index, attributes: { position } } = geometry, { count } = position, parent = new Int32Array(count), places = new Map()
     const find = (i) => { while(parent[i] !== i) i = parent[i] = parent[parent[i]]; return i }
@@ -58,6 +66,12 @@ export const setLimbs = (geometry, x) =>
         // Between the wheels and under the floor: a bumper or a sill is neither
         if(off > AXLE || y0 > 0.52 || y1 > 0.95 || x0 * way < 0 || x1 * way > x + 0.85)
             continue
+        if(isCaliper(x0, y0, z0, x1, y1, z1, x, z))
+        {
+            limb[i] = TURNS
+            found++
+            continue
+        }
         const px = position.getX(i) * way, py = position.getY(i), isBeam = x1 - x0 < 0.32 && y1 < 0.68
         // The tube is all of the axle. What stands upright is held at its top, a leaf or a link at its far ends
         const along = clamp(1 - Math.max(0, Math.abs(px - x) - 0.1) / Math.max(0.2, Math.max(x1 * way, x0 * way) - x, x - Math.min(x1 * way, x0 * way)), 0, 1)
@@ -68,6 +82,36 @@ export const setLimbs = (geometry, x) =>
     geometry.setAttribute('limb', new THREE.BufferAttribute(limb, 1))
     geometry.setAttribute('simple', new THREE.BufferAttribute(simple, 1))
     return found
+}
+
+// For the car of a friend nearby, whose body stays as it is: the two front calipers as geometries of their own, left and right, out of its body
+export const takeCalipers = (geometry, x, z) =>
+{
+    const { index, attributes: { position } } = geometry, lists = [ [], [], [] ]
+    setLimbs(geometry, x, z)
+    const limb = geometry.getAttribute('limb')
+    for(let i = 0; i < index.count; i += 3)
+    {
+        const a = index.getX(i)
+        lists[limb.getX(a) === TURNS ? position.getZ(a) > 0 ? 0 : 1 : 2].push(a, index.getX(i + 1), index.getX(i + 2))
+    }
+    geometry.deleteAttribute('limb')
+    geometry.deleteAttribute('simple')
+    const [ left, right, rest ] = lists
+    if(!left.length || !right.length)
+        return []
+    geometry.setIndex(rest)
+    return [ left, right ].map(list =>
+    {
+        const part = new THREE.BufferGeometry()
+        for(const name in geometry.attributes)
+            part.setAttribute(name, geometry.attributes[name])
+        // Only the corners it uses, or its sphere would be that of the car
+        part.setIndex(list)
+        const used = part.toNonIndexed()
+        used.computeBoundingSphere()
+        return used
+    })
 }
 
 export class CarBody
@@ -81,14 +125,14 @@ export class CarBody
     }
 
     // A copy of what the file holds: the car in the garage stays whole
-    set(source, x)
+    set(source, x, z)
     {
         if(this.source === source)
             return this.geometry
         this.source = source
         this.geometry?.dispose()
         const geometry = this.geometry = source.clone()
-        source.attributes.limb || setLimbs(geometry, x)
+        source.attributes.limb || setLimbs(geometry, x, z)
         this.whole = Object.fromEntries([ 'position', 'normal', 'look' ].map(name => [ name, geometry.attributes[name].array.slice() ]))
         this.hits = this.level = 0
         return geometry
@@ -168,9 +212,10 @@ export class CarBody
     }
 
     // The hubs over the ground of the car, "y" of the four wheels in its own space
-    follow(heights, z)
+    follow(heights, z, x = 0, left = 0, right = 0)
     {
         const [ fl, fr, rl, rr ] = heights
+        knuckles.value.set(left, right, x, z)
         axles.value.set((fl + fr) / 2 - RADIUS, (fl - fr) / 2 / z, (rl + rr) / 2 - RADIUS, (rl - rr) / 2 / z)
     }
 }

@@ -182,6 +182,8 @@ export class RainLines
         this.visibleRatio = uniform(0)
         // Not in the cabin of a car: around "eye" as far as "room"
         this.eye = uniform(new THREE.Vector2())
+        // Where the column of rain begins: the trails go much higher than its twenty metres
+        this.base = uniform(0)
         this.room = uniform(0)
 
         this.material.positionNode = Fn(() =>
@@ -206,19 +208,18 @@ export class RainLines
             const away = newPosition.xz.sub(cameraPosition.xz).length()
             newPosition.xz.addAssign(this.right.mul(offset.x.mul(this.thickness).mul(away.div(16).clamp(0.12, 1))))
 
-            // Elevation
-            const progress = this.localTime.add(random).mod(1)
-            newPosition.y.assign(this.elevation.add(this.length)) // Move to the top + length
-            newPosition.y.subAssign(this.length.mul(offset.y.oneMinus())) // Offset the bottom part
-            newPosition.y.subAssign(progress.mul(this.elevation.add(this.length))) // Move down with progress
-            newPosition.y.assign(newPosition.y.clamp(0, this.elevation)) // Clamp between top and bottom
+            // Elevation. A drop falls through the world and not along with the car: only the column it comes back in follows
+            // Right before the eye a short streak, further away a long one
+            const long = this.length.mul(away.div(14).clamp(0.16, 1)), column = this.elevation.add(this.length)
+            newPosition.y.assign(random.sub(this.localTime).mul(column).sub(this.base).mod(column).add(long.mul(offset.y)))
+            newPosition.y.assign(newPosition.y.clamp(0, this.elevation).add(this.base)) // Clamp between top and bottom
 
             // Visible ratio
             const visible = step(this.visibleRatio, fract(random.mul(99))).max(isInside).max(step(away, 0.9))
             newPosition.y.addAssign(visible.mul(99))
 
             // Incline
-            newPosition.xz.addAssign(tangent.mul(newPosition.y.mul(this.incline).mul(-1)))
+            newPosition.xz.addAssign(tangent.mul(newPosition.y.sub(this.base).mul(this.incline).mul(-1)))
 
             return newPosition
         })()
@@ -255,7 +256,9 @@ export class RainLines
             const x = matrixWorld.elements[0], z = matrixWorld.elements[2], length = Math.hypot(x, z) || 1
             this.right.value.set(x / length, z / length)
             this.thickness.value = lerp(0.015, 0.03, this.game.view.chase.amount)
-            this.localTime.value += this.game.ticker.deltaScaled * this.speed
+            // Not for ever: large numbers fall in steps. The column is counted in whole ones, so nothing is seen of it
+            this.localTime.value = (this.localTime.value + this.game.ticker.deltaScaled * this.speed) % 64
+            this.base.value = this.game.worlds?.current ? Math.max(0, this.game.view.optimalArea.position.y - 6) : 0
 
             // Achievement
             if(!this.achievementAchieved && this.game.reveal.step === 2 && this.visibleRatio.value > 0.04 && this.length.value > 0.2)

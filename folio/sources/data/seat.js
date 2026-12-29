@@ -1,4 +1,5 @@
 import { clamp } from '../Game/utilities/maths.js'
+import { readStore } from './events.js'
 
 // Tyre pressure, for the slider, the keys and a seat that is taken again
 export const PSI = { low: 7, high: 36, start: 21 }
@@ -22,7 +23,7 @@ export const pack = (trail) =>
         psi: round(trail.psi, 100), goal: round(trail.goal, 100), flats: trail.repair.flats,
         kits: run.kits, patches: run.patches, cans: run.cans, repairs: run.repairs, tows: run.tows, towed: run.towed, winches: run.winches, hurt: round(run.hurt), used: round(run.used), saved: [ ...run.saved ],
         heat: train ? [ round(train.coolant, 100), round(train.fluid, 100) ] : null, charge: [ round(winch.charge), round(other.charge) ],
-        gear: trail.gear, locks: trail.locks
+        gear: trail.gear, locks: trail.locks, events: trail.hazards?.sequences.pack()
     }
 }
 
@@ -40,6 +41,8 @@ export const unpack = (trail, was) =>
         run[name] = Math.floor(read(was[name], 0, 999, run[name]))
     run.tows = Math.floor(read(was.tows, 0, run.tows, run.tows))
     run.hurt = read(was.hurt, 0, 1, run.hurt)
+    if(was.events)
+        run.was = readStore(was.events)
     run.used = read(was.used, 0, 99, run.used)
     // Each checkpoint gives its fuel once
     if(Array.isArray(was.saved))

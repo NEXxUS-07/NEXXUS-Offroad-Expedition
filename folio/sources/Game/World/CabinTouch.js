@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { GEARS } from './Cockpit.js'
-import { getAside, getFree, getTurned } from '../../data/cabin.js'
+import { getAside, getBeside, getFree, getTurned, Hints, HINTS, WIPE_NAMES, WIPES } from '../../data/cabin.js'
 import { Inputs } from '../Inputs/Inputs.js'
 import { clamp } from '../utilities/maths.js'
 
@@ -12,13 +12,14 @@ const SHOWN = { usual: 1200, gear: 1500 }            // Milliseconds of a sign
 const SIGN = 38                                      // Pixels
 const STORAGE_KEY = 'cabin-guide'
 const OWN = {
+    window: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11L10 4H20V20Z"/><path d="M4 13H20M12 15.500V18M10.500 16.500L12 18L13.500 16.500"/></svg>',
     wipers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 10.500C8 5 16 5 21.500 10.500L18 16.500C14.500 13.500 9.500 13.500 6 16.500z"/><path d="M12 20 7.500 9.500"/><circle cx="12" cy="20" r="1.200" fill="currentColor"/></svg>',
     hot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v11M12 5h4M12 9h4"/><circle cx="12" cy="16" r="2.200" fill="currentColor"/><path d="M2.500 20c1.600 1.300 3.200 1.300 4.800 0 1.600 1.300 3.200 1.300 4.700 0 1.500 1.300 3.100 1.300 4.700 0 1.600 1.300 3.200 1.300 4.800 0"/></svg>',
     broken: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.500 21.500 20h-19zM12 10v4.500M12 17.300v.1"/></svg>'
 }
-const NAMES = { start: 'Engine', brake: 'Parking brake', winch: 'Winch', lock: 'Differential lock', lights: 'Lights', tow: 'Tow rope', radio: 'Radio', wipers: 'Wipers', horn: 'Horn' }
+const NAMES = { start: 'Engine', brake: 'Parking brake', winch: 'Winch', lock: 'Differential lock', lights: 'Lights', tow: 'Tow rope', radio: 'Radio', wipers: 'Wipers', window: 'Window', horn: 'Horn' }
 const ALARMS = { fuel: 'Fuel is almost empty', hot: 'Engine is too hot', broken: 'The car is badly damaged' }
-// What a sign, or the button of the guide, never lies on
+// What a sign or a hint never lies on
 const TAKEN = '.minimap, .minimap .camera, .minimap .fps, .trail .close, .trail .way, .trail .strip, .trail .quest, .trail .warn.is-visible, .trail-lesson, .menu-trigger, .party-trigger, .ride-buttons .pedal, .ride-buttons .brake, .cockpit .ask, .cockpit .line-out, .crew .board, .notifications > *, .trail .tools .is-needed, .js-cockpit .shifter, .cabin-hud .alarms, .cabin-hud .all'
 
 /**
@@ -35,7 +36,11 @@ export class CabinTouch
         this.element = this.game.domElement.querySelector('.js-cabin-hud')
         this.sign = this.element.querySelector('.sign')
         this.alarms = this.element.querySelector('.alarms')
-        this.guide = this.element.querySelector('.guide')
+        this.hint = this.element.querySelector('.hint')
+        let saved = null
+        try { saved = localStorage.getItem(STORAGE_KEY) } catch(error) { this.game.core?.errors?.add('cabin', error.message) }
+        this.hints = new Hints(saved)
+        this.said = null
         this.all = this.element.querySelector('.all')
         this.isClean = this.isAll = false
         this.amount = 0             // How far the view stands aside, so that the pedals lie beside the switches
@@ -65,7 +70,7 @@ export class CabinTouch
             this.all.setAttribute('aria-pressed', this.isAll)
             this.game.audio.groups.get('click')?.play()
         })
-        this.guide.querySelector('button').addEventListener('click', () => { this.endGuide() })
+        this.game.ticker.events.on('tick', () => { this.said && this.cabin.isShown && this.cabin.item && this.placeHint() }, 997)
     }
 
     // Who chose arrows to steer with keeps them, and an upright phone has its own places
@@ -82,7 +87,6 @@ export class CabinTouch
         {
             this.wasAble = can
             document.documentElement.classList.toggle('is-in-cockpit', can)
-            can ? this.startGuide() : this.endGuide(false)
             if(!can)
                 this.isAll = false, this.all.setAttribute('aria-pressed', false)
         }
@@ -101,8 +105,7 @@ export class CabinTouch
             this.measure()
         this.amount = this.cabin.isFresh ? + isAside : clamp(this.amount + (isAside ? 1 : - 1) * delta / 0.3, 0, 1)
         this.updateSigns()
-        if(this.guided)
-            this.updateGuide(delta)
+        this.updateHint(delta)
     }
 
     get share()
@@ -218,10 +221,13 @@ export class CabinTouch
             for(const name in now)
                 if(now[name] !== last[name])
                 {
-                    // The lamps that go on by themselves in the dusk are no news, nor is a station while the radio is off
-                    if(name === 'knob' || name === 'lights' && !kit.isChosen || name === 'horn' && !now.horn || name === 'station' && !now.radio)
+                    // The lamps that go on by themselves in the dusk are no news, nor is a station while the radio is off, nor the brake: it closes and
+                    // opens by itself
+                    if(name === 'brake' || name === 'fog' && (now.lights !== 1 || last.lights !== 1) || name === 'knob' || name === 'lights' && !kit.isChosen || name === 'horn' && !now.horn || name === 'station' && !now.radio)
                         continue
-                    this.say(name, now[name])
+                    this.did(name === 'gear' || name === 'horn' ? name : 'switches')
+                    // The other colour of the fog lamps is one more step of the same switch
+                    name === 'fog' ? this.say('lights', now.lights) : this.say(name, now[name])
                     break
                 }
         this.updateAlarms()
@@ -229,7 +235,7 @@ export class CabinTouch
 
     say(name, value)
     {
-        const { sign, kit } = this, isGear = name === 'gear', act = name === 'station' ? 'radio' : name, isOn = name === 'wipers' ? value ?? this.cabin.weather.isWiping : name === 'station' || !!value
+        const { sign, kit } = this, isGear = name === 'gear', act = name === 'station' ? 'radio' : name, isOn = name === 'wipers' ? value !== 'off' : name === 'station' || !!value
         const content = isGear ? `<b>${value.replace('-', '−')}</b>` : this.icons[act]
         if(sign.dataset.name !== act)
             sign.innerHTML = content
@@ -237,9 +243,10 @@ export class CabinTouch
             sign.firstChild.textContent = value.replace('-', '−')
         sign.dataset.name = act
         sign.classList.toggle('is-off', !isOn)
+        sign.classList.toggle('is-white', name === 'lights' && value === 1 && kit.fog === 'white')
         // Three kinds of lamps and of locks: as many dots
-        sign.dataset.level = [ 'lights', 'lock' ].includes(name) ? value : 0
-        sign.setAttribute('aria-label', isGear ? `Gear ${value}` : `${NAMES[act]}${name === 'horn' ? '' : isOn ? ' on' : ' off'}`)
+        sign.dataset.level = [ 'lights', 'lock' ].includes(name) ? value : name === 'wipers' ? Math.max(0, WIPES.indexOf(value) - 1) : 0
+        sign.setAttribute('aria-label', name === 'wipers' ? `Wipers ${WIPE_NAMES[value] ?? 'by themselves'}` : isGear ? `Gear ${value}` : `${NAMES[act]}${name === 'horn' ? '' : isOn ? ' on' : ' off'}`)
         // The same words in large letters would be a second one
         const { warn } = kit.trail.hud
         if([ 'lights', 'lock', 'start' ].includes(name) && warn.dataset.kind !== 'hit')
@@ -268,7 +275,8 @@ export class CabinTouch
     find(wide, high)
     {
         const box = this.element.getBoundingClientRect(), f = innerHeight / 2 / Math.tan(this.cabin.getUsual() * Math.PI / 360), road = innerWidth / 2 + Math.tan(this.aside * this.share) * f
-        const taken = [ ...this.game.domElement.querySelectorAll(TAKEN) ].filter(element => element.offsetWidth && getComputedStyle(element).visibility !== 'hidden').map(element => element.getBoundingClientRect())
+        // The task is only away while the driver looks at the switches: its place is not free, it comes back under the sign
+        const taken = [ ...this.game.domElement.querySelectorAll(TAKEN) ].filter(element => element.offsetWidth && (element.matches('.quest') || getComputedStyle(element).visibility !== 'hidden')).map(element => element.getBoundingClientRect())
         taken.push({ left: road - 90, right: road + 90, top: innerHeight * 0.18, bottom: innerHeight * 0.6 })
         const at = getFree({ wide, high, box, taken, x: innerWidth / 2, y: box.top, bottom: innerHeight * 0.45 })
         return { x: at.x - box.left, y: at.y - box.top }
@@ -287,45 +295,78 @@ export class CabinTouch
     /**
      * The first time
      */
-    startGuide()
+    remember()
     {
-        let isKnown = true
-        try { isKnown = !!localStorage.getItem(STORAGE_KEY) } catch(error) { this.game.core?.errors?.add('cabin', error.message) }
-        if(!isKnown)
-            this.guided = { time: 0 }
+        try { localStorage.setItem(STORAGE_KEY, this.hints.save()) } catch(error) { this.game.core?.errors?.add('cabin', error.message) }
     }
 
-    updateGuide(delta)
+    did(name)
     {
-        const { cabin, guide, guided } = this
-        // First the car, then the words
-        if(cabin.board.amount < 1 || !this.isClean || cabin.glance.amount || this.game.domElement.querySelector('.trail-lesson')?.offsetWidth)
-            return guide.classList.remove('is-visible')
-        guided.time += delta
-        if(guided.time > 14)
-            return this.endGuide()
-        cabin.getReach(0, 0, 1)
-        const { controls } = cabin.item, rim = this.getRim(0, 0), list = controls.filter(control => cabin.isSwitch(control)), gear = controls.find(({ act }) => act === 'gear')
-        const places = { wheel: [ rim.x - Math.min(rim.x - 62, 118), rim.y - 52 ], horn: [ rim.x, rim.y ], switches: [ list.reduce((sum, { x }) => sum + x, 0) / list.length, Math.min(...list.map(({ y }) => y)) - 26 ], gear: [ gear.x, gear.y - 6 ] }
-        const box = this.element.getBoundingClientRect()
-        for(const [ name, [ x, y ] ] of Object.entries(places))
-            guide.querySelector(`[data-tag=${name}]`).style.transform = `translate(${(x - box.left).toFixed(1)}px,${(Math.min(y, innerHeight - 20) - box.top).toFixed(1)}px) translate(-50%,-50%)`
-        if(!guide.classList.contains('is-visible'))
+        this.hints.did(name) && this.remember()
+    }
+
+    // From the settings: all of them once more, now or the next time in the seat
+    replay()
+    {
+        this.hints = new Hints()
+        this.remember()
+    }
+
+    updateHint(delta)
+    {
+        const { cabin, hints, hint, game } = this
+        // What the hands do, asked for or not. The lever and the switches: see updateSigns()
+        if(this.isClean && !hints.isDone)
         {
-            const button = guide.querySelector('button'), at = this.find(84, 36)
-            button.style.left = `${at.x}px`
-            button.style.top = `${at.y}px`
-            guide.classList.add('is-visible')
+            this.wheel && Math.abs(this.wheel.turn) > 0.25 && this.did('wheel')
+            game.player.accelerating > 0.1 && this.did('pedal')
         }
+        // First the car, then the words, and never two at once
+        const isFree = this.isClean && !hints.isDone && cabin.board.amount === 1 && !cabin.glance.amount && game.inputs.filters.has('wandering') && !this.sign.classList.contains('is-visible') && !game.domElement.querySelector('.trail-lesson')?.offsetWidth
+        if(isFree)
+            hints.update(delta) && this.remember()
+        else if(hints.now)
+            hints.stop()
+        if(hints.now === this.said)
+            return
+        this.said = hints.now
+        hint.classList.toggle('is-visible', !!this.said)
+        if(!this.said)
+            return
+        hint.textContent = HINTS[this.said]
+        this.placeHint()
     }
 
-    endGuide(isKnown = true)
+    // The thing on the screen that the words are about
+    getThing(name)
     {
-        if(!this.guided)
-            return
-        this.guided = null
-        this.guide.classList.remove('is-visible')
-        if(isKnown)
-            try { localStorage.setItem(STORAGE_KEY, '1') } catch(error) { this.game.core?.errors?.add('cabin', error.message) }
+        const { cabin, vectors, game } = this, box = (x, y, w, h = w) => ({ left: x - w, right: x + w, top: y - h, bottom: y + h })
+        if(name === 'pedal')
+            return game.stick.held.pedal.getBoundingClientRect()
+        if(name === 'wheel' || name === 'horn')
+        {
+            const { x, y } = this.getRim(0, 0), r = Math.abs(vectors.side.x)
+            return box(x, y, r * (name === 'horn' ? 0.42 : 1))
+        }
+        cabin.getReach(0, 0, 1)
+        const list = cabin.item.controls.filter(control => name === 'gear' ? control.act === 'gear' : cabin.isSwitch(control))
+        return { left: Math.min(...list.map(({ x, w }) => x - w / 2)), right: Math.max(...list.map(({ x, w }) => x + w / 2)), top: Math.min(...list.map(({ y, h }) => y - h / 2)), bottom: Math.max(...list.map(({ y, h }) => y + h / 2)) }
+    }
+
+    // Beside it in the picture that is about to be drawn: once the car and the camera have moved
+    placeHint()
+    {
+        const { cabin, hint, game } = this, key = `${this.said} ${innerWidth} ${innerHeight}`
+        game.view.camera.updateMatrixWorld()
+        cabin.item.group.updateWorldMatrix(true, false)
+        if(key !== this.placed)
+        {
+            this.placed = key
+            const box = this.element.getBoundingClientRect(), taken = [ ...game.domElement.querySelectorAll(TAKEN) ].filter(element => element.offsetWidth && element.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map(element => element.getBoundingClientRect())
+            this.room = { box, taken, wide: hint.offsetWidth, high: hint.offsetHeight }
+        }
+        const { box, taken, wide, high } = this.room, sides = { switches: [ 'below', 'above', 'left' ], gear: [ 'left', 'above', 'right' ], horn: [ 'above', 'right', 'left' ] }[this.said]
+        const { x, y } = getBeside({ wide, high, at: this.getThing(this.said), taken, width: innerWidth, height: innerHeight, sides })
+        hint.style.translate = `${Math.round(x - box.left)}px ${Math.round(y - box.top)}px`
     }
 }

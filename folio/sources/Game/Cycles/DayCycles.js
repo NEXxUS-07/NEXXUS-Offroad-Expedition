@@ -1,6 +1,7 @@
 import { moonLight, mountainLight } from '../World/Wild.js'
 import * as THREE from 'three/webgpu'
 import { Cycles } from './Cycles.js'
+import { homeSky } from '../HomeSky.js'
 
 const presets = {
     day:   { revealColor: new THREE.Color('#5f7dff'), revealIntensity: 12, electricField: 0, temperature: 5, lightColor: new THREE.Color('#ffd2c2'), lightIntensity: 1.2, shadowColor: new THREE.Color('#6d3fff'), fogColorA: new THREE.Color('#00ffff'), fogColorB: new THREE.Color('#9b89ff'), fogNearRatio: 0.315, fogFarRatio: 1.25 },
@@ -21,6 +22,12 @@ export class DayCycles extends Cycles
     {
         const forcedProgress = import.meta.env.VITE_DAY_CYCLE_PROGRESS ? parseFloat(import.meta.env.VITE_DAY_CYCLE_PROGRESS) : null
         super('🕜 Day Cycles', 4 * 60, forcedProgress, false)
+    }
+
+    // Over the island it is as late as where the player is. A fixed time, as for a check, stays
+    turn(progress)
+    {
+        return import.meta.env.VITE_DAY_CYCLE_PROGRESS ? progress : homeSky.getProgress(progress)
     }
 
     update()

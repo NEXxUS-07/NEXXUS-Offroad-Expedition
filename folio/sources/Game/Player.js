@@ -674,6 +674,9 @@ export class Player
                 this.accelerating = 1
         }
 
+        if(this.game.screens.holds(this))
+            return
+
         // Only as long as there is nitro, in the championship
         this.game.party?.moto?.limit(this)
 

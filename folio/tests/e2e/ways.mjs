@@ -379,8 +379,8 @@ export const voices = async () =>
         AudioContext.prototype.createStereoPanner = BaseAudioContext.prototype.createStereoPanner = function() { const node = new StereoPannerNode(this); made.push(node); return node }
         const { x, y, z } = game.physicalVehicle.position
         const hook = async (place) => { made.length = 0; trail.winch.hook({ ...place, isGround: true }, false); for(let i = 0; i < 90; i++) trail.winch.update(1 / 60); const pans = made.map(({ pan }) => pan.value); trail.winch.release(); return pans }
-        const [ r, l ] = [ 12, - 12 ].map(away => new V(away, 0, 0).applyQuaternion(camera.quaternion).add({ x, y: y + 1, z }))
-        // Nothing in the line: only the sound is asked
+        const [ r, l ] = [ 12, - 12 ].map(away => new V(away, 0, 0).applyQuaternion(camera.quaternion).add({ x, y: y + 1, z }).addScaledVector(game.physicalVehicle.forward, 9))
+        // Ahead on both sides, where the line leaves the car without lying on it. Nothing in the line: only the sound is asked
         trail.winch.look = () => 0
         o.hook = [ await hook(r), await hook(l) ]
         o.sides = [ r, l ].map(place => audio.getSide(place, 3).x)

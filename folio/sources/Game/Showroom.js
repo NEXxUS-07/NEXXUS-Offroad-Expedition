@@ -2,8 +2,9 @@ import * as THREE from 'three/webgpu'
 import { attribute, cameraPosition, cameraViewMatrix, color, dot, float, Fn, max, mix, normalMap, normalWorld, positionLocal, positionWorld, reflect, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { Game } from './Game.js'
 import { lerp } from './utilities/maths.js'
-import { getCar, getEmpty, getInk, getWheels, loadLightCar, loadStudioCar, LOOSE, paint as paintColor, PAINTS, RADIUS } from './World/Cars.js'
+import { getCar, getClearInk, getEmpty, getWheels, loadLightCar, loadStudioCar, LOOSE, paint as paintColor, PAINTS, RADIUS } from './World/Cars.js'
 import { CARS } from '../data/offroad.js'
+import { CarName } from './World/CarName.js'
 import { createBike, FORK_ANGLE, FRONT_X, RIDE_Y, WHEEL_RADIUS } from './World/BikeModel.js'
 
 const LAYER = 5                                     // Only this is drawn in here, nothing of the island
@@ -191,7 +192,7 @@ export class Showroom
     // Cars of the off-road game, smaller so that they fit on the stand
     setCar({ make, shade })
     {
-        const look = attribute('look', 'vec4'), ink = getInk().mul(1.15).add(0.008)
+        const look = attribute('look', 'vec4'), ink = getClearInk(vec3(0.2, 0.16, 0.24)).mul(1.15).add(0.008)
         const material = make(() =>
         {
             const open = look.z.mul(0.85).add(0.15)
@@ -203,14 +204,15 @@ export class Showroom
         const add = () => { const mesh = new THREE.Mesh(empty, material); mesh.frustumCulled = false; this.car.add(mesh); return mesh }
         this.carParts = { body: add(), loose: LOOSE.map(add), wheels: [ 0, 1, 2, 3 ].map(add) }
         this.wheelPlace = uniform(new THREE.Vector2(0.9, 0.67))
+        this.sign = new CarName(this.car, (picture, more) => make(() => vec4(shade(picture.rgb, normalWorld.normalize(), float(0.3), float(0), float(1)), picture.a), more))
         this.group.add(this.car)
         this.showCar(...this.wantedCar)
     }
 
     // null is the bike
-    showCar(name, paint)
+    showCar(name, paint, sign = '')
     {
-        this.wantedCar = [ name, paint ]
+        this.wantedCar = [ name, paint, sign ]
         if(!this.car)
             return
         this.car.visible = !!name
@@ -224,6 +226,8 @@ export class Showroom
             return
         paintColor.value.set(PAINTS[paint])
         this.carParts.body.geometry = car.body
+        this.carParts.body.userData.room = car.body.userData.room
+        this.sign.set(sign, car.body, name, PAINTS[paint])
         this.carParts.loose.forEach((mesh, i) => { mesh.geometry = car[LOOSE[i]] })
         const { size } = CARS[name], places = getWheels(name)
         this.car.scale.setScalar(size)
@@ -236,9 +240,9 @@ export class Showroom
     }
 
     // The next one comes from the side, the other one leaves on the opposite side
-    async change(direction, name, paint)
+    async change(direction, name, paint, sign = '')
     {
-        this.wantedCar = [ name, paint ]
+        this.wantedCar = [ name, paint, sign ]
         if(!this.isOn)
             return
         const turn = this.turning = {}

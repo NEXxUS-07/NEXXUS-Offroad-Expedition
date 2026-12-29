@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as fc from 'fast-check'
 import { addTest, findTest, getScore, getTests, getTowed } from '../sources/data/skill.js'
-import { advise, getMeter, getObstacles, isBetter, KINDS, measure, rate, readStore, RUN_OUT, RUN_UP } from '../sources/data/practice.js'
+import { advise, getMeter, getObstacles, isBetter, KINDS, measure, rate, readStore, RUN_OUT, RUN_UP, WINCH_LINE } from '../sources/data/practice.js'
+import { WINCH_LINES } from '../sources/data/winchlines.js'
 import { readDrive } from '../sources/data/resume.js'
 
 const parts = [ [ 'Gravel', 0, 60 ], [ 'Mud', 100, 120 ], [ 'Logs', 150, 170 ], [ 'Ice', 200, 220 ], [ 'Snow', 240, 260 ], [ 'Rim', 292, 299 ] ]
@@ -61,8 +62,10 @@ test('a drive that is taken up again keeps its fuel, zero as well, and its damag
 })
 test('what is no drive is none, and nothing in it can break the game', () =>
 {
-    for(const drive of [ null, 3, {}, { map: 'constructor', car: 'ridge' }, { map: 'peak', car: 'toString' } ])
+    for(const drive of [ null, 3, {}, { map: 'constructor', car: 'ridge' }, { map: 'peak', car: 'toString' }, { map: { toString: '' }, car: 'ridge' } ])
         assert.equal(readDrive(drive, known), null)
+    // Found by the random drives below: what cannot become a word is no name
+    assert.equal(readDrive({ map: 'peak', car: 'ridge', mode: { toString: '' } }, known).mode, 'explore')
     fc.assert(fc.property(fc.record({ fuel: fc.anything(), at: fc.anything(), time: fc.anything(), stage: fc.anything(), mode: fc.anything(), was: fc.anything(), seed: fc.anything() }), (rest) =>
     {
         const drive = readDrive({ map: 'peak', car: 'ridge', ...rest }, known)
@@ -107,9 +110,15 @@ test('practice: every obstacle is where the trail has it, with room before it, a
         const { parts, extras = [], length } = read(file), list = getObstacles(map)
         assert.equal(new Set(list.map(({ name }) => name)).size, list.length)
         assert.ok(list.length >= 10)
-        for(const { name, from, to } of list)
+        for(const { name, from, to, isWinch } of list)
         {
             assert.ok(from - RUN_UP > 0 && to + RUN_OUT < length, `${map} ${name}`)
+            // The one for the winch is no part of the trail
+            if(isWinch)
+            {
+                assert.deepEqual([ name, from, to ], [ WINCH_LINE, WINCH_LINES[map].from, WINCH_LINES[map].to ])
+                continue
+            }
             assert.ok([ ...parts, ...extras ].some(part => part[0] === name && part[1] === from && part[2] === to) || source.includes(`[ '${name}', ${from}, ${to} ]`), `${map} ${name} is somewhere else`)
         }
     }

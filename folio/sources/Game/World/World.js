@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { Floor } from './Floor.js'
+import { Landmarks } from './Landmarks.js'
 import { Grass } from './Grass.js'
 import { color, float, Fn, instance, normalWorld, positionLocal, texture, vec3, vec4 } from 'three/tsl'
 import { WaterSurface } from './WaterSurface.js'
@@ -146,6 +147,7 @@ export class World
         this.arena = new Arena()
         await breathe()
         this.trail = new Trail()
+        this.landmarks = new Landmarks()
         await breathe()
         this.effects = new Effects()
         await breathe()

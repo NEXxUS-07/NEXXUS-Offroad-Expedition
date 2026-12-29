@@ -208,7 +208,7 @@ export class Headquarters
         else if(action === 'convoy')
             (await import('./OffroadPanel.js')).OffroadPanel.show(null, true)
         else if(action === 'garage')
-            this.game.inspection.open()
+            (await import('./OffroadPanel.js')).OffroadPanel.showGarage()
         else if(action === 'studio')
             menu.open('home')
         else if(action === 'records')

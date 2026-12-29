@@ -4,6 +4,7 @@ import gsap from 'gsap'
 import { Menu } from '../Menu.js'
 import { Game } from '../Game.js'
 import { clamp } from '../utilities/maths.js'
+import { getFairlead } from './Recovery/hooks.js'
 
 const TICKS = 27, TOP = 70          // Of the speedometer, km/h
 const LOADS = 14                    // Lights of the load of the winch
@@ -274,6 +275,7 @@ export class Cockpit
                 chase.toggle()
             },
             lights: () => { kit.changeLights() },
+            hazard: () => { kit.changeHazard() },
             lock: () => { trail.changeLock() },
             tow: () => { kit.rope.toggle() },
             radio: () => { radio?.live.toggle() },
@@ -416,7 +418,14 @@ export class Cockpit
             this.at = i
             return this.set('ask', `${(spot.away - this.trail.reach).toFixed(1)} m too far. Drive closer`)
         }
-        const { isRear } = this
+        // It was found up to a step ago: is it still there, and free?
+        const { isRear } = this, now = this.trail.getSpots(isRear).find(({ x, y, z, vehicle }) => spot.vehicle ? vehicle && (vehicle.id ? vehicle.id === spot.vehicle.id : vehicle.position === spot.vehicle.position) : !vehicle && Math.hypot(x - spot.x, y - spot.y, z - spot.z) < 1.5)
+        if(!now || now.isFar)
+        {
+            this.moved = null
+            this.look()
+            return this.set('ask', 'Out of reach now. Pick again')
+        }
         this.stop()
         // The car of a friend is asked first, then both feel the rope
         const { rope } = this.kit, other = spot.vehicle?.id && rope.getEnd(spot.vehicle.id)
@@ -464,7 +473,7 @@ export class Cockpit
     // How far the chosen one is, and the way of the line to it
     updateTag()
     {
-        const { ui: { mark: tag }, trail } = this, spot = this.spots[this.at], { position, forward, upward } = this.game.physicalVehicle
+        const { ui: { mark: tag }, trail } = this, spot = this.spots[this.at], { position, quaternion } = this.game.physicalVehicle
         if(!spot)
         {
             tag.hidden = true
@@ -472,7 +481,7 @@ export class Cockpit
             return
         }
         const { x, y, z } = spot.vehicle ? spot.vehicle.position : spot
-        const from = (this.from ??= new THREE.Vector3()).copy(position).addScaledVector(forward, this.isRear ? - 2.25 : 2.25).addScaledVector(upward, - 0.45)
+        const from = getFairlead(trail.truck.name, this.isRear, this.from ??= new THREE.Vector3()).applyQuaternion(quaternion).add(position)
         const to = (this.to ??= new THREE.Vector3()).set(x, y - (spot.isGround ? 0 : 0.5), z)
         const away = position.distanceTo(to)
         this.pin(tag, x, y + 1.1, z)
@@ -496,7 +505,7 @@ export class Cockpit
     getStates()
     {
         const { trail, kit } = this
-        return { start: kit.isRunning, brake: !!this.game.physicalVehicle.handbrake, winch: trail.winch.isOn || this.isPicking, lights: kit.lights > 0, lock: trail.isLocked, tow: !!kit.rope.partner, radio: !!this.game.radio?.live.isOn }
+        return { start: kit.isRunning, brake: !!this.game.physicalVehicle.handbrake, winch: trail.winch.isOn || this.isPicking, lights: kit.lights > 0, hazard: kit.isHazard, lock: trail.isLocked, tow: !!kit.rope.partner, radio: !!this.game.radio?.live.isOn }
     }
 
     setOn(isOn)
@@ -578,6 +587,8 @@ export class Cockpit
             acts[name].classList.toggle('is-on', !!states[name])
         acts.start.classList.toggle('is-needed', isOff && !(kit.starting > 0))
         acts.lights.classList.toggle('is-high', kit.lights > 1)
+        acts.lights.classList.toggle('is-white', kit.fog === 'white')
+        acts.hazard.setAttribute('aria-pressed', kit.isHazard)
         acts.tow.classList.toggle('is-needed', !!kit.rope.near && !kit.rope.partner)
         acts.winch.classList.toggle('is-needed', trail.stuck > 1.6 && !trail.winch.isOn && !this.isPicking)
         acts.winch.style.setProperty('--charge', trail.winch.charge.toFixed(2))

@@ -7,9 +7,13 @@ import { sandstone } from '../../Worlds/redrocks.js'
 import { box, tube } from '../Props.js'
 import { getLineMaterial } from '../Surfaces.js'
 import { isOnLine, POINTS } from '../../../data/recovery.js'
+import { HALF, isWinchLine, LineCount, WINCH_LINES } from '../../../data/winchlines.js'
+import { MeshDefaultMaterial } from '../../Materials/MeshDefaultMaterial.js'
+import { texture, uv } from 'three/tsl'
 
 const ORANGE = '#ff7a2c', WHITE = '#f4efe6', STEEL = '#3a3e44'
 const FAR = 90
+const KEY = 'ride-winch-lines'
 
 const luck = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) }
 
@@ -26,22 +30,31 @@ export class Points
         this.items = []
         this.anchors = []
         this.point = null
+        this.hard = null
+        this.done = {}
+        try { this.done = JSON.parse(localStorage.getItem(KEY)) ?? {} } catch(error) {}
     }
 
     get rows()
     {
-        return this.point?.rows ?? null
+        return this.all
     }
 
     // "run": the drive that begins, or nothing
     build(run)
     {
         this.clear()
+        const large = this.trail.hazards.sequences.build(run)
         const point = this.point = run && run.mode !== 'extreme' ? POINTS[run.map] ?? null : null
+        const hard = this.hard = point && isWinchLine(run) ? WINCH_LINES[run.map] : null
+        this.count = hard && new LineCount(hard)
+        this.lines = [ point?.line, hard?.ground && { ...hard.ground, side: hard.side, half: HALF }, hard?.bypass && { ...hard.bypass, side: - hard.side, half: HALF }, ...large.lines ].filter(Boolean)
+        // One list for one drive: the bed of the trail makes its stones anew for another one
+        this.all = hard ? [ ...point.rows ?? [], ...hard.rows ] : point?.rows ?? null
         if(!point)
             return
         const { trail } = this
-        for(const [ metres, side ] of point.posts)
+        for(const [ metres, side ] of [ ...point.posts, ...hard?.posts ?? [], ...large.posts ])
         {
             const { x, z, angle } = trail.getPlace(metres, side), y = this.game.terrain.getHeight(x, z)
             const mesh = new THREE.Mesh(withTint(mergeGeometries([
@@ -53,8 +66,84 @@ export class Points
             this.anchors.push([ metres, x, z ])
             this.add(mesh, x, z)
         }
-        point.line && this.add(this.buildLine(point.line), ...(({ x, z }) => [ x, z ])(trail.getPlace((point.line.from + point.line.to) / 2)))
+        for(const line of this.lines)
+            line.look || this.add(this.buildLine(line), ...(({ x, z }) => [ x, z ])(trail.getPlace((line.from + line.to) / 2)))
+        hard && this.addSigns(hard)
         new Warmup().draw(this.items.map(({ mesh }) => mesh))
+    }
+
+    // Where the trail divides: what waits on each side
+    addSigns({ from, side })
+    {
+        for(const isHard of [ true, false ])
+        {
+            const { x, z, angle } = this.trail.getPlace(from - 7, Math.sign(side) * (isHard ? 1 : - 1) * 3.35), y = this.game.terrain.getHeight(x, z)
+            const post = new THREE.Mesh(withTint(mergeGeometries([ tube(0.045, 0.05, 1.7, 7, '#5d4630', [ 0, 0.65, - 0.33 ]), tube(0.045, 0.05, 1.7, 7, '#5d4630', [ 0, 0.65, 0.33 ]), box(0.05, 0.62, 1.2, STEEL, [ 0.02, 1.22, 0 ]) ])), this.game.world.biomes.material)
+            const board = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 0.56), this.getBoard(isHard))
+            board.position.set(- 0.012, 1.22, 0)
+            board.rotation.y = - Math.PI / 2
+            post.add(board)
+            post.castShadow = true
+            post.position.set(x, y, z)
+            post.rotation.y = angle
+            this.add(post, x, z)
+        }
+    }
+
+    getBoard(isHard)
+    {
+        const key = isHard ? 'hard' : 'easy', known = (this.boards ??= {})[key]
+        if(known)
+            return known
+        const canvas = document.createElement('canvas')
+        canvas.width = 512
+        canvas.height = 256
+        const map = new THREE.CanvasTexture(canvas)
+        map.colorSpace = THREE.SRGBColorSpace
+        map.anisotropy = 4
+        const draw = () =>
+        {
+            const context = canvas.getContext('2d')
+            context.fillStyle = isHard ? '#e8651a' : '#ece4d4'
+            context.fillRect(0, 0, 512, 256)
+            context.strokeStyle = context.fillStyle = isHard ? '#1b1c1e' : '#2f5d38'
+            context.lineWidth = 14
+            context.strokeRect(14, 14, 484, 228)
+            context.textAlign = 'center'
+            context.font = '900 86px Nunito, sans-serif'
+            context.fillText(isHard ? 'WINCH' : 'EASY', 256, 118)
+            context.font = '800 52px Nunito, sans-serif'
+            context.fillText(isHard ? 'cable needed' : 'way around', 256, 194)
+            map.needsUpdate = true
+        }
+        draw()
+        document.fonts?.load('900 40px Nunito').then(draw, () => {})
+        return this.boards[key] = new MeshDefaultMaterial({ colorNode: texture(map, uv()).rgb, hasWater: false, hasLightBounce: false })
+    }
+
+    // A pull that belongs to the line is no emergency: it is not counted against the driver
+    hook()
+    {
+        const { count, hard, trail } = this
+        count?.hook()
+        // The last post stands behind the end: a pull up to it still belongs to the line
+        return !!count && (count.isOn || count.result === 'done' && trail.metres < hard.to + 12)
+    }
+
+    finish(result)
+    {
+        const { trail, hard } = this, { run } = trail
+        run.winchLine = result
+        if(result !== 'done' || run.drill)
+            return
+        const car = trail.truck.name, list = this.done[run.map] ??= [], isFirst = !list.includes(car)
+        isFirst && list.push(car)
+        if(isFirst && !this.game.quality.isTest)
+            try { localStorage.setItem(KEY, JSON.stringify(this.done)) } catch(error) {}
+        trail.warn(`${hard.name}: winch line done${isFirst ? `, ${list.length} of 4 cars` : ''}`, 'good')
+        trail.told = 5
+        this.game.audio.groups.get('fanfare')?.play()
+        this.game.haptics?.play('win')
     }
 
     add(mesh, x, z)
@@ -72,7 +161,8 @@ export class Points
             mesh.geometry.dispose()
         }
         this.anchors = []
-        this.point = null
+        this.point = this.hard = this.count = this.all = null
+        this.lines = []
     }
 
     // Lies on the ground, as wide as the tyres find it
@@ -115,8 +205,10 @@ export class Points
     // The line under one wheel, or nothing
     getLine(metres, { x, z })
     {
-        const line = this.point?.line
-        return line && metres >= line.from && metres <= line.to && isOnLine(line, metres, this.trail.bed.locate(x, z).side) ? line : null
+        for(const line of this.lines ?? [])
+            if(!line.isOff && metres >= line.from && metres <= line.to && isOnLine(line, metres, this.trail.bed.locate(x, z).side))
+                return line
+        return null
     }
 
     update()
@@ -134,6 +226,20 @@ export class Points
             run.isPointed = true
             trail.warn(point.words, 'tip')
             trail.told = 6
+        }
+        const { hard, count } = this
+        if(!hard || run?.state !== 'running')
+            return
+        if(!run.isLineTold && trail.metres > hard.from - 13 && trail.metres < hard.from && trail.told <= 0)
+        {
+            run.isLineTold = true
+            trail.warn(`${hard.name}: ${hard.words}`, 'tip')
+            trail.told = 7
+        }
+        if(trail.metres > hard.from - 20 && trail.metres < hard.to + 14)
+        {
+            const { position } = this.game.physicalVehicle, result = count.update(trail.metres, trail.bed.locate(position.x, position.z).side)
+            result && this.finish(result)
         }
     }
 }

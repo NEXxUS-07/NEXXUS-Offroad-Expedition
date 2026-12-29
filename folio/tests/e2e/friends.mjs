@@ -4,7 +4,7 @@ import { trace } from './kit.mjs'
 import { launch, serve } from './server.mjs'
 
 // A page with the game in it, nothing is drawn
-const load = async ({ context, site, problems, trip = 0, shake = 0, loss = 0, isSlow = false }) =>
+export const load = async ({ context, site, problems, trip = 0, shake = 0, loss = 0, isSlow = false }) =>
 {
     const page = await context.newPage()
     page.setDefaultTimeout(110000)
@@ -42,7 +42,7 @@ const load = async ({ context, site, problems, trip = 0, shake = 0, loss = 0, is
     return page
 }
 
-const join = (page, room) => page.evaluate(async (room) =>
+export const join = (page, room) => page.evaluate(async (room) =>
 {
     document.querySelector('.js-party-trigger').click()
     while(!game.party)

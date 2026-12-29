@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
-import { getGlow, getGlowMaterial } from './Lamps.js'
+import { getGlow, getGlowMaterial, getHazards, setBlink } from './Lamps.js'
+import { CarName } from './CarName.js'
+import { takeCalipers } from './CarBody.js'
 import { buildParts, getCarMaterial, getWheels, RADIUS, SIZE } from './Cars.js'
 import { clamp } from '../utilities/maths.js'
 
@@ -13,7 +15,7 @@ const R = RADIUS * SIZE
  */
 export class OtherCar
 {
-    constructor(name, tint, isFine = false)
+    constructor(name, tint, isFine = false, text = '')
     {
         this.game = Game.getInstance()
         this.name = name
@@ -22,12 +24,17 @@ export class OtherCar
         this.group = new THREE.Group()
         this.group.scale.setScalar(SIZE)
         this.group.visible = false
+        const calipers = this.calipers = isFine ? takeCalipers(parts.body, ...places[0]) : []
         this.body = add(parts.body, this.group)
+        this.body.userData.room = parts.room
         this.wheels = places.map(([ x, z ], i) =>
         {
             const holder = new THREE.Group(), mesh = add(i % 2 ? parts.mirrored : parts.wheel, holder)
             holder.position.set(x, - REST / SIZE, z)
             this.group.add(holder)
+            // The brakes turn along, but don't roll
+            if(calipers[i])
+                add(calipers[i], holder).position.set(- x, - RADIUS, - z)
             return { holder, mesh, x: x * SIZE, z: z * SIZE, isFront: x > 0, length: REST }
         })
         this.long = places[0][0] * 2 * SIZE
@@ -42,6 +49,9 @@ export class OtherCar
         this.speed = this.yaw = this.steer = this.lean = this.dive = this.lift = this.roll = 0
         this.game.scene.add(this.group)
         this.setLamps()
+        this.sign = new CarName(this.body)
+        this.setName = (value) => { this.sign.set(value, parts.body, name, tint) }
+        this.setName(text)
     }
 
     // Two in front, two behind and the bar on the roof, each pair in one piece. The same for all cars
@@ -59,13 +69,19 @@ export class OtherCar
             return mesh
         })
         this.lights = 0
+        this.hazards = getHazards({ min, max })
+        this.body.add(...this.hazards)
     }
 
     // Off, fog, high beam, all. The lamps behind are brighter on the brake
-    setLights(mode, isBraking)
+    setLights(mode, isBraking, isHazard = false, isWhite = false)
     {
         const [ fog, head, roof, tail ] = this.lamps
-        fog.visible = mode > 0
+        fog.visible = mode === 1 || mode === 3
+        fog.material = getGlowMaterial(isWhite ? 'white' : 'fog')
+        isHazard && setBlink(this.game.ticker.elapsed)
+        for(const mesh of this.hazards)
+            mesh.visible = isHazard
         head.visible = mode > 0
         roof.visible = mode === 3
         tail.visible = mode > 0 || isBraking
@@ -182,7 +198,9 @@ export class OtherCar
     dispose()
     {
         this.group.removeFromParent()
+        this.sign.dispose()
         for(const name of [ 'body', 'wheel', 'mirrored' ])
             this.parts[name].dispose()
+        this.calipers.forEach(part => { part.dispose() })
     }
 }

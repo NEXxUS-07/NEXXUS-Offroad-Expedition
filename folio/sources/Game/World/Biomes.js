@@ -5,6 +5,8 @@ import { Game } from '../Game.js'
 import { InteractivePoints } from '../InteractivePoints.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { layout, ramps, signs } from '../../data/biomes.js'
+import peak from '../../data/trail.json'
+import { getPlaces, isCleared } from './Landmarks.js'
 import { props, buildProp, hasWood } from './Props.js'
 import { getIceMaterial } from './Surfaces.js'
 import { buildTree, whenTrees } from './WildTrees.js'
@@ -12,9 +14,10 @@ import { getLeafMaterial, loadPictures, getRockMaterial } from './Wild.js'
 import { buildScan, getScanMaterial, getWoodMaterial, isScanned, whenScans } from './Scans.js'
 import { loadCars } from './Cars.js'
 import { remapClamp } from '../utilities/maths.js'
+import { getVariety, ROOM } from '../../data/variety.js'
 
 const up = new THREE.Vector3(0, 1, 0)
-const PEAK_TREES = [ 'fir', 'gum', 'pine', 'snag' ]
+const PEAK_TREES = [ 'fir', 'gum', 'pine', 'snag', 'sapling' ]
 
 // The desert, the snow land, and everything the owner adds from /admin
 export class Biomes
@@ -42,7 +45,8 @@ export class Biomes
 
         this.setSounds()
 
-        this.addItems(layout.map(([ type, x, z, rotation, scale ]) => ({ type, x, z, rotation, scale })))
+        const places = getPlaces('peak', peak, (x, z) => this.game.terrain.getHeight(x, z))
+        this.addItems(layout.filter(([ type, x, z ]) => !isCleared('peak', places, type, x, z)).map(([ type, x, z, rotation, scale ]) => ({ type, x, z, rotation, scale })))
         this.addItems(signs)
         this.addItems(ramps)
         this.coinGoal = new THREE.Vector3()
@@ -129,6 +133,9 @@ export class Biomes
                 tint.array.set([ light * (0.97 + (i * 0.37 % 1) * 0.08), light, light * (0.94 + (i * 0.23 % 1) * 0.08) ], i * 3)
             }
         geometry.setAttribute('tint', tint)
+        // Their own shape and age, see data/variety.js
+        const own = items.map(({ x, z }) => getVariety(type, x, z, { hasLeaves: !!prop.leaves, isSolid: !!prop.colliders?.length }))
+        prop.leaves && own.forEach((look, i) => tint.array.set(look.tint, i * 3))
         const meshes = [ new THREE.InstancedMesh(geometry, prop.isIce ? getIceMaterial() : prop.isStone ? getRockMaterial() : hasWood(type, prop) ? getWoodMaterial() : this.material, count) ]
         // The real ones take the place as soon as they are here
         isScanned(type) && whenScans(() =>
@@ -163,7 +170,7 @@ export class Biomes
         // The better trees of NEXX Peak as well
         PEAK_TREES.includes(type) && whenTrees(() =>
         {
-            const { wood, leaves } = buildTree(type)
+            const { wood, leaves } = buildTree(type === 'sapling' ? 'fir' : type)
             for(const [ i, shape ] of [ wood, leaves ].entries())
             {
                 if(!shape || !meshes[i])
@@ -179,7 +186,7 @@ export class Biomes
         geometry.computeBoundingSphere()
         const { center: middle, radius } = geometry.boundingSphere
         const room = middle.length() + radius + (prop.leaves ? 2.2 : 0)
-        entry.culling = this.game.culling.add(meshes.map(mesh => ({ mesh, attribute: mesh.instanceMatrix })), new Float32Array(count * 16), items.map(item => room * item.scale), [ tint ])
+        entry.culling = this.game.culling.add(meshes.map(mesh => ({ mesh, attribute: mesh.instanceMatrix })), new Float32Array(count * 16), items.map(item => room * item.scale * ROOM), [ tint ])
         entry.culling.zone = null
 
         items.forEach((item, index) =>
@@ -199,7 +206,7 @@ export class Biomes
             reference.scale.setScalar(item.scale)
             center.add({ x: item.x / count, y: item.z / count })
 
-            const record = { type, prop, item, index, entry, reference, position: reference.position.clone(), amount: 1, cooldown: 0 }
+            const record = { type, prop, item, index, entry, reference, own: own[index], position: reference.position.clone(), amount: 1, cooldown: 0 }
             this.setMatrix(record)
 
             if([ 'sign', 'palm', 'cactus' ].includes(type))
@@ -408,7 +415,8 @@ export class Biomes
     {
         this.dummy.position.copy(position)
         this.dummy.quaternion.copy(quaternion)
-        this.dummy.scale.set(sx, sy, sx)
+        const { wide = 1, high = 1, deep = 1 } = record.own ?? {}
+        this.dummy.scale.set(sx * wide, sy * high, sx * deep)
         this.dummy.updateMatrix()
         const { culling } = record.entry
         this.dummy.matrix.toArray(culling.matrices, record.index * 16)

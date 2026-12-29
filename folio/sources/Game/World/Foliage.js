@@ -4,6 +4,7 @@ import { float, Fn, instance, instancedBufferAttribute, normalLocal, vec3, mix, 
 import { uniform } from '../utilities/uniform.js'
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
+import { getBend, getTouch } from './Bend.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 
 const rng = new alea('foliage')
@@ -182,6 +183,10 @@ export class Foliage
             const push = distance.remapClamp(1, 5.5, 1, 0).mul(this.passing.z)
             const bent = away.div(distance).mul(push)
             positionLocal.addAssign(vec3(bent.x, push.mul(- 0.35), bent.y).mul(0.55))
+
+            // What the body touches leans away also from one that stands, and swings back when it is gone
+            const touch = getBend(positionLocal.xz).zw.mul(getTouch(positionLocal.y)).mul(0.75).toVar()
+            positionLocal.addAssign(vec3(touch.x, touch.length().mul(- 0.4), touch.y))
 
             return positionLocal//.add(vec3(wind.x, 0, wind.y).mul(multiplier))
         })()

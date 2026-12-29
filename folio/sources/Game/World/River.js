@@ -1,14 +1,16 @@
 import * as THREE from 'three/webgpu'
 import { attribute, cameraPosition, float, Fn, fract, mix, normalize, positionWorld, sin, smoothstep, texture, time, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { Game } from '../Game.js'
+import { float as move } from '../../data/river.js'
 import { clamp } from '../utilities/maths.js'
+import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { pictures } from './Wild.js'
 import { getRings } from './Wet.js'
 
 /**
  * The water of the lands: it runs along its bed, slower at the banks and over shallows, turns white behind stones and where it falls, and
- * the ground shows through where it is not deep. "flow" is across, along and how much it falls. "stream" is the way in the world, how fast,
- * and how white; "deep" metres to the ground. The current that carries a car is in Trail.js:getWater() and not touched here
+ * the ground shows through where it is not deep. Leaves and wood drift with the same current that carries a car, see data/river.js. "flow" is across, along and how much it falls. "stream" is the way in the world, how fast,
+ * and how white; "deep" metres to the ground
  */
 const car = uniform(new THREE.Vector4()), drift = uniform(new THREE.Vector2(1, 0))    // Place, how deep it stands, how fast the water passes it; which way
 
@@ -92,7 +94,110 @@ export const updateRiver = (vehicle) =>
     const pool = items?.find(({ water, wet }) => water && wet)?.water, vx = (pool?.x ?? 0) - vehicle.velocity.x, vz = (pool?.z ?? 0) - vehicle.velocity.z, fast = Math.hypot(vx, vz)
     car.value.set(x, z, car.value.z + (wet - car.value.z) * 0.12, clamp(fast / 2.2, 0, 1))
     fast > 0.05 && drift.value.set(vx / fast, vz / fast)
+    ;(flotsam ??= new Flotsam()).update(vehicle, wet, pool)
     return car.value
+}
+
+/**
+ * Leaves and sticks on a river that runs: a dozen around the car, one draw, and none where no river is near. They go where the current
+ * goes that Trail.js:getWater() gives to a car, around the car when it stands in the way, and only as far as the water is deep enough
+ */
+const AROUND = 17, DEEP = 0.12
+let flotsam = null
+class Flotsam
+{
+    constructor()
+    {
+        this.game = Game.getInstance()
+        const { quality: { isMobile }, scene } = this.game, count = isMobile ? 9 : 16
+        this.items = Array.from({ length: count }, (_, i) => ({ x: 0, z: 0, turn: i * 2.4, spin: (i % 2 ? 1 : - 1) * (0.2 + i % 5 * 0.12), isStick: i % 3 === 0, size: 0.75 + i % 4 * 0.17, isOn: false }))
+        // A leaf with a bent middle and a piece of wood in one shape: the scale of each says which it is
+        const geometry = new THREE.BoxGeometry(1, 1, 1, 4, 1, 1).toNonIndexed(), { position } = geometry.attributes
+        for(let i = 0; i < position.count; i++)
+        {
+            const x = position.getX(i) * 2
+            position.setXYZ(i, position.getX(i), position.getY(i) + x * x * 0.6, position.getZ(i) * (1 - x * x * 0.55))
+        }
+        geometry.computeVertexNormals()
+        this.mesh = new THREE.InstancedMesh(geometry, new MeshDefaultMaterial({ colorNode: attribute('tint', 'vec3'), hasWater: false }), count)
+        const tint = new Float32Array(count * 3), colour = new THREE.Color()
+        this.items.forEach(({ isStick }, i) => { colour.set(isStick ? [ '#4a3524', '#5d4630' ][i % 2] : [ '#7d8b35', '#a8742c', '#5f7a2e' ][i % 3]).toArray(tint, i * 3) })
+        geometry.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3))
+        this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+        this.mesh.frustumCulled = false
+        this.mesh.visible = false
+        scene.add(this.mesh)
+        this.object = new THREE.Object3D()
+        this.out = { x: 0, y: 0, z: 0 }
+        this.car = { x: 0, z: 0, u: 1, w: 0, isIn: false }
+        this.seed = 11
+    }
+
+    random()
+    {
+        this.seed = this.seed * 16807 % 2147483647
+        return this.seed / 2147483647
+    }
+
+    // Water that runs and is deep enough to float in, or nothing
+    getStream(near, x, z)
+    {
+        const water = near(x, z, this.out)
+        return water && Math.hypot(water.x, water.z) > 0.12 && water.y - this.game.terrain.getHeight(x, z) > DEEP ? water : null
+    }
+
+    update(vehicle, wet, pool)
+    {
+        const { items, mesh, object, car, game: { world: { trail, effects }, ticker } } = this, { x, z } = vehicle.position, near = trail?.getWater()
+        // Seas and pools stand still
+        if(!near || near === trail.askSea || near === trail.askPools)
+            return void (mesh.visible && this.hide())
+        const flat = Math.hypot(vehicle.forward.x, vehicle.forward.z) || 1
+        Object.assign(car, { x, z, u: vehicle.forward.x / flat, w: vehicle.forward.z / flat, isIn: wet > 0.15 })
+        let count = 0
+        for(const item of items)
+        {
+            const stream = item.isOn && Math.hypot(item.x - x, item.z - z) < AROUND + 6 ? this.getStream(near, item.x, item.z) : null
+            if(stream)
+            {
+                move(item, stream, ticker.deltaScaled, car)
+                item.y = stream.y
+            }
+            else
+            {
+                // Another one, not under the eyes: it comes up over a second
+                const a = this.random() * Math.PI * 2, far = 3 + this.random() * (AROUND - 3), px = x + Math.cos(a) * far, pz = z + Math.sin(a) * far, water = this.getStream(near, px, pz)
+                item.isOn = !!water
+                water && Object.assign(item, { x: px, z: pz, y: water.y, age: 0 })
+            }
+            if(!item.isOn)
+                continue
+            item.age += ticker.delta
+            const { isStick } = item, size = item.size * clamp(item.age, 0, 1)
+            object.position.set(item.x, item.y + 0.012, item.z)
+            object.rotation.set(0, item.turn, 0)
+            isStick ? object.scale.set(0.62 * size, 0.045 * size, 0.05 * size) : object.scale.set(0.2 * size, 0.014, 0.12 * size)
+            object.updateMatrix()
+            mesh.setMatrixAt(count++, object.matrix)
+        }
+        mesh.count = count
+        mesh.visible = count > 0
+        mesh.instanceMatrix.needsUpdate = count > 0
+        // White water behind a car that the river breaks at goes down the river too
+        const fast = pool ? Math.hypot(pool.x, pool.z) : 0
+        if(wet > 0.3 && fast > 0.3 && Math.random() < ticker.delta * 6 * wet * effects.amount)
+        {
+            const side = Math.random() * 2.4 - 1.2
+            effects.emit('foam', x + pool.x / fast * 1.4 - pool.z / fast * side, pool.y + 0.06, z + pool.z / fast * 1.4 + pool.x / fast * side, pool.x * 2, 0.25, pool.z * 2, 0.5)
+        }
+    }
+
+    hide()
+    {
+        this.mesh.visible = false
+        for(const item of this.items)
+            item.isOn = false
+    }
 }
 
 // Round water: enough rings for the depth to show

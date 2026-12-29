@@ -142,7 +142,6 @@ export default class Safari extends Land
         // Over the start
         const [ sx, sz, sy ] = data.points[21], angle = Math.atan2(data.points[21][1] - data.points[23][1], data.points[23][0] - data.points[21][0])
         const place = new THREE.Vector3(sx, sy + 8.7, sz)
-        this.add([ ...[ - 1, 1 ].flatMap(s => [ tube(0.24, 0.36, 9.8, 7, '#7b4e33', [ 0, 4.6, s * 4.6 ], [ s * 0.03, 0, 0 ]), ...[ 2, 4.5, 7 ].map(y => tube(0.36, 0.36, 0.24, 7, '#d6a54e', [ 0, y, s * (4.75 - y * 0.03) ])), part(new THREE.ConeGeometry(0.2, 1.1, 6), '#efe3c8', [ 0, 9.9, s * 4.3 ], [ s * 0.6, 0, 0 ]) ]), box(0.3, 1.9, 9.6, '#4a2e1e', [ 0, 8.7, 0 ]), box(0.36, 0.16, 9.9, '#ff7a2c', [ 0, 9.72, 0 ]), box(0.36, 0.16, 9.9, '#ff7a2c', [ 0, 7.7, 0 ]) ].map(piece => piece.rotateY(angle).translate(place.x, sy, place.z)))
         this.addBoard(9, 1.7, 1024, (c, w, h) =>
         {
             c.fillStyle = '#241c2c'

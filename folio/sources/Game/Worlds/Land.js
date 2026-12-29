@@ -4,12 +4,14 @@ import { World } from './World.js'
 import { buildProp, props } from '../World/Props.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { getExtras, withExtras } from '../World/Obstacles.js'
+import { getVariety, ROOM } from '../../data/variety.js'
 import { loadBodies } from './bodies.js'
 import { buildTree } from '../World/WildTrees.js'
 import { GRASS, getLeafMaterial, getRockMaterial, loadPictures, pictures, wildGround } from '../World/Wild.js'
 import { buildScan, getScanMaterial, getWoodMaterial, isScanned } from '../World/Scans.js'
 import { loadCars } from '../World/Cars.js'
 import { JungleGrass } from './JungleGrass.js'
+import { getPlaces, isCleared } from '../World/Landmarks.js'
 import { clamp } from '../utilities/maths.js'
 import { makeGround } from '../../data/ground.js'
 
@@ -267,9 +269,11 @@ export class Land extends World
         for(const [ type, ...place ] of getExtras(this.item.name, data.points))
             (data.plants[type] ??= []).push(place)
         const waterAt = (x, z) => (data.river ?? data.pools).reduce((best, place) => { const away = (place[0] - x) ** 2 + (place[1] - z) ** 2; return away < best.away ? { away, y: place[2] } : best }, { away: Infinity }).y
+        const places = getPlaces(this.item.name, data, (x, z) => this.sample(x, z))
         for(const type in data.plants)
         {
-            if(type === 'puddle')
+            data.plants[type] = data.plants[type].filter(([ x, z ]) => !isCleared(this.item.name, places, type, x, z))
+            if(type === 'puddle' || !data.plants[type].length)
                 continue            // The ground draws its own water
             const list = data.plants[type], model = this.getModel(type), prop = { ...kinds[type], ...model?.prop, isWild: true }, count = list.length, isScan = !model && isScanned(type), tree = buildTree(type)
             const geometry = model ? model.geometry : isScan ? buildScan(type, { safari: 'savanna', redrock: 'redrock' }[this.item.name] ?? 'jungle') : tree?.wood ?? buildProp(type, prop)
@@ -297,10 +301,14 @@ export class Land extends World
                 object.position.copy(this.at(x, y - (sunk.includes(type) ? 0.15 : 0), z))
                 object.scale.setScalar(scale)
                 object.updateMatrix()
+                // What it looks like. The solid part below has the plain shape, see data/variety.js
+                const own = getVariety(type, x, z, { hasLeaves: !!prop.leaves, isSolid: !!prop.colliders }), solidMatrix = object.matrix.clone()
+                object.scale.set(scale * own.wide, scale * own.high, scale * own.deep)
+                object.updateMatrix()
                 object.matrix.toArray(matrices, i * 16)
                 // Not all the same green
                 const light = 0.94 + (i * 0.618 % 1) * 0.2
-                const [ r, g, b ] = prop.tone ?? [ 1, 1, 1 ]
+                const [ r, g, b ] = (prop.tone ?? [ 1, 1, 1 ]).map((value, k) => value * own.tint[k])
                 tint.array.set([ light * (0.94 + (i * 0.31 % 1) * 0.12) * r, light * g, light * 0.95 * b ], i * 3)
 
                 const u = Math.round((x + HALF) / STEP), v = Math.round((z + HALF) / STEP)
@@ -309,9 +317,12 @@ export class Land extends World
                 for(const { shape, size, points, position = [ 0, 0, 0 ] } of prop.colliders)
                     colliders.push({
                         shape, category: 'object', parameters: points ? [ new Float32Array(points.map(value => value * scale)) ] : size.map(value => value * scale),
-                        position: point.set(...position).applyMatrix4(object.matrix).sub(this.origin).clone(), quaternion: object.quaternion.clone()
+                        position: point.set(...position).applyMatrix4(solidMatrix).sub(this.origin).clone(), quaternion: object.quaternion.clone()
                     })
             }
+            // For whoever sits in them
+            if(tree || type === 'kopje')
+                (this.trees ??= {})[type] = { wood: tree?.wood ?? geometry, matrices, count }
             // The leaves are of another material, on the same places
             const meshes = [ mesh ]
             if(prop.leaves)
@@ -326,7 +337,7 @@ export class Land extends World
                 crown.frustumCulled = false
                 meshes.push(crown)
             }
-            const item = this.game.culling.add(meshes.map(mesh => ({ mesh, attribute: mesh.instanceMatrix })), matrices, list.map(([ , , , scale ]) => reach * scale), [ tint ])
+            const item = this.game.culling.add(meshes.map(mesh => ({ mesh, attribute: mesh.instanceMatrix })), matrices, list.map(([ , , , scale ]) => reach * scale * ROOM), [ tint ])
             item.zone = this.item.name
             this.game.scene.add(...meshes)
             this.extras.push(...meshes)

@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { attribute, cos, Fn, fract, mix, modelNormalMatrix, mx_worley_noise_float, mx_worley_noise_vec2, positionGeometry, normalGeometry, sin, texture, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, cos, Fn, fract, mix, modelNormalMatrix, uniform as ownUniform, varying, mx_worley_noise_float, mx_worley_noise_vec2, positionGeometry, normalGeometry, sin, texture, vec2, vec3, vec4 } from 'three/tsl'
 import { uniform } from '../utilities/uniform.js'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { clamp } from '../utilities/maths.js'
+import { getBow, getWeights } from '../../data/herds.js'
 
 const random = (min, max) => min + Math.random() * (max - min)
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -61,14 +62,27 @@ export class Animals
         })
         // The same animal is always a little lighter, warmer and drawn otherwise than the next one: from its size, that never changes
         const own = fract(place.w.mul(917.3)), { elapsedScaledUniform: time } = this.game.ticker
-        const move = (pattern = null) => Fn(() =>
+        // Of each kind of a herd: where its neck and its head turn, and how far. The same numbers as pose() in data/herds.js
+        const pivots = ownUniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object.userData.herd?.pivots), bow = ownUniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object.userData.herd?.bow)
+        // The open wings of the others are here a head that is down (0 to - 1) or a body that lies (- 2 to - 3)
+        const down = pose.w.lessThan(- 1.5).select(0, pose.w.negate().clamp(0, 1)), lie = pose.w.negate().sub(2).clamp(0, 1)
+        const turnDown = (x, y, center, angle) => { const c = cos(angle), s = sin(angle), u = x.sub(center.x), w = y.sub(center.y); return center.add(vec2(u.mul(c).add(w.mul(s)), w.mul(c).sub(u.mul(s)))) }
+        const nod = (p) =>
         {
-            const p = positionGeometry.add(joint.xyz.mul(pose.w)).toVar()
+            const { x: inNeck, z: inHead } = joint
+            const neck = turnDown(p.x, p.y, pivots.xy, bow.x.mul(down).mul(inNeck)).toVar(), end = turnDown(pivots.z, pivots.w, pivots.xy, bow.x.mul(down)), head = turnDown(p.x, p.y, pivots.zw, bow.y.mul(down)).add(end).sub(pivots.zw)
+            const at = mix(neck, head, inHead).toVar(), y = at.y.sub(bow.z.mul(down).mul(inNeck)).toVar()
+            p.assign(vec3(at.x, y.sub(bow.w.mul(lie)).max(y.min(0.03)), p.z))
+        }
+        const move = (pattern = null, isHerd = false) => Fn(() =>
+        {
+            const p = positionGeometry.add(isHerd ? vec3(0) : joint.xyz.mul(pose.w)).toVar()
+            isHerd && nod(p)
             // From two on it is a leg: it swings around the hip, and is lifted on the way to the front
             const isLeg = joint.w.abs().step(1.5), way = joint.w.sign(), long = joint.w.abs().sub(2).max(0)
             // Longer steps when it runs
             p.x.addAssign(sin(pose.z).mul(way).mul(long).mul(isLeg).mul(pose.w.max(1)))
-            p.y.addAssign(mix(joint.w.mul(sin(pose.z)).mul(pose.w).mul(0.3), cos(pose.z).mul(way).max(0).mul(long).mul(0.32), isLeg))
+            p.y.addAssign(mix(joint.w.mul(sin(pose.z)).mul(isHerd ? pose.w.max(1) : pose.w).mul(0.3), cos(pose.z).mul(way).max(0).mul(long).mul(0.32), isLeg))
             if(pattern)
             {
                 // It breathes, also when it stands
@@ -127,26 +141,49 @@ export class Animals
             return colour.mul(lines.add(1)).mul(normalGeometry.y.smoothstep(- 1, 0.2).mul(0.3).add(0.72))
         })()
         this.hairs = {}
-        this.getHair = (pattern) =>
+        // The light turns with the head
+        const nodded = Fn(() =>
         {
-            if(!this.hairs[pattern])
+            const angle = bow.x.mul(joint.x).mul(joint.z.oneMinus()).add(bow.y.mul(joint.z)).mul(down), c = cos(angle), s = sin(angle), { x, y, z } = normalGeometry
+            return turn(vec3(x.mul(c).add(y.mul(s)), y.mul(c).sub(x.mul(s)), z))
+        })
+        this.getHair = (pattern, isHerd = false) =>
+        {
+            const name = isHerd ? `${pattern} herd` : pattern
+            if(!this.hairs[name])
             {
-                this.hairs[pattern] = new MeshDefaultMaterial({ colorNode: hair(pattern), normalNode: turn(normalGeometry).normalize(), hasWater: false, hasLightBounce: false })
-                this.hairs[pattern].positionNode = move(pattern)
+                this.hairs[name] = new MeshDefaultMaterial({ colorNode: hair(pattern), normalNode: isHerd ? varying(nodded()).normalize() : turn(normalGeometry).normalize(), hasWater: false, hasLightBounce: false })
+                this.hairs[name].positionNode = move(pattern, isHerd)
             }
-            return this.hairs[pattern]
+            return this.hairs[name]
         }
     }
 
-    makeFlying(parts, count, hair = null)
+    // "herd": one of data/herds.js, whose head goes down to the grass and whose body lies down. Nothing of it opens, so the places of that move
+    // carry how much each corner belongs to the neck and to the head: no more buffers than before
+    makeFlying(parts, count, hair = null, herd = null)
     {
         const geometry = new THREE.InstancedBufferGeometry().copy(mergeGeometries(parts))
+        if(herd)
+        {
+            const { position, joint } = geometry.attributes
+            for(let i = 0; i < position.count; i++)
+            {
+                const [ inNeck, inHead ] = getWeights(herd, position.getX(i), position.getY(i), Math.abs(joint.getW(i)) >= 1.5)
+                joint.setXYZ(i, inNeck, 0, inHead)
+            }
+        }
         const place = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage)
         const pose = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage)
         geometry.setAttribute('place', place)
         geometry.setAttribute('pose', pose)
         geometry.instanceCount = count
-        const mesh = new THREE.Mesh(geometry, hair ? this.getHair(hair) : this.flying)
+        const mesh = new THREE.Mesh(geometry, hair ? this.getHair(hair, !!herd) : this.flying)
+        if(herd)
+        {
+            const { neck, head, give } = getBow(herd)
+            mesh.userData.herd = { pivots: new THREE.Vector4(...herd.neck, ...herd.poll), bow: new THREE.Vector4(neck, head, give, herd.belly * 0.94) }
+        }
         mesh.frustumCulled = false
         mesh.castShadow = true
         this.game.scene.add(mesh)

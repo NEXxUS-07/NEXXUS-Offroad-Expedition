@@ -197,6 +197,9 @@ export class Inputs
 
     checkCategory(action)
     {
+        if(this.game.screens && !this.game.screens.allows(action))
+            return false
+
         // No filter => Allow all
         if(this.filters.size === 0)
             return true

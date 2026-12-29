@@ -84,6 +84,14 @@ export class Physics
         return binary
     }
 
+    // The other end of getPhysical()
+    remove(physical)
+    {
+        this.reach.remove(physical)
+        this.physicals = this.physicals.filter(one => one !== physical)
+        this.world.removeRigidBody(physical.body)
+    }
+
     getPhysical(_physicalDescription)
     {
         const physical = {}

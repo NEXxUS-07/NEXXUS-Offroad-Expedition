@@ -11,7 +11,7 @@ const MOUNTS = {
     s79: { at: [ 0.425, - 0.264, 0.046 ], wide: 0.262, tilt: 12, turn: 0 }
 }
 const DEEP = 0.024                          // Metres of its housing
-const COLORS = { back: '#16171a', pane: '#24262b', line: '#3a3d44', text: '#f6f1e8', soft: '#a9adb5', on: '#ff8a1c', ink: '#1b1006', worn: '#ffb04a', bad: '#ff5a45', good: '#f6f1e8', none: '#8b8f98' }
+const COLORS = { back: '#0d0e10', pane: '#1b1d21', line: '#3a3d44', text: '#ffffff', soft: '#dfe2e7', on: '#ff8a1c', ink: '#1b1006', worn: '#ffb04a', bad: '#ff5a45', good: '#ffffff', none: '#b9bdc6' }
 const REST = 0.25                           // Seconds between two pictures of what moves all the time
 const FLASH = 0.9                           // Seconds a refused gear is red
 
@@ -45,7 +45,7 @@ export class CabinScreen
             this.context = canvas.getContext('2d')
             this.paths = Object.fromEntries(Object.entries(ICONS).map(([ name, path ]) => [ name, new Path2D(path) ]))
             const { picture } = Object.assign(this, { picture: new THREE.CanvasTexture(canvas) })
-            Object.assign(picture, { colorSpace: THREE.SRGBColorSpace, flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: this.game.quality.isMobile ? 2 : 4 })
+            Object.assign(picture, { colorSpace: THREE.SRGBColorSpace, flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: this.game.quality.isMobile ? 4 : 8 })
             this.key = null
             // The letters may come later than the first picture
             document.fonts?.load('800 30px Nunito').then(() => { this.key = null }, () => {})
@@ -130,7 +130,7 @@ export class CabinScreen
             this.round(area.x + 2, area.y + 2, area.w - 4, area.h - 4, 10)
             const tone = isOn ? COLORS.ink : COLORS.text
             this.draw(area.tab, area.x + area.w / 2 - 17, area.y + 8, 34, tone)
-            this.write(area.tab === 'status' ? 'Status' : 'Gears', area.x + area.w / 2, area.y + 63, 26, tone, 'center')
+            this.write(area.tab === 'status' ? 'Status' : 'Gears', area.x + area.w / 2, area.y + 63, 30, tone, 'center')
         }
         tab === 'gears' ? this.paintGears(state) : this.paintStatus(state)
         this.picture.needsUpdate = true
@@ -139,8 +139,8 @@ export class CabinScreen
     paintStatus({ damage, parts })
     {
         const x = 166, tone = COLORS[getTone(damage)], { context: c } = this
-        this.write('Damage', x, 40, 28, COLORS.soft)
-        this.write(damage ?? '—', x, 104, 72, tone)
+        this.write('Damage', x, 40, 34, COLORS.soft)
+        this.write(damage ?? '—', x, 104, 78, tone)
         if(damage === null)
             this.write('No data', x, 160, 26, COLORS.soft)
         else
@@ -156,9 +156,9 @@ export class CabinScreen
             c.fillStyle = COLORS.pane
             this.round(left, top, 190, 78, 10)
             const tint = name === 'tyre' ? value ? COLORS.text : COLORS.none : COLORS[getTone(value)]
-            this.draw(name, left + 10, top + 20, 38, tint)
-            this.write(label, left + 58, top + 24, 25, COLORS.soft)
-            this.write(value ?? 'No data', left + 58, top + 55, value ? 32 : 26, tint)
+            this.draw(name, left + 6, top + 20, 38, tint)
+            this.write(label, left + 50, top + 23, 32, COLORS.soft)
+            this.write(value ?? 'No data', left + 50, top + 56, value ? 38 : 29, tint)
         })
     }
 

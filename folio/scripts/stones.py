@@ -28,4 +28,7 @@ def grow(kind, count, near, far, room, lo, hi, low=1.5, top=62, steep=(0, 9), ke
     print(kind, done)
 grow('outcrop', 70, 6.9, 15, 1.4, .5, .9, 1, 60, (.15, 9)); grow('snag', 44, 5, 13, .7, .8, 1.3, 8, 52); grow('stone', 150, 4.7, 9, .8, .5, 1.25)
 grow('scree', 300, 4.5, 11, .8, .7, 1.35, steep=(.12, 9)); grow('pebbles', 170, 4, 7, .2, .8, 1.5, keep=False); grow('alpine', 420, 4.1, 10, .15, .8, 1.5, 9, 40, (0, 1.1), False)
+# Later ones, with chance of their own: what stands above stays where it is. Clear of the trees that a winch holds on to
+r = np.random.default_rng(78); used += [(a[1], a[2], 1.5) for a in trail['anchors']]
+grow('mossy', 46, 6, 14, .7, .5, 1, 1.5, 44); grow('sapling', 130, 5.2, 16, .5, .2, .46, 1.5, 40, (0, 1.6)); grow('heath', 230, 4.6, 13, .35, .7, 1.45, 6, 52, (0, 1.6))
 json.dump(items, open(f'{DATA}/peakDetail.json', 'w'), separators=(',', ':'))

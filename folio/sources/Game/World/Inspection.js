@@ -1,32 +1,44 @@
 import { Game } from '../Game.js'
 import { Player } from '../Player.js'
-import { CARS } from '../../data/cars.js'
 import { BAYS, SITES, toWorld } from '../../data/headquarters.js'
 import { clamp } from '../utilities/maths.js'
 
-const ACTIONS = [ 'engine', 'lights', 'honk', 'map' ]       // Keys that work in here, besides C and Escape
-const PARTS = [ 'start', 'lights', 'horn', 'wipers', 'radio', 'station' ]       // What can be used in the cabin
+const PARTS = [ 'horn', 'radio', 'station' ]                // What can be used in the cabin
 const EYE = 0.3             // Metres the camera keeps from a wall
 const TURN = 2.1, NOD = [ - 0.45, 0.4 ]                     // As far as a driver on the seat looks around
 const WIDTH = 5                                             // Metres to a friend's car, or the next bay is taken
+const FAR = 45                                              // Metres from the garage: from further away the car would have to jump there
+const SEATS = { seat: 'interior', under: 'underbody' }
 
 /**
- * The garage of the headquarters: the chosen car stands in front of it and nothing moves it, while one walks around it, sits in it,
- * starts it and tries its lamps and its horn. The camera is that of Studio.js, the seat that of Chase.js, the switches those of CarKit.js
+ * The garage of the headquarters: the chosen car stands in front of it and nothing moves it, while one walks around it, sits in it, looks
+ * below it, and tries its horn and its radio. The camera is that of Studio.js, the seat and the axles are those of Chase.js.
+ * "phase" is the only state: 'closed', 'entering' while the files come, 'parked'. The car is held from the first moment of 'entering'
  */
 export class Inspection
 {
     constructor()
     {
         this.game = Game.getInstance()
-        this.isOn = this.isInside = this.isLoading = false
+        this.phase = 'closed'
+        this.seat = null            // 'interior', 'underbody', or outside
+        this.turn = 0
         this.room = 1
         this.element = this.game.domElement.querySelector('.js-inspection')
-        this.list = this.element.querySelector('.cars')
         this.buttons = Object.fromEntries([ ...this.element.querySelectorAll('[data-inspect]') ].map(button => [ button.dataset.inspect, button ]))
         this.setInputs()
         // After the car, its kit and the cabin of this image
         this.game.ticker.events.on('tick', () => { this.isOn && this.update() }, 14)
+    }
+
+    get isOn()
+    {
+        return this.phase === 'parked'
+    }
+
+    get isLoading()
+    {
+        return this.phase === 'entering'
     }
 
     get kit()
@@ -36,95 +48,156 @@ export class Inspection
 
     setInputs()
     {
-        const { inputs, modals, turnPhone } = this.game
-        for(const name of ACTIONS)
-            inputs.actions.get(name)?.categories.push('inspect')
-        inputs.addActions([ { name: 'inspectSeat', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyC', 'Gamepad.triangle' ] } ])
-        inputs.events.on('inspectSeat', ({ active }) => { active && this.isOn && this.sit(!this.isInside) })
-
+        const { inputs, radio } = this.game, { buttons } = this
         const press = {
-            engine: () => { this.kit.turnKey() },
-            lights: () => { this.kit.changeLights(this.kit.lights ? 0 : 2) },
-            seat: () => { this.sit(!this.isInside) },
-            cars: () => { this.toggleList(!this.isListed) },
-            map: () => { this.toggleList(false); modals.open('map') },
-            screen: () => { turnPhone.fill() }
+            radio: () => { radio?.live.toggle() },
+            station: () => { radio?.live.next() },
+            seat: () => { this.look('interior') },
+            under: () => { this.look('underbody') }
         }
-        for(const [ name, button ] of Object.entries(this.buttons))
-        {
+        inputs.addActions([
+            { name: 'inspectHorn', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyH', 'Gamepad.l3' ] },
+            { name: 'inspectRadio', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyN', 'Gamepad.square' ] },
+            { name: 'inspectStation', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyB', 'Gamepad.r1' ] },
+            { name: 'inspectSeat', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyC', 'Gamepad.triangle' ] },
+            { name: 'inspectUnder', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyU', 'Gamepad.l1' ] }
+        ])
+        inputs.events.on('inspectHorn', ({ active }) => { this.honk(active) })
+        for(const [ action, name ] of [ [ 'inspectRadio', 'radio' ], [ 'inspectStation', 'station' ], [ 'inspectSeat', 'seat' ], [ 'inspectUnder', 'under' ] ])
+            inputs.events.on(action, ({ active }) => { active && this.isOn && press[name]() })
+        // Back before the car is there. One image later, or the same key would open the menu
+        inputs.events.on('studioClose', ({ active }) => { active && this.isLoading && this.game.ticker.wait(1, () => { this.cancel() }) })
+
+        for(const [ name, button ] of Object.entries(buttons))
             if(name !== 'horn')
-            {
-                button.addEventListener('click', () => { button.blur(); press[name]() })
-                continue
-            }
-            button.addEventListener('pointerdown', (event) => { button.setPointerCapture?.(event.pointerId); this.kit.honk(true) })
-            for(const type of [ 'pointerup', 'pointercancel', 'lostpointercapture' ])
-                button.addEventListener(type, () => { this.isOn && this.kit.honk(false) })
-        }
-        for(const [ name, { title } ] of Object.entries(CARS))
-            this.addChoice(name, title, () => { this.change(name) })
-        this.addChoice('bike', 'Bike and colours', () => { this.toBike() })
+                button.addEventListener('click', () => { button.blur(); this.isOn && press[name]() })
+        buttons.horn.addEventListener('pointerdown', (event) => { buttons.horn.setPointerCapture?.(event.pointerId); this.honk(true) })
+        for(const type of [ 'pointerup', 'pointercancel', 'lostpointercapture', 'blur' ])
+            buttons.horn.addEventListener(type, () => { this.honk(false) })
+        // Enter and space on the button, as long as they are held
+        buttons.horn.addEventListener('keydown', (event) => { if([ 'Enter', 'Space' ].includes(event.code)) { event.preventDefault(); event.repeat || this.honk(true) } })
+        buttons.horn.addEventListener('keyup', () => { this.honk(false) })
+        addEventListener('blur', () => { this.honk(false) })
     }
 
-    addChoice(name, title, act)
+    honk(isHeld)
     {
-        const button = document.createElement('button')
-        button.textContent = title
-        button.dataset.car = name
-        button.addEventListener('click', () => { button.blur(); this.toggleList(false); act() })
-        this.list.append(button)
+        if(!this.isOn || !!isHeld === !!this.isHonking)
+            return
+        this.isHonking = !!isHeld
+        this.buttons.horn.classList.toggle('is-active', this.isHonking)
+        this.kit.honk(this.isHonking)
     }
 
-    toggleList(isListed)
+    // Why not, in words for the player, or true
+    canOpen()
     {
-        this.isListed = isListed
-        this.list.hidden = !isListed
-        this.buttons.cars.setAttribute('aria-expanded', isListed)
-        for(const button of this.list.children)
-            button.classList.toggle('is-active', button.dataset.car === this.game.world.trail.records.choice.car)
-    }
-
-    get canOpen()
-    {
-        const { world: { trail }, worlds, party, studio, isPanelOpen, plane, reveal } = this.game
-        return reveal.step === 2 && !trail.run && !studio.mode && !isPanelOpen && worlds.canMove && !worlds.current && !party?.race && !party?.watch.isOn && !plane.isActive
+        const { world: { trail }, worlds, party, studio, isPanelOpen, plane, reveal, physicalVehicle: vehicle, player } = this.game
+        if(reveal.step !== 2 || this.phase !== 'closed' || trail.run || studio.mode || isPanelOpen || !worlds.canMove || worlds.current || party?.race || party?.watch.isOn || plane.isActive)
+            return false
+        if(Math.hypot(player.position.x - SITES.garage.x, player.position.z - SITES.garage.z) > FAR)
+            return 'Drive to the garage first'
+        if(this.kit.rope.partner)
+            return 'Take the tow rope off first'
+        if(trail.winch.isOn || trail.other.isOn)
+            return 'Take the winch off first'
+        return vehicle.xzSpeed > 3 ? 'Stop the car first' : true
     }
 
     // The files of a car, and whether they came
     async load(car)
     {
-        const { loadCars } = await import('./Cars.js')
-        this.isLoading = true
-        this.element.classList.add('is-loading')
-        try { await loadCars(car); return true }
+        try
+        {
+            const { loadCars } = await import('./Cars.js')
+            await loadCars(car)
+            return true
+        }
         catch(error) { this.game.core.errors.add('car in the garage', error); return false }
-        finally { this.isLoading = false; this.element.classList.remove('is-loading') }
     }
 
     async open()
     {
-        if(this.isOn || this.isLoading || !this.canOpen)
+        const answer = this.canOpen()
+        if(answer !== true)
+        {
+            answer && this.tell(answer)
             return false
-        const { trail } = this.game.world, { car } = trail.records.choice
-        if(!await this.load(car) || this.isOn || !this.canOpen)
+        }
+        // Before anything is waited for: no pedal, no wheel, no jump, and nothing rolls
+        this.hold()
+        const turn = this.turn, { trail } = this.game.world, { car } = trail.records.choice, isLoaded = await this.load(car)
+        // Closed again meanwhile, or somebody else has the car
+        if(turn !== this.turn)
             return false
-        const { player, view: { chase }, studio, inputs } = this.game, { kit } = this
-        // Before anything else: no pedal, no wheel, no jump
-        player.state = Player.STATE_LOCKED
-        kit.rope.release()
-        trail.release(true)
-        this.before = { view: chase.carView, damage: trail.damage, fuel: trail.fuel }
-        this.isOn = true
+        const { worlds, party } = this.game
+        if(!isLoaded || trail.run || worlds.current || party?.race)
+        {
+            this.cancel()
+            isLoaded || this.tell('The car could not be loaded. Try again')
+            return false
+        }
+        const { view: { chase }, studio, inputs } = this.game, { kit } = this
+        this.giveFilters()
+        this.phase = 'parked'
         this.room = 1
         this.bay = this.getBay()
         this.put(car)
+        Object.assign(this.before, { damage: trail.damage, fuel: trail.fuel })
         // From outside first
         chase.leaveCar()
-        this.isInside = false
-        this.toggleList(false)
+        chase.carView = 'far'
+        this.game.screens.update()
         studio.open('inspect')
         inputs.filters.add('inspect')
+        kit.fit()
         return true
+    }
+
+    tell(words)
+    {
+        this.game.notifications.show(`<div class="top"><div class="title">${words}</div></div>`, '', 2.5, null, 'garage')
+    }
+
+    // From the first moment on: the body has no way to move, whatever pushes or was held
+    hold()
+    {
+        const { RAPIER, player, inputs, world: { trail }, view: { chase }, physicalVehicle: { chassis: { physical: { body } } } } = this.game
+        this.turn++
+        this.before = { view: chase.carView, ride: chase.choice.ride, player: player.state }
+        this.phase = 'entering'
+        this.game.screens.update()
+        player.state = Player.STATE_LOCKED
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+        body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+        body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true)
+        this.filters = [ ...inputs.filters ]
+        inputs.filters.clear()
+        inputs.filters.add('studio')
+        trail.box?.take?.(false)
+    }
+
+    giveFilters()
+    {
+        const { filters } = this.game.inputs
+        filters.clear()
+        for(const filter of this.filters)
+            filters.add(filter)
+    }
+
+    // Back before it began: everything as it was, where it was
+    cancel()
+    {
+        if(this.phase !== 'entering')
+            return
+        const { RAPIER, player, world: { trail }, physicalVehicle: { chassis: { physical: { body } } } } = this.game
+        this.turn++
+        this.phase = 'closed'
+        this.giveFilters()
+        body.setBodyType(RAPIER.RigidBodyType.Dynamic, true)
+        if(player.state === Player.STATE_LOCKED && !trail.run)
+            player.state = this.before.player
+        this.game.screens.update()
     }
 
     // In front of the garage, or beside it where the car of a friend stands
@@ -141,48 +214,43 @@ export class Inspection
     // The car on its wheels, where they carry it. From here on the physics may push as it likes: this body has no way to move
     put(car)
     {
-        const { RAPIER, physicalVehicle: vehicle, physics, world: { trail } } = this.game, { body } = vehicle.chassis.physical
+        const { RAPIER, physicalVehicle: vehicle, physics, player, world: { trail } } = this.game, { body } = vehicle.chassis.physical, { kit } = this
         const [ x, z ] = toWorld(SITES.garage, ...this.bay), { paint } = trail.records.choice
         trail.truck.setLook(car, paint)
         trail.truck.set(true)
         body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true)
         const hit = physics.world.castRay(new RAPIER.Ray({ x, y: 4, z }, { x: 0, y: - 1, z: 0 }), 12, true, RAPIER.QueryFilterFlags.ONLY_FIXED | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS)
-        this.kit.isOn && this.kit.fit()
+        // Its engine rests: a running one shakes the body
+        kit.isOn || kit.setOn(true)
+        kit.starting = 0
+        kit.stall()
+        kit.lights = 0
+        kit.isChosen = true
+        trail.gear = 'N'
+        player.steering = 0
         const floor = hit ? 4 - hit.timeOfImpact : 0
         vehicle.moveTo(this.place = { x, y: floor + vehicle.wheels.settings.radius + vehicle.car.getStand(), z, clone() { return { x, y: this.y, z } } }, SITES.garage.turn - Math.PI / 2)
     }
 
-    async change(car)
-    {
-        const { trail } = this.game.world
-        if(!this.isOn || this.isLoading || car === trail.records.choice.car || !await this.load(car) || !this.isOn)
-            return
-        const { paint } = CARS[car]
-        Object.assign(trail.records.choice, { car, paint: paint ?? trail.records.choice.paint })
-        trail.save()
-        this.kit.honk(false)
-        this.put(car)
-        // Another key: it is turned again, if the last engine ran
-        this.kit.isRunning && this.kit.ignite()
-        this.toggleList(false)
-    }
-
-    sit(isInside)
+    // In, below, or out again with the same button. The car stands as it stood
+    look(seat)
     {
         const { view: { chase }, studio } = this.game
-        if(this.isInside === isInside)
-            return
-        this.isInside = isInside
-        this.toggleList(false)
-        chase.visit('interior')
+        this.seat = this.seat === seat ? null : seat
+        chase.look.yaw = chase.look.pitch = 0
+        chase.carView = this.seat ?? 'far'
+        if(this.seat)
+            chase.hasLeft = chase.choice.ride = true
+        this.game.audio.groups.get('click')?.play()
         studio.ease()
-        this.element.parentElement.classList.toggle('is-inside', isInside)
+        this.element.parentElement.classList.toggle('is-inside', !!this.seat)
+        this.element.parentElement.classList.toggle('is-below', this.seat === 'underbody')
     }
 
-    // What the hand finds in the cabin: no lever, no pedal, no winch
+    // What the hand finds in the cabin: no lever, no pedal, no key, no winch
     allows(act)
     {
-        return !this.isOn || PARTS.includes(act)
+        return this.phase === 'closed' || PARTS.includes(act)
     }
 
     // Free way for the camera: the walls, the roof and the posts, but never the car itself
@@ -200,44 +268,29 @@ export class Inspection
 
     update()
     {
-        const { physicalVehicle: vehicle, world: { trail }, worlds, inputs, modals, turnPhone, view: { chase }, party } = this.game, { kit, buttons } = this
+        const { physicalVehicle: vehicle, player, world: { trail }, worlds, view: { chase }, party, radio } = this.game, { kit, buttons } = this
         const { x, z } = vehicle.chassis.physical.body.translation()
         // A game, a trail or another place took over: it has the car, as it is
         if(trail.run || worlds.current || !trail.truck.isOn || party?.race || Math.hypot(x - this.place.x, z - this.place.z) > 0.5)
             return this.leave(true)
+        player.state = Player.STATE_LOCKED
         kit.isParked = true
         trail.damage = this.before.damage
         trail.fuel = this.before.fuel
-        // The map gave the keys to the driving again
-        if(!modals.current && inputs.filters.has('wandering'))
-        {
-            inputs.filters.clear()
-            inputs.filters.add('studio')
-            inputs.filters.add('inspect')
-        }
-        if(this.isInside)
+        if(this.seat === 'interior')
         {
             chase.look.yaw = clamp(chase.look.yaw, - TURN, TURN)
             chase.look.pitch = clamp(chase.look.pitch, ...NOD)
         }
-        const canFill = turnPhone.canFill && !turnPhone.isFull, state = [ kit.isRunning, kit.starting > 0, kit.lights > 0, this.isInside, canFill ].join()
+        const isPlaying = !!radio?.live.isOn, state = [ isPlaying, this.seat ].join()
         if(state === this.state)
             return
         this.state = state
-        for(const [ name, isOn ] of [ [ 'engine', kit.isRunning ], [ 'lights', kit.lights > 0 ], [ 'seat', this.isInside ] ])
+        for(const [ name, isOn ] of [ [ 'radio', isPlaying ], ...Object.entries(SEATS).map(([ name, seat ]) => [ name, this.seat === seat ]) ])
         {
             buttons[name].classList.toggle('is-active', isOn)
             buttons[name].setAttribute('aria-pressed', isOn)
         }
-        buttons.screen.hidden = !canFill
-    }
-
-    toBike()
-    {
-        const { trail } = this.game.world, { menu } = this.game
-        this.leave()
-        trail.choice.toBike()
-        menu.open('garage')
     }
 
     /**
@@ -246,28 +299,33 @@ export class Inspection
      */
     leave(isTaken = false)
     {
+        if(this.phase === 'entering')
+            return this.cancel()
         if(!this.isOn)
             return
         const { RAPIER, physicalVehicle: vehicle, player, view: { chase }, studio, stick, inputs, world: { trail } } = this.game, { kit } = this, { body } = vehicle.chassis.physical
-        this.isOn = false
-        this.toggleList(false)
-        kit.honk(false)
-        this.isInside && chase.visit('interior')
-        this.isInside = false
-        this.element.parentElement.classList.remove('is-inside')
+        this.honk(false)
+        this.turn++
+        this.phase = 'closed'
+        this.seat = null
+        this.element.parentElement.classList.remove('is-inside', 'is-below')
         chase.look.yaw = chase.look.pitch = 0
-        chase.carView = this.before.view
+        chase.carView = this.before.view === 'interior' || this.before.view === 'underbody' ? 'far' : this.before.view
+        chase.choice.ride = this.before.ride
         studio.mode === 'inspect' && studio.close()
         inputs.filters.delete('inspect')
-        this.letGo()
+        this.game.screens.update()
         body.setBodyType(RAPIER.RigidBodyType.Dynamic, true)
         this.state = null
+        kit.isChosen = false
         if(isTaken)
             return void (player.state === Player.STATE_LOCKED && !trail.run && (player.state = Player.STATE_DEFAULT))
         body.setLinvel({ x: 0, y: 0, z: 0 }, true)
         body.setAngvel({ x: 0, y: 0, z: 0 }, true)
         if(trail.truck.isOn)
         {
+            trail.gear = 'A'
+            kit.ignite()
             kit.isParked = true
             trail.box.take(false)
             trail.choice.free()
@@ -275,21 +333,5 @@ export class Inspection
         }
         stick.release()
         player.state = Player.STATE_DEFAULT
-    }
-
-    letGo()
-    {
-        const { inputs, stick } = this.game
-        inputs.keyboard.ignoreHeld()
-        stick.release()
-        stick.setHeld(null, false)
-        for(const action of inputs.actions.values())
-            if(action.active)
-            {
-                action.active = false
-                action.value = 0
-                action.activeKeys.clear()
-                inputs.events.trigger(action.name, [ action ])
-            }
     }
 }

@@ -15,10 +15,10 @@ export const creatures = async (map) =>
             const kind = animals.kinds[name], { feet, high, low } = kind, spots = kind.spots.filter(spot => !spot.isRunner)
             out.corners[name] = [ high, low ].filter(Boolean).map(({ mesh }) => mesh.geometry.index?.count / 3 || mesh.geometry.attributes.position.count / 3)
             out.coats[name] = [ spots.length, new Set(spots.map(({ size }) => (size * 917.3 % 1).toFixed(3))).size ]
-            const spot = spots.find(({ size, isStill, lift, level }) => size > 0.8 && !isStill && !lift && level === undefined)
+            const spot = spots.find(({ size, isStill, lift, seat, level }) => size > 0.8 && !isStill && !lift && !seat && level === undefined)
             if(!feet || !spot || !(name in animals))
                 continue
-            // Calm, and at its place: the view of the kind before may have been so close that this one runs, and in a gallop no foot stands
+            // Those on a stone or a branch are measured in wildlife.mjs. Calm, and at its place: the view of the kind before may have been so close that this one runs, and in a gallop no foot stands
             animals.reset()
             // The same as the shader does: where a foot that stands is, from picture to picture
             Object.assign(place, { x: spot.x + 45, z: spot.z })

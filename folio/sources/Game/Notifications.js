@@ -98,6 +98,7 @@ export class Notifications
             if(event.target === item.element && item.element.classList.contains('is-leaving'))
             {
                 this.items.removeChild(item.element)
+                document.documentElement.classList.remove('has-notification')
                 this.current = null
                 this.state = Notifications.STATE_HIDDEN
                 
@@ -114,6 +115,7 @@ export class Notifications
             requestAnimationFrame(() =>
             {
                 item.element.classList.add('is-visible')
+                document.documentElement.classList.add('has-notification')
             })
         })
 

@@ -440,9 +440,12 @@ export class Chase
             if(!(k > 0))
                 return void (this.film = null)
             const from = (this.filmTurn ??= new THREE.Quaternion()).copy(camera.quaternion)
+            // Between the two it looks at what lies between their aims: the shortest turn led through the sky when they looked at each other
+            const seen = (this.filmSeen ??= new THREE.Vector3()).set(0, 0, - Math.max(4, camera.position.distanceTo(aim))).applyQuaternion(from).add(camera.position)
             camera.position.lerp(eye, k)
-            camera.lookAt(aim)
-            camera.quaternion.slerpQuaternions(from, (this.filmGoal ??= new THREE.Quaternion()).copy(camera.quaternion), k)
+            camera.lookAt(seen.lerp(aim, k))
+            // Its own lean goes with the first quarter
+            k < 0.25 && camera.quaternion.slerpQuaternions(from, (this.filmGoal ??= new THREE.Quaternion()).copy(camera.quaternion), k * 4)
             camera.updateMatrixWorld()
         }
     }

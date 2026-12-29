@@ -7,6 +7,7 @@ import { getMetres } from './edge.js'
 import { KINDS } from '../../data/offroad.js'
 
 const STEP = 3, CELL = 0.55, HALF = 2.7     // Metres: a point of the trail, a square of the bed, the bed to each side
+const NEAR = 3              // Metres around a car that are there before it stands
 const TREAD = 0.13          // A tyre is wide: it climbs what any part of the tread meets
 const FAR = [ 17, 26 ], MOST = [ 420, 900 ], ROOTS = 90
 const key = (i, k) => i * 65536 + k
@@ -406,6 +407,19 @@ export class TrailBed
         this.isOn = false
         this.meshes?.forEach(mesh => { mesh.visible = false })
         this.at.x = Infinity
+    }
+
+    // Under a car that was just put down it is all there at once: it came in over some images, and stones grew under tyres that already stood
+    stand({ x, z })
+    {
+        if(!this.isReady || !this.trail.run || this.map !== this.trail.map.name || Math.abs(this.locate(x, z).side) > HALF * 2)
+            return
+        this.isOn = true
+        const u = Math.floor(x / CELL), w = Math.floor(z / CELL), wide = Math.ceil(NEAR / CELL)
+        for(let i = u - wide; i <= u + wide; i++)
+            for(let k = w - wide; k <= w + wide; k++)
+                this.made.has(key(i, k)) || this.make(i, k)
+        this.isStale = true
     }
 
     update()

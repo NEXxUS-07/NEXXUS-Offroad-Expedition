@@ -1,13 +1,16 @@
 """
 Prepares the car models of Kaushik for the off-road game, in the same format as cars.py: garage, ride and far.
     python folio/scripts/models.py <ridge | s70 | s79 | runner> <file.glb>
+    python folio/scripts/models.py upgrade <folder> [ridge s70 s79 runner] [--to folder]
+The first one reads the drawing of a car. The second one puts on it what cardetail.py makes, for all three files of a car. Its folder holds
+the files as the first one wrote them, those of version 3 in git: never those that it wrote itself.
 Letters of brands are left out, the front looks to +x, and the wheels get the size of those in the physics.
 """
 import bpy, os, sys
 import numpy as np
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cars
+import cars, cardetail as detail
 
 CARS = {
     # scale, front and side place of the wheels, paint, wheel, left out
@@ -87,7 +90,35 @@ def lighter(meshes):
         out[x] = (co.reshape(-1, 3)[v].reshape(-1, 3, 3), q.reshape(-1, 3, 3), s)
     return out
 
-if __name__ == '__main__':
+PLACE = {'ridge': (1.316, .796), 's70': (1.328, .723), 'runner': (1.302, .793), 's79': (1.328, .721)}       # As in sources/data/cars.js
+KINDS = ((2, '-studio'), (1, ''), (0, '-far'))
+
+def upgrade(car, folder, to):
+    """ Tyres, rims, brakes, glass, seams and mud on the three files of a car. What is there keeps its place and its size """
+    x, z = PLACE[car]; files = {lod: cars.load(f'{folder}/{car}{kind}.glb') for lod, kind in KINDS}; found, _ = detail.panes(*files[2]['body'])
+    if (files[2]['body'][2][..., 4] > .995).any(): sys.exit(f'{folder} holds what this script has written: give it the files of version 3')
+    for lod, kind in KINDS:
+        parts = {k: detail.outwards(*v) for k, v in files[lod].items() if k != 'wheel'}; p, n, c, o = parts['body']; box = p.reshape(-1, 3).min(0), p.reshape(-1, 3).max(0); gone = detail.panes(p, n, c, o)[1]; new = detail.Soup(); print(car + kind, 'panes', len(found), 'old glass', gone.sum())
+        if lod > 1: gone |= detail.coils(new, p, c, lod)
+        metal = detail.Surface(p[~gone]); detail.glaze(new, car, lod, found)
+        if lod: detail.furnish(new, car, x, p, c, lod, metal); detail.brakes(new, car, x, z, lod)
+        if lod < 2: away = detail.hidden(p, x, detail.DOORS[car]) & ~gone; print('  hidden', away.sum()); gone |= away
+        a, b, k = new.get(); isPane = k[..., 4].min(1) > .99; free = detail.openness(a, b, np.concatenate([p, a[~isPane]])); free[isPane] = found[0]['open']; free = np.where(k[..., 3] > .5, .6 + .4 * free, free)
+        p, n, c, o = (np.concatenate(v) for v in ((p[~gone], a), (n[~gone], b), (c[~gone], k), (o[~gone], free))); c = detail.mud(p, n, c, x); now = p.reshape(-1, 3).min(0), p.reshape(-1, 3).max(0); assert max(np.abs(now[0] - box[0]).max(), np.abs(now[1] - box[1]).max()) < .001, (box, now)
+        out = {'body': (p, n, c, o)}; w = detail.wheel(car, lod); a, b, k = w.get(); lift = np.array([0, 0, cars.RADIUS]); out['wheel'] = (a, b, k, detail.openness(a + lift + [0, 0, 1], b, a + lift + [0, 0, 1], 24, .25))
+        for part in ('bar', 'load', 'spare'):
+            p, n, c, o = parts[part]
+            if part == 'spare':
+                s = detail.Soup(); less = {'ridge': 0, 's79': 0}.get(car, 1); gone = detail.spares(s, car, lod, p, c, detail.wheel(car, min(lod, less) if lod < 2 else 2, False)); a, b, k = s.get(); free = detail.openness(a, b, np.concatenate([a, parts['body'][0]]), 24, .25); p, n, c, o = (np.concatenate(v) for v in ((p[~gone], a), (n[~gone], b), (c[~gone], k), (o[~gone], free)))
+            out[part] = (p, n, c, o)
+        path = f'{to}/{car}{kind}.glb'; cars.save(path, out); cars.compress(path); print(path, sum(len(v[0]) for v in out.values()), 'triangles', os.path.getsize(path) // 1024, 'KB')
+
+if __name__ == '__main__' and sys.argv[1] == 'upgrade':
+    args = sys.argv[2:]; to = f'{cars.ROOT}/world/vehicle'
+    if '--to' in args: i = args.index('--to'); to = args[i + 1]; del args[i:i + 2]
+    if os.path.realpath(args[0]) == os.path.realpath(f'{cars.ROOT}/world/vehicle'): sys.exit('Give the folder of the files of version 3, not the one with its own')
+    for car in args[1:] or CARS: upgrade(car, args[0], to)
+elif __name__ == '__main__':
     name, path = sys.argv[1:3]; full, (x, y) = read(name, path); small = lighter(full)
     for L, meshes in ((0, small), (1, full)):
         cars.L = L; meshes = {k: cars.split(*v, .2 if L else .8) for k, v in meshes.items()}

@@ -91,9 +91,9 @@ export class Audio
             loop: options.loop ?? false,
             volume: options.volume ?? 0.5,
             preload: !!this.isLoading && (options.preload ?? true),
-            onloaderror: () =>
+            onloaderror: (id, reason) =>
             {
-                console.error(`Audio > Load error > ${options.path}`, options)
+                console.error(`Audio > Load error > ${options.path} > ${reason}`, options)
             },
             onend: () =>
             {

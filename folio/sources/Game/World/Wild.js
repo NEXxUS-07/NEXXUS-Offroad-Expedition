@@ -6,6 +6,7 @@ import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { loadTrees } from './WildTrees.js'
 import { loadScans } from './Scans.js'
 import { getRings, soaked } from './Wet.js'
+import { getBend, getTouch } from './Bend.js'
 
 /**
  * What makes the off-road maps look like a real forest: ground with stones, ruts and wet mud, leaves instead of blocks, stones that are not round.
@@ -22,6 +23,18 @@ export const pictures = {
     scans: picture('terrain/scans.webp', { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }),
     peak: picture('terrain/peak.webp?cb=2', { generateMipmaps: false, minFilter: THREE.LinearFilter })
 }
+// To the graphics card one after another, each with a rest behind it. The first image that shows them would send all at once, and stand still
+let sending = Promise.resolve()
+export const sendPicture = (texture) => sending = sending.then(async () =>
+{
+    try
+    {
+        texture.image?.width > 4 && Game.getInstance().rendering.renderer.initTexture(texture)
+    }
+    // Then the first image that shows it sends it
+    catch(error) {}
+    await new Promise(resolve => setTimeout(resolve, 30))
+})
 let loading = null
 export const loadPictures = () => loading ??= Promise.all([ loadScans(), loadTrees(), ...Object.values(pictures).map(async (texture) =>
 {
@@ -38,6 +51,7 @@ export const loadPictures = () => loading ??= Promise.all([ loadScans(), loadTre
         return Object.assign(document.createElement('canvas'), { width: 4, height: 4 })
     })
     texture.needsUpdate = true
+    await sendPicture(texture)
 }) ]).catch((error) => { loading = null; throw error })
 
 // Daylight below trees, instead of the violet shade of the island
@@ -156,7 +170,9 @@ export const getLeafMaterial = () =>
         side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, hasWater: false, hasLightBounce: false, isTurned: false
     })
     const sway = game.wind.offsetNode(positionLocal.xz.mul(0.6)).mul(attribute('sway', 'float'))
-    leafMaterial.positionNode = positionLocal.add(vec3(sway.x, sway.length().mul(- 0.25), sway.y))
+    // A car pushes them aside, up to its roof, and they swing back
+    const bent = getBend(positionLocal.xz), push = bent.zw.mul(0.62).add(bent.xy.mul(0.2)).mul(getTouch(positionLocal.y))
+    leafMaterial.positionNode = positionLocal.add(vec3(sway.x.add(push.x), sway.length().mul(- 0.25).sub(push.length().mul(0.45)), sway.y.add(push.y)))
     leafMaterial.maskShadowNode = texture(pictures.leaves, uv()).r.greaterThan(0.45)
     return leafMaterial
 }

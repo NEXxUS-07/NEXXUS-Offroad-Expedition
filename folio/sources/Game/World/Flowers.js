@@ -6,6 +6,7 @@ import { remap, smoothstep } from '../utilities/maths.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { alea } from 'seedrandom'
+import { getBend } from './Bend.js'
 
 const rng = new alea('flowers')
 
@@ -140,7 +141,8 @@ export class Flowers
         {
             instance(this.instanceMatrix).toStack()
 
-            return positionLocal.add(vec3(wind.x, 0, wind.y).mul(multiplier))
+            const bent = getBend(positionLocal.xz).toVar(), lie = bent.xy.add(bent.zw.mul(0.4)).toVar()
+            return positionLocal.add(vec3(wind.x, 0, wind.y).mul(multiplier)).add(vec3(lie.x, lie.length().mul(- 0.7), lie.y).mul(0.35))
         })()
 
         // Debug

@@ -5,6 +5,7 @@ import { jungle } from './jungle.js'
 import { ball, box, part, tube } from '../World/Props.js'
 import { daylight } from '../World/Wild.js'
 import { finishWater, getRiverMaterial } from '../World/River.js'
+import { BANK, getRipple } from '../../data/river.js'
 import data from '../../data/amazon.json'
 
 // How wet it is, and how much bare rock
@@ -53,7 +54,7 @@ export default class Amazon extends Land
                 const side = k / ACROSS * 2 - 1
                 position.push(x - (bz - az) / length * side * 6.6, y, z + (bx - ax) / length * side * 6.6)
                 flow.push(side, along, falls)
-                ways.push([ (bx - ax) / length, (bz - az) / length, (1 - side * side * 0.8) * (0.8 + falls * 2) ])
+                ways.push([ (bx - ax) / length, (bz - az) / length, getRipple(side * BANK, falls) ])
                 if(k && i < river.length - 1)
                 {
                     const a = i * (ACROSS + 1) + k - 1, b = a + ACROSS + 1
@@ -97,7 +98,6 @@ export default class Amazon extends Land
         // Over the start, high enough for the camera, and far enough ahead to be seen
         const [ sx, sz, sy ] = data.points[13], angle = Math.atan2(data.points[13][1] - data.points[15][1], data.points[15][0] - data.points[13][0])
         const place = new THREE.Vector3(sx, sy + 8.7, sz)
-        this.add([ ...[ - 1, 1 ].flatMap(s => [ tube(0.3, 0.42, 9.6, 7, '#8f5c3c', [ 0, 4.6, s * 4.6 ]), part(new THREE.DodecahedronGeometry(0.9, 0), '#6fae3e', [ 0, 9.6, s * 4.7 ], [ s, 0, 0 ], [ 1.2, 0.7, 1.1 ]) ]), box(0.3, 1.9, 9.6, '#5a3320', [ 0, 8.7, 0 ]), box(0.36, 0.16, 9.9, GOLD, [ 0, 9.7, 0 ]) ].map(piece => piece.rotateY(angle).translate(sx, sy, sz)))
         this.addBoard(9, 1.7, 1024, (c, w, h) =>
         {
             c.fillStyle = '#2b2233'

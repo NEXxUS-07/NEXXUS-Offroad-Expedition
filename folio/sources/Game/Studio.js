@@ -221,6 +221,9 @@ export class Studio
         const { menu, inputs, reveal, view, physicalVehicle: vehicle, ticker } = this.game
         if(this.mode === mode || reveal.step !== 2 || view.cinematic.active)
             return
+        // The key and the button of the garage, in a car: the one for cars
+        if(mode === 'garage' && this.game.world.trail?.truck.isOn && !this.game.world.trail.run)
+            return void import('./World/OffroadPanel.js').then(({ OffroadPanel }) => { OffroadPanel.showGarage() })
         const isBusy = view.chase.isRacing || !!this.game.world.arena?.mode
         if(mode !== 'photo' && isBusy)
         {
@@ -250,6 +253,7 @@ export class Studio
 
         // Three quarters from the front
         this.mode = mode
+        this.game.screens.update()
         this.isTouched = mode === 'photo'
         this.swipe = this.drag = 0
         const front = Math.atan2(vehicle.forward.x, vehicle.forward.z)
@@ -307,6 +311,7 @@ export class Studio
         }
         const { mode } = this
         this.mode = null
+        this.game.screens.update()
         this.from = this.progress
         this.start = performance.now()
         view.speedLines.mesh.visible = true
@@ -337,7 +342,7 @@ export class Studio
         const { view, terrain, water, player, ticker } = this.game
         const { chase } = view
         const k = chase.reduced ? 1 : clamp((performance.now() - this.start) / 700, 0, 1)
-        this.progress = lerp(this.from, this.mode && !(this.mode === 'inspect' && this.game.inspection.isInside) ? 1 : 0, k * k * (3 - 2 * k))
+        this.progress = lerp(this.from, this.mode && !(this.mode === 'inspect' && this.game.inspection.seat) ? 1 : 0, k * k * (3 - 2 * k))
         // Noon leaves the sides of the bike in the shade
         if(this.mode)
             this.lamp = this.isRoom ? 1 : 0.4
@@ -345,12 +350,12 @@ export class Studio
         if(this.progress === 0)
             return
 
-        if(this.isRoom && !this.isTouched && !chase.reduced)
+        if(this.mode === 'garage' && !this.isTouched && !chase.reduced)
         {
-            // The car turns to show every side, the bike goes from side to side, in the light
+            // The bike goes from side to side, in the light. A car stands still
             const before = Math.sin(this.swing)
             this.swing += ticker.delta * 0.35
-            this.theta += this.mode === 'offroad' ? ticker.delta * 0.16 : (Math.sin(this.swing) - before) * 0.7
+            this.theta += (Math.sin(this.swing) - before) * 0.7
         }
         const ease = 1 - Math.exp(- ticker.delta * 14)
         for(const name in this.eased)

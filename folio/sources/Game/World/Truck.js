@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu'
 import { positionLocal } from 'three/tsl'
 import { Game } from '../Game.js'
-import { arch, damp, dirt, getCar, getCarMaterial, getEmpty, getTyrePosition, getWheels, LOOSE, paint as paintColor, PAINTS, RADIUS, SIZE, soil } from './Cars.js'
+import { arch, bonnet, cover, damp, dirt, getCar, getCarMaterial, getEmpty, getTyrePosition, getWheels, LOOSE, paint as paintColor, PAINTS, RADIUS, SIZE, soil } from './Cars.js'
 import { CARS } from '../../data/offroad.js'
 import { CarBody, getAxlePosition } from './CarBody.js'
+import { CarName } from './CarName.js'
+import { COLD, coat, getClean, getDirt } from '../../data/coat.js'
 import { SOILS, Underbody } from './Underbody.js'
 import { clamp } from '../utilities/maths.js'
 
@@ -40,6 +42,7 @@ export class Truck
         this.plain = material
         this.loose[1].mesh.material = this.loose[1].steel = getCarMaterial(positionLocal, true)
         this.name = 'ridge'
+        this.sign = new CarName(this.body)
         this.wheels = getWheels(this.name).map(([ x, z ]) => { const holder = new THREE.Group(), mesh = add(holder); holder.position.set(x, GROUND + RADIUS, z); this.group.add(holder); return mesh })
         this.meshes = [ this.body, ...this.wheels, ...this.loose.map(({ mesh }) => mesh) ]
         // The rims stay round, only the rubber on the ground gives way
@@ -62,11 +65,13 @@ export class Truck
     {
         name = this.name = CARS[name] ? name : 'ridge'
         const places = getWheels(name)
-        paintColor.value.set(PAINTS[paint] ?? PAINTS[0])
+        this.colour = PAINTS[paint] ?? PAINTS[0]
+        paintColor.value.set(this.colour)
         const car = getCar(name)
         if(!car)
             return
-        this.body.geometry = this.metal.set(car.body, places[0][0])
+        this.body.geometry = this.metal.set(car.body, ...places[0])
+        this.body.userData.room = car.body.userData.room
         this.wheels.forEach((mesh, i) =>
         {
             mesh.geometry = i % 2 ? car.mirrored : car.wheel
@@ -79,6 +84,14 @@ export class Truck
             geometry.computeBoundingBox()
             geometry.boundingBox.getCenter(item.middle)
         })
+        this.setSign()
+    }
+
+    // On both doors, as it is written in the garage. After a dent it lies on the new shape
+    setSign()
+    {
+        const { metal } = this
+        this.sign.set(this.game.world.trail?.records.choice.names[this.name] ?? '', metal.geometry, this.name, this.colour, `${metal.hits} ${Math.ceil(metal.level * 5)}`)
     }
 
     set(isOn)
@@ -91,8 +104,9 @@ export class Truck
         const front = Math.min(x * SIZE, 1.72), belly = Math.min(x * SIZE, 1.12)
         vehicle.isTruck = isOn
         vehicle.rise = isOn ? rise : 0
-        dirt.value = 0.08
-        damp.value = 0
+        this.coat = getClean()
+        this.warmth = 0
+        this.showCoat()
         arch.value = x
         soil.value.set(SOILS[world.trail?.map.name] ?? SOILS.peak)
         for(const item of this.loose)
@@ -143,13 +157,27 @@ export class Truck
     hit(way, amount)
     {
         this.metal.dent(this.point.copy(way).applyQuaternion(this.turn.copy(this.group.quaternion).invert()), amount)
+        this.setSign()
+    }
+
+    // To the paint of all cars
+    showCoat()
+    {
+        const { mud, dust, snow, washed, damp: wet } = this.coat
+        cover.value.set(mud, dust, snow, washed)
+        bonnet.value = this.warmth
+        dirt.value = getDirt(this.coat)
+        damp.value = wet
     }
 
     updateLoose(delta, damage)
     {
         // A repair takes the same part of the dents out
         if(damage < this.whole - 0.005)
+        {
             this.metal.mend(damage < 0.02 ? 1 : 1 - damage / this.whole)
+            this.setSign()
+        }
         this.whole = damage
         const { terrain } = this.game
         this.loose.forEach((item, i) =>
@@ -207,6 +235,8 @@ export class Truck
         const weight = vehicle.chassis.physical.body.mass() * 9.81
         this.group.position.copy(vehicle.position)
         this.group.quaternion.copy(vehicle.quaternion)
+        // Held in the garage it is where it belongs at once, and doesn't come to rest under the eyes of the visitor
+        const isFree = vehicle.car.isFree !== false, ease = (pace) => isFree ? Math.min(1, delta * pace) : 1
         this.wheels.forEach((mesh, i) =>
         {
             // Each wheel turns, steers and moves as the physics has it
@@ -215,11 +245,11 @@ export class Truck
             // The load presses a soft tyre flat: lower and wider, and the hub comes down with it
             const soft = tyre.isFlat ? 0.24 : clamp((30 - (this.game.world.trail?.psi ?? 21)) / 23, 0, 1) * 0.12, { parent } = mesh
             const flat = tyre.inContact ? clamp(tyre.load / weight * 4, 0, 1.6) * soft : 0
-            mesh.userData.flat = (mesh.userData.flat ?? 0) + (flat - (mesh.userData.flat ?? 0)) * Math.min(1, delta * 12)
+            mesh.userData.flat = (mesh.userData.flat ?? 0) + (flat - (mesh.userData.flat ?? 0)) * ease(12)
             // Never as far as the rim. On the edge of a stone it is pressed in from the front
             const low = mesh.userData.flat = Math.min(0.34, mesh.userData.flat), ahead = tyre.inContact ? clamp(- tyre.normal.dot(vehicle.forward), - 0.7, 0.7) : 0
-            mesh.userData.foot += (Math.asin(ahead) - mesh.userData.foot) * Math.min(1, delta * 14)
-            parent.position.y += (y / SIZE - low * RADIUS - parent.position.y) * Math.min(1, delta * 22)
+            mesh.userData.foot += (Math.asin(ahead) - mesh.userData.foot) * ease(14)
+            parent.position.y += (y / SIZE - low * RADIUS - parent.position.y) * ease(22)
             parent.rotation.y = tyre.turn
             this.heights[i] = parent.position.y
             mesh.rotation.z = mesh.userData.roll
@@ -239,16 +269,20 @@ export class Truck
         })
         for(let i = 0; i < 4; i++)
             heights[i] -= this.body.position.y
-        this.metal.follow(heights, z)
+        this.metal.follow(heights, z, this.wheels[0].parent.position.x, this.wheels[0].parent.rotation.y, this.wheels[1].parent.rotation.y)
         this.body.rotation.set(shake.roll, 0, shake.pitch)
         this.underbody.update()
 
-        // Mud stays on the paint, a river takes it off
-        const moves = Math.min(1, Math.abs(vehicle.forwardSpeed) / 3 + vehicle.spin)
-        const { rain = 0 } = this.game.world.trail?.hazards ?? {}, inRiver = vehicle.car.items.reduce((sum, { wet = 0 }) => sum + wet, 0) > 0.6
-        const isMud = ground.deep > 0.3, isWet = inRiver && moves > 0.1 || this.game.water && !this.game.worlds?.isAway && vehicle.position.y < this.game.water.surfaceElevation + 0.7
-        dirt.value = clamp(dirt.value + (isWet ? - 0.25 : isMud ? 0.13 * moves : 0.0035 * moves - rain * 0.012) * delta, 0.04, 1)
-        damp.value = clamp(damp.value + (isWet || isMud || rain > 0.3 ? 0.5 : - 0.025) * delta, 0, 1)
+        // Mud, dust and snow stay on the paint, a river, rain and warm air take them off. See data/coat.js
+        const { trail } = this.game.world, moves = Math.min(1, Math.abs(vehicle.forwardSpeed) / 3 + vehicle.spin)
+        const { rain = 0, wind = 0 } = trail?.hazards ?? {}, inRiver = vehicle.car.items.reduce((sum, { wet = 0 }) => sum + wet, 0) > 0.6
+        const isRiver = inRiver || this.game.water && !this.game.worlds?.isAway && vehicle.position.y < this.game.water.surfaceElevation + 0.7
+        const cold = COLD[trail?.map.name] ?? 0, isRunning = !!trail?.kit.isRunning, { weather } = this.game
+        // The same snow as on the windscreen, see World/Cabin.js
+        const falls = trail?.run && cold ? Math.max(trail.kind === 'snow' ? 0.6 : 0, wind > 0.35 ? wind : 0) : weather?.snow?.value > 0 ? Math.min(1, weather.snow.value) * cold : 0
+        this.warmth += ((isRunning ? 1 : 0) - this.warmth) * (1 - Math.exp(- delta / (isRunning ? 45 : 150)))
+        coat(this.coat, { moves, deep: ground.deep, kind: trail?.kind, rain, falls: Math.min(1, falls), isRiver, engine: this.warmth, cold, speed: vehicle.forwardSpeed, delta })
+        this.showCoat()
         this.updateLoose(delta, this.game.world.trail?.damage ?? 0)
     }
 }

@@ -31,19 +31,32 @@ export class AmazonAnimals extends LandAnimals
             const name = order[n % order.length], way = random() < 0.5 ? 1 : - 1
             const side = way * ({ monkey: 5.4, viper: 5, frog: 4.6, snake: 5.2, jaguar: 9.5, capybara: 7.5, toucan: 5.6, sloth: 5.4 }[name] + random())
             const [ x, z, angle ] = beside(metres, side)
-            // Hanging ones need a tree
-            const [ , tx, tz ] = data.anchors.reduce((best, anchor) => Math.abs(anchor[0] - metres) < Math.abs(best[0] - metres) ? anchor : best)
-            const tree = [ this.world.origin.x - tx, this.world.origin.z - tz ]
-            if(name === 'sloth' || name === 'toucan')
-                add(name, tree[0] + (name === 'sloth' ? 0.42 : 0.7), tree[1], { yaw: 0, lift: name === 'sloth' ? 2.6 : 4.5 })
-            else if(name === 'monkey')
-                for(let i = 0; i < 2; i++)
-                    add(name, tree[0] + (i ? - 1 : 1), tree[1] + (i ? 0.6 : - 0.4), { lift: 4.4 + i * 0.4 })
+            // On a branch, around a trunk or under a bush: where none is near, there is none of them
+            if(name === 'sloth')
+            {
+                const seat = this.getSeat([ 'jungle', 'acai' ], x, z, { isTrunk: true })
+                // On the side that is seen from the trail
+                const [ nearX, nearZ ] = beside(metres, 0), turn = seat && Math.atan2(nearZ - seat.z, nearX - seat.x)
+                seat && add(name, seat.x + Math.cos(turn) * Math.max(0.44, seat.radius + 0.24), seat.z + Math.sin(turn) * Math.max(0.44, seat.radius + 0.24), { seat, yaw: Math.PI - turn })
+            }
+            else if(name === 'toucan' || name === 'monkey')
+                for(let i = 0; i < (name === 'monkey' ? 2 : 1); i++)
+                {
+                    const seat = this.getSeat([ 'jungle', 'kapok' ], x, z)
+                    seat && add(name, seat.x, seat.z, { seat, yaw: seat.yaw, ...name === 'monkey' && { size: 0.95 } })
+                }
             else if(name === 'capybara')
                 for(let i = 0; i < 4; i++)
                     add(name, x + (random() - 0.5) * 4, z + (random() - 0.5) * 4, { size: i > 1 ? 0.55 : 1 })
+            else if(name === 'snake' || name === 'viper')
+            {
+                // At the edge of a bush, on the side of the trail
+                const plant = this.getPlant([ 'bush', 'fern', 'heliconia' ], x, z), [ nearX, nearZ ] = beside(metres, 0), long = plant && (Math.hypot(nearX - plant[0], nearZ - plant[1]) || 1)
+                const at = plant && [ plant[0] + (nearX - plant[0]) / long * 0.5 * plant[2], plant[1] + (nearZ - plant[1]) / long * 0.5 * plant[2] ]
+                add(name, at?.[0] ?? x, at?.[1] ?? z, { yaw: name === 'viper' ? angle : random() * 6.28, away: angle - way * Math.PI / 2 })
+            }
             else
-                add(name, x, z, { yaw: name === 'jaguar' || name === 'viper' ? angle : random() * 6.28, away: angle - way * Math.PI / 2 })
+                add(name, x, z, { yaw: name === 'jaguar' ? angle : random() * 6.28, away: angle - way * Math.PI / 2 })
         }
         // In and at the river
         const { river } = data
@@ -80,11 +93,16 @@ export class AmazonAnimals extends LandAnimals
         return state
     }
 
-    monkey(spot, time, delta, terrain) { return { x: spot.x, y: terrain.getHeight(spot.x, spot.z) + spot.lift, z: spot.z, pitch: Math.sin(time * 1.9) * 0.42, beat: time * 6, size: spot.size * 1.25, yaw: spot.yaw + Math.sin(time * 0.4) * 0.5 } }
+    // Hangs from its left hand, which is the origin of the shape but for a little to the side
+    monkey(spot, time)
+    {
+        const size = spot.size * 1.25, yaw = spot.yaw + Math.sin(time * 0.4) * 0.3
+        return { x: spot.x - Math.sin(yaw) * 0.12 * size, y: spot.seat.y, z: spot.z - Math.cos(yaw) * 0.12 * size, pitch: Math.sin(time * 1.9) * 0.24, beat: time * 6, size, yaw }
+    }
 
-    sloth(spot, time, delta, terrain) { return { x: spot.x, y: terrain.getHeight(spot.x, spot.z) + spot.lift + Math.sin(time * 0.16) * 0.7, z: spot.z, yaw: Math.PI, pitch: Math.sin(time * 0.7) * 0.05, size: 1.1 } }
+    sloth(spot, time, delta, terrain) { return { x: spot.x, y: spot.seat.y + Math.sin(time * 0.16) * 0.4, z: spot.z, yaw: spot.yaw, pitch: Math.sin(time * 0.7) * 0.05, size: 1.1 } }
 
-    toucan(spot, time, delta, terrain) { return { x: spot.x, y: terrain.getHeight(spot.x, spot.z) + spot.lift + Math.max(0, Math.sin(time * 1.3) - 0.93) * 2, z: spot.z, yaw: Math.round(Math.sin(time * 0.6) * 2) * 0.6, pitch: Math.sin(time * 2.2) * 0.08, size: 1.5 } }
+    toucan(spot, time, delta, terrain) { return { x: spot.x, y: spot.seat.y + Math.max(0, Math.sin(time * 1.3) - 0.93) * 2, z: spot.z, yaw: spot.yaw + Math.round(Math.sin(time * 0.6) * 2) * 0.6, pitch: Math.sin(time * 2.2) * 0.08, size: 1.5 } }
 
     frog(spot, time, delta, terrain)
     {

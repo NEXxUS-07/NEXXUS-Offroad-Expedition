@@ -1,9 +1,12 @@
 import { Game } from '../Game.js'
 import { CARS, MAPS, MODES } from '../../data/offroad.js'
+import { SITES } from '../../data/headquarters.js'
 import { COURSES, getRules, isExtreme } from '../../data/extreme.js'
 import { getTime } from './Trail.js'
 import { loadLightCar, loadStudioCar, PAINTS } from './Cars.js'
 import { getName, SCAN } from '../Party/names.js'
+import { cleanName, getLetters, MOST } from '../../data/carname.js'
+import atlas from '../../data/atlas.json'
 
 const STAR = (count) => `<em aria-label="${count} of 3 stars">${'★'.repeat(count)}${'☆'.repeat(3 - count)}</em>`
 const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg>'
@@ -23,6 +26,17 @@ export class OffroadPanel
         const panel = OffroadPanel.instance ??= new OffroadPanel()
         panel.show(map)
         panel.wants = isTogether
+    }
+
+    // The garage of the headquarters, or its key in a car: first which car, then around it. No questions about a trail
+    static showGarage()
+    {
+        const panel = OffroadPanel.instance ??= new OffroadPanel(), { game, trail } = panel
+        if(game.isPanelOpen || game.studio.mode || trail.run || !game.worlds.canMove || game.worlds.current || game.party?.race)
+            return
+        Object.assign(panel, { isWaiting: false, wants: null, choice: { ...trail.records.choice }, isTogether: !!game.party?.isOn, hasCar: false, call: null, step: 'visit' })
+        panel.watch()
+        panel.openGarage()
     }
 
     // Asked by a friend: only the car is left to choose, the trail is theirs
@@ -77,19 +91,31 @@ export class OffroadPanel
                     <p class="error" role="alert"></p>
                     <button class="go" data-garage>Choose the car</button>
                 </div>
-                <div class="maps">${Object.entries(MAPS).map(([ name, { title, text, image } ]) => `<button data-map="${name}"><img src="${image}" alt="" loading="lazy" decoding="async"><strong>${title}</strong><span>${text}</span></button>`).join('')}</div>
+                <section class="atlas" aria-label="Map of the trail">
+                    <button class="fold" aria-expanded="true">${ARROW}<span>Map</span></button>
+                    <div class="page"><div class="paper"><img alt="" decoding="async"><svg viewBox="0 0 1000 1000" aria-hidden="true"></svg></div><p><strong></strong><span></span></p></div>
+                </section>
                 <div class="choice">
+                    <div class="maps" role="group" aria-label="Where to">${Object.entries(MAPS).map(([ name, { title, thumb } ]) => `<button data-map="${name}"><img src="${thumb}" alt="" loading="lazy" decoding="async"><strong>${title}</strong></button>`).join('')}</div>
                     <div class="modes" role="group" aria-label="How to drive">${Object.entries(MODES).map(([ name, { title, text } ]) => `<button data-mode="${name}"><strong>${title}</strong><span>${text}</span></button>`).join('')}</div>
-                    <div class="stages"></div>
-                    <p class="route"></p>
-                    <p class="note" role="status"></p>
-                    <div class="row"><button class="night" data-night aria-pressed="false">${icon('<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>')}<span>Night</span></button><button class="night" data-practice aria-pressed="false">${icon('<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4.500h4.500"/>')}<span>Practice</span></button><button class="night" data-drills>${icon('<path d="M3 18h18M6 18l4-9 3 5 2-3 3 7"/>')}<span>Obstacles</span></button><button class="car" data-garage>${ARROW}<span>Garage</span></button><button class="go" data-start>Start</button></div>
+                    <div class="scroll">
+                        <div class="stages"></div>
+                        <p class="route"></p>
+                        <p class="note" role="status"></p>
+                    </div>
+                    <div class="row"><button class="night" data-night aria-pressed="false" aria-label="Night">${icon('<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>')}<span>Night</span></button><button class="night" data-practice aria-pressed="false" aria-label="Practice">${icon('<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4.500h4.500"/>')}<span>Practice</span></button><button class="night" data-drills aria-label="Obstacles">${icon('<path d="M3 18h18M6 18l4-9 3 5 2-3 3 7"/>')}<span>Obstacles</span></button><button class="night" data-garage aria-label="Garage">${icon('<path d="M3 20V9l9-5 9 5v11M7 20v-8h10v8M7 16h10"/>')}<span>Garage</span></button><button class="go" data-start>Start</button></div>
                 </div>
             </div>`
         this.game.domElement.append(element)
-        this.ui = { maps: [ ...element.querySelectorAll('[data-map]') ], modes: [ ...element.querySelectorAll('[data-mode]') ], stages: element.querySelector('.stages'), note: element.querySelector('.note'), route: element.querySelector('.route'), night: element.querySelector('[data-night]'), practice: element.querySelector('[data-practice]'), form: element.querySelector('.enter'), number: element.querySelector('.code strong'), people: element.querySelector('.people'), error: element.querySelector('.error'), share: element.querySelector('[data-share]'), start: element.querySelector('[data-start]'), qr: element.querySelector('.qr'), plan: element.querySelector('.plan') }
+        this.ui = { maps: [ ...element.querySelectorAll('[data-map]') ], modes: [ ...element.querySelectorAll('[data-mode]') ], stages: element.querySelector('.stages'), note: element.querySelector('.note'), route: element.querySelector('.route'), night: element.querySelector('[data-night]'), practice: element.querySelector('[data-practice]'), form: element.querySelector('.enter'), number: element.querySelector('.code strong'), people: element.querySelector('.people'), error: element.querySelector('.error'), share: element.querySelector('[data-share]'), start: element.querySelector('[data-start]'), atlas: element.querySelector('.atlas'), qr: element.querySelector('.qr'), plan: element.querySelector('.plan') }
         this.ui.form.addEventListener('submit', (event) => { event.preventDefault(); this.enter() })
 
+        const fold = element.querySelector('.fold')
+        fold.addEventListener('click', () =>
+        {
+            const isOpen = !this.ui.atlas.classList.toggle('is-folded')
+            fold.setAttribute('aria-expanded', isOpen)
+        })
         for(const type of [ 'pointerdown', 'touchstart', 'wheel' ])
             element.addEventListener(type, (event) => { event.stopPropagation() }, { passive: true })
         for(const type of [ 'keydown', 'keyup' ])
@@ -185,7 +211,7 @@ export class OffroadPanel
         this.startIntro()
         // The room and its car are there before the garage opens
         const { showroom } = this.game.studio
-        showroom.wantedCar = [ this.ride, this.choice.paint ]
+        showroom.wantedCar = [ this.ride, this.choice.paint, this.getSign(this.ride) ]
         showroom.isReady ? loadStudioCar(this.ride).catch(() => {}) : showroom.preload().catch(() => {}).then(() => { this.element.classList.contains('is-open') && this.trail.prepare(this.choice.map, this.choice.car) })
     }
 
@@ -494,6 +520,7 @@ export class OffroadPanel
         this.element.classList.remove('is-open')
         if(wasOpen)
             this.game.isPanelOpen = this.game.worlds.isCovered = false
+        this.openSign(false)
         !isGarage && this.game.studio.mode === 'offroad' && this.game.studio.close()
         !isGarage && this.game.party && this.isWatching && setTimeout(() => { this.tellPlan() }, 0)
         document.activeElement?.blur()
@@ -526,6 +553,7 @@ export class OffroadPanel
         }
         for(const button of ui.maps)
             button.setAttribute('aria-pressed', button.dataset.map === map)
+        this.drawAtlas(map, stage)
         ui.practice.hidden = !isHardest
         ui.practice.setAttribute('aria-pressed', !!choice.isPractice)
         this.element.classList.toggle('is-extreme', isHardest)
@@ -535,6 +563,35 @@ export class OffroadPanel
         ui.route.textContent = isHardest ? `${COURSES[map].name}: ${COURSES[map].words} · ${trail.extreme.getRecord(map)}` : `${grounds.join(' · ')} · about ${minutes} min`
         ui.note.textContent = this.isLate ? 'Finish the other race first.' : isHardest ? getRules(map, choice.isPractice) : mode === 'explore' ? 'From here to the end of the trail. Recover to the last checkpoint as often as you like.' : mode === 'skill' ? 'Each hard part: no damage, no wheelspin, one go. After 2 tows from the last checkpoint.' : `${stage === 4 ? '3 tows' : '1 tow'}, then again from the last checkpoint. Third star below ${getTime(trail.getPar(map, stage)).replace(/\.\d$/, '')}.`
         this.isLate = false
+    }
+
+    // The drawn map of the land with the real way on it, the chosen part in orange. scripts/atlas.py says where it runs
+    drawAtlas(map, stage)
+    {
+        const { atlas: root } = this.ui, { stages, checks } = atlas[map], { title, text } = MAPS[map], lines = stages.map(list => `M${list.join(' ')}`), isPart = stage < stages.length
+        const paper = root.querySelector('.paper'), image = paper.querySelector('img'), src = MAPS[map].image
+        if(image.getAttribute('src') !== src)
+            image.src = src
+        const spot = ([ x, y ], name, kind) => `<g class="${kind}" transform="translate(${x} ${y})"><circle r="21"/><text y="9">${name}</text></g>`
+        const gates = [], ends = stages.map(list => list.slice(0, 2)), last = stages.at(- 1).slice(- 2)
+        for(let i = 0; i < checks.length; i += 2)
+            gates.push(`<circle class="gate" cx="${checks[i]}" cy="${checks[i + 1]}" r="7"/>`)
+        paper.querySelector('svg').innerHTML = `${lines.map(line => `<path class="edge" d="${line}"/>`).join('')}${lines.map((line, i) => `<path class="${!isPart || i === stage ? 'way is-on' : 'way'}" d="${line}"/>`).join('')}${gates.join('')}${ends.map((end, i) => spot(end, i + 1, !isPart || i === stage ? 'is-on' : '')).join('')}${spot(last, '★', isPart ? 'end' : 'end is-on')}`
+        // Closer to the chosen part, never over the edge of the paper
+        let zoom = 1, x = 0, y = 0
+        if(isPart)
+        {
+            const list = stages[stage], xs = list.filter((_, i) => i % 2 === 0), ys = list.filter((_, i) => i % 2), low = [ Math.min(...xs), Math.min(...ys) ], high = [ Math.max(...xs), Math.max(...ys) ]
+            zoom = Math.min(1.9, 840 / Math.max(high[0] - low[0], high[1] - low[1], 1))
+            zoom = zoom < 1.2 ? 1 : zoom        // Not worth losing the ends of the trail
+            const move = (k) => Math.min(0, Math.max(100 * (1 - zoom), 50 - (low[k] + high[k]) / 20 * zoom))
+            x = move(0)
+            y = move(1)
+        }
+        paper.style.transform = `translate(${x.toFixed(2)}%, ${y.toFixed(2)}%) scale(${zoom.toFixed(3)})`
+        paper.style.setProperty('--zoom', zoom.toFixed(3))
+        root.querySelector('p strong').textContent = title
+        root.querySelector('p span').textContent = `${text} · ${checks.length / 2} checkpoints`
     }
 
     // The car, on the stand of the garage
@@ -550,16 +607,24 @@ export class OffroadPanel
                 <button class="back">${ARROW}<span>Back</span></button>
                 <div class="ride"><button class="step" data-step="-1" aria-label="Before">${ARROW}</button><div><strong role="status"></strong><span class="dots" aria-hidden="true">${RIDES.map(() => '<i></i>').join('')}</span></div><button class="step" data-step="1" aria-label="Next">${ARROW}</button></div>
                 <div class="paints" role="group" aria-label="Colour">${PAINTS.map((colour, i) => `<button data-paint="${i}" style="--paint:${colour}" aria-label="Colour ${i + 1}"></button>`).join('')}</div>
+                <button class="sign" data-sign aria-expanded="false">Door name</button>
                 <div class="stats">${STATS.map(name => `<span>${name}<i></i></span>`).join('')}<em class="facts"></em></div>
+                <button class="around" data-around>Inspect</button>
                 <button class="go"></button>
                 <p role="status"></p>`
             studio.element.append(element)
+            this.setSign()
             element.addEventListener('click', (event) =>
             {
                 const button = event.target.closest('button'), { choice } = this
                 if(!button)
                     return
-                const { step, paint } = button.dataset
+                const { step, paint, around, sign } = button.dataset
+                if(sign !== undefined)
+                    return this.openSign(this.sign.hidden)
+                this.openSign(false)
+                if(around !== undefined)
+                    return this.lookAround()
                 if(step)
                     return this.change(Number(step))
                 if(paint)
@@ -569,6 +634,11 @@ export class OffroadPanel
                     if(this.call)
                         return this.leave(button.classList.contains('go'))
                     this.hasCar = button.classList.contains('go')
+                    if(this.step === 'visit' && !this.hasCar)
+                    {
+                        this.keep()
+                        return this.hide()
+                    }
                     this.hasCar && this.trail.prepare(this.choice.map, this.choice.car)
                     return this.back(this.isTogether && (this.isWaiting || !this.hasCar) ? 'lobby' : this.hasCar ? 'map' : 'who')
                 }
@@ -579,18 +649,70 @@ export class OffroadPanel
         studio.onSwipe = (step) => { this.change(step) }
         this.garage.querySelector('.go').textContent = this.isWaiting ? 'Ready' : 'Map'
         // Chosen before the room opens, so that only this one is loaded
-        studio.showroom.wantedCar = [ this.ride, this.choice.paint ]
+        studio.showroom.wantedCar = [ this.ride, this.choice.paint, this.getSign(this.ride) ]
         studio.mode !== 'offroad' && studio.open('offroad')
         // The other three while this one is looked at: a swipe shows them at once
         Promise.all(RIDES.map(loadLightCar)).catch((error) => { console.warn('Garage:', error.message) })
         // Not possible now, in a race for example
+        if(studio.mode !== 'offroad' && this.step === 'visit')
+            return
         if(studio.mode !== 'offroad')
             return this.call || this.back(this.isWaiting ? 'lobby' : 'map')
         this.fillGarage()
     }
 
+    // A name for both front doors of this car: seen while it is written, kept with "Save"
+    setSign()
+    {
+        const { element } = this.game.studio, form = this.sign = document.createElement('form')
+        form.className = 'ride-sign'
+        form.hidden = true
+        form.autocomplete = 'off'
+        form.innerHTML = /* html */`<input type="text" maxlength="120" enterkeyhint="done" spellcheck="false" aria-label="Name on the doors" placeholder="Name on the doors"><span aria-hidden="true"></span><button type="submit">Save</button><button type="button" class="wipe">Remove</button>`
+        element.append(form)
+        const [ input ] = form.children
+        for(const type of [ 'keydown', 'keyup', 'pointerdown', 'mousedown', 'touchstart', 'wheel' ])
+            form.addEventListener(type, (event) => { event.stopPropagation(); event.code === 'Escape' && type === 'keydown' && this.openSign(false) }, { passive: true })
+        // Nothing is cut while letters are still put together, as in Hindi or Japanese
+        input.addEventListener('input', () => { this.fillGarage() })
+        form.addEventListener('submit', (event) => { event.preventDefault(); this.keepSign(input.value) })
+        form.querySelector('.wipe').addEventListener('click', () => { this.keepSign('') })
+    }
+
+    openSign(isOpen)
+    {
+        const { sign, garage, ride } = this
+        if(!sign || sign.hidden === !isOpen)
+            return
+        sign.hidden = !isOpen
+        garage.querySelector('.sign').setAttribute('aria-expanded', isOpen)
+        const [ input ] = sign.children, { names } = this.trail.records.choice
+        input.value = names[ride] ?? ''
+        sign.querySelector('.wipe').hidden = !names[ride]
+        isOpen ? input.focus({ preventScroll: true }) : input.blur()
+        this.fillGarage()
+    }
+
+    keepSign(value)
+    {
+        const { names } = this.trail.records.choice, name = cleanName(value)
+        name ? names[this.ride] = name : delete names[this.ride]
+        this.trail.save()
+        // Also on the car that is outside
+        this.trail.truck.name === this.ride && this.trail.truck.setSign()
+        this.game.audio.groups.get('click')?.play()
+        this.openSign(false)
+    }
+
+    // What is written now, or what was kept
+    getSign(ride)
+    {
+        return this.sign && !this.sign.hidden && ride === this.ride ? cleanName(this.sign.children[0].value) : this.trail.records.choice.names[ride] ?? ''
+    }
+
     change(step)
     {
+        this.openSign(false)
         const { choice } = this
         const ride = RIDES[(RIDES.indexOf(this.ride) + step + RIDES.length) % RIDES.length]
         // Each one keeps the colour it was given
@@ -598,6 +720,21 @@ export class OffroadPanel
         choice.paint = this.paints?.[ride] ?? CARS[ride].paint
         this.game.audio.groups.get('click')?.play()
         this.fillGarage(step)
+    }
+
+    // Around the real car, in it and below it, in front of the garage
+    lookAround()
+    {
+        this.keep()
+        this.trail.save()
+        this.hide()
+        this.game.inspection.open()
+    }
+
+    get canLookAround()
+    {
+        const { garage: { x, z } } = SITES, { position } = this.game.player
+        return !this.call && !this.isWaiting && !this.trail.run && !this.game.worlds.current && Math.hypot(position.x - x, position.z - z) < 45
     }
 
     get ride()
@@ -609,13 +746,16 @@ export class OffroadPanel
     {
         const { garage, ride, choice } = this, car = CARS[ride]
         garage.querySelector('strong').textContent = car.title
+        garage.querySelector('.around').hidden = !this.canLookAround
         garage.querySelector('p[role]').textContent = car.feature
         garage.querySelector('.facts').textContent = `Approach ${car.approach}° · Clearance ${car.clearance} cm · Tank ${car.tank} l`
         for(const button of garage.querySelectorAll('[data-paint]'))
             button.setAttribute('aria-pressed', Number(button.dataset.paint) === choice.paint)
         garage.querySelectorAll('.stats i').forEach((bar, i) => { bar.style.setProperty('--amount', car.stats[i]) })
         garage.querySelectorAll('.dots i').forEach((dot, i) => { dot.classList.toggle('is-on', RIDES[i] === ride) })
-        const { showroom } = this.game.studio, shown = [ ride, choice.paint ]
+        const { showroom } = this.game.studio, shown = [ ride, choice.paint, this.getSign(ride) ]
+        garage.querySelector('.sign').textContent = this.trail.records.choice.names[ride] ? 'Edit name' : 'Door name'
+        this.sign.querySelector('span').textContent = `${getLetters(this.getSign(ride)).length}/${MOST}`
         step ? showroom.change(step, ...shown) : showroom.showCar(...shown)
     }
 
@@ -637,6 +777,9 @@ export class OffroadPanel
     go()
     {
         const { party } = this.game
+        // Two fingers, or twice at once: one start
+        if(this.step !== 'map' || !this.element.classList.contains('is-open'))
+            return
         this.game.turnPhone.play()
         this.keep()
         // First the picture of the trail, then the panel goes: nothing is seen in between

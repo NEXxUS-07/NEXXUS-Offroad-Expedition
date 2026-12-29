@@ -3,6 +3,8 @@ import * as THREE from 'three/webgpu'
 import { bodies } from './bodies.js'
 import { clamp } from '../utilities/maths.js'
 import { getEscape } from './escape.js'
+import { getPerches, getTop, getTrunk } from '../../data/perch.js'
+import { getCorridor, getDay, getMoment, HERDS, isAlarmed } from '../../data/herds.js'
 
 // Metres that a walk reaches to the side, for those that live close to the trail
 const ROOM = { giraffe: 5, zebra: 4, buffalo: 4, oryx: 4, antelope: 4, lioness: 6, cheetah: 8, hyena: 5.5, rhino: 4.5, warthog: 3, ostrich: 5.5, elephant: 6, ram: 3, coyote: 5.5, lizard: 0.8, jaguar: 0, capybara: 0 }
@@ -115,7 +117,7 @@ export class LandAnimals
         const { animals } = this.game.world, none = { high: getNothing(), low: getNothing() }
         // Their file did not come: a land without those animals, not one that stays shut
         this.missing = new Set(Object.keys(most).filter(name => !models[name] && !bodies[name]))
-        this.kinds = Object.fromEntries(Object.keys(most).map(name => [ name, { high: animals.makeFlying(models[name]?.() ?? [ (bodies[name] ?? none).high ], most[name], patterns[name] ?? 'fur'), low: plain.includes(name) ? null : animals.makeFlying(models[name] ? lighter(models[name]) : [ (bodies[name] ?? none).low ], most[name], patterns[name] ?? 'fur'), spots: [], near: [] } ]))
+        this.kinds = Object.fromEntries(Object.keys(most).map(name => [ name, { high: animals.makeFlying(models[name]?.() ?? [ (bodies[name] ?? none).high ], most[name], patterns[name] ?? 'fur', HERDS[name]), low: plain.includes(name) ? null : animals.makeFlying(models[name] ? lighter(models[name]) : [ (bodies[name] ?? none).low ], most[name], patterns[name] ?? 'fur', HERDS[name]), spots: [], near: [] } ]))
         for(const { low } of Object.values(this.kinds))
             low && (low.mesh.castShadow = this.game.quality.level === 0)
         // How far a foot swings, and where the front and the back ones stand: for steps that don't slide, and feet on the slope
@@ -129,6 +131,7 @@ export class LandAnimals
         this.random = () => (seed = (seed * 9301 + 49297) % 233280) / 233280
         this.setSpots()
         this.clearTrail()
+        this.setHerds()
         this.hide()
     }
 
@@ -139,7 +142,7 @@ export class LandAnimals
         for(const [ name, { spots } ] of Object.entries(this.kinds))
             for(const spot of spots)
             {
-                if(this.free.includes(name) || spot.isRunner || spot.lift || spot.level !== undefined)
+                if(this.free.includes(name) || spot.isRunner || spot.lift || spot.seat || spot.level !== undefined)
                     continue
                 const room = (ROOM[name] ?? 0) + 4.4
                 for(let k = 0; k < 3; k++)
@@ -161,6 +164,64 @@ export class LandAnimals
             }
     }
 
+    // Those of a kind that stand together do everything together
+    setHerds()
+    {
+        this.herds = []
+        for(const [ name, { spots } ] of Object.entries(this.kinds))
+        {
+            let herd = null
+            for(const spot of HERDS[name] ? spots : [])
+            {
+                if(spot.isRunner || spot.isStill)
+                    continue
+                if(!herd || Math.hypot(spot.x - herd.x, spot.z - herd.z) > 16)
+                    this.herds.push(herd = { name, x: spot.x, z: spot.z, spots: [], long: 0, alarm: undefined })
+                spot.herd = herd
+                herd.spots.push(spot)
+            }
+        }
+    }
+
+    // Places at the edge of the water around a place, a little apart for each of a group
+    getShores(x, z, index)
+    {
+        const { origin } = this.world, { pools, river } = this.world.spec.data, list = [], turn = (index % 2 ? 1 : - 1) * Math.ceil(index / 2) * 2.4
+        for(const [ px, pz, , radius ] of pools ?? [])
+        {
+            const u = origin.x - px, w = origin.z - pz, far = radius + 2.4, side = Math.atan2(z - w, x - u)
+            if(Math.hypot(u - x, w - z) < 75 + far)
+                for(const more of [ 0, 0.5, - 0.5, 1.1, - 1.1 ])
+                    list.push([ u + Math.cos(side + more + turn / far) * far, w + Math.sin(side + more + turn / far) * far ])
+        }
+        for(let i = 3; i < (river?.length ?? 0) - 3; i += 2)
+        {
+            const u = origin.x - river[i][0], w = origin.z - river[i][1]
+            if(Math.hypot(u - x, w - z) > 75)
+                continue
+            const dx = river[i - 3][0] - river[i + 3][0], dz = river[i - 3][1] - river[i + 3][1], long = Math.hypot(dx, dz) || 1, side = Math.sign((x - u) * - dz + (z - w) * dx) || 1
+            list.push([ u - dz / long * side * 7.4 + dx / long * turn * 0.6, w + dx / long * side * 7.4 + dz / long * turn * 0.6 ])
+        }
+        return list
+    }
+
+    // Asked once for each group, when a rider is near for the first time: the way to the water, if there is one over free ground
+    setCorridors(herd, terrain, { path, pace })
+    {
+        const { drinks } = HERDS[herd.name], points = drinks ? this.world.points.filter(([ px, pz ]) => Math.abs(px - herd.x) < 90 && Math.abs(pz - herd.z) < 90) : []
+        for(const [ index, spot ] of herd.spots.entries())
+        {
+            // It leaves from the end of its walk, where it also rests
+            const x = spot.x - Math.cos(spot.yaw) * path / 2, z = spot.z + Math.sin(spot.yaw) * path / 2
+            spot.water = drinks ? getCorridor({ x, z, points, shores: this.getShores(x, z, index), getHeight: (x, z) => terrain.getHeight(x, z), isWet: (x, z) => this.isWet(x, z) }) : null
+            if(spot.water)
+                spot.water.way = Math.atan2(z - spot.water.z, spot.water.x - x)
+            herd.long = Math.max(herd.long, spot.water?.long ?? 0)
+        }
+        // All of them have the same day, also those with a shorter way
+        herd.day = getDay({ path, pace, long: herd.long })
+    }
+
     isWet(x, z)
     {
         const { origin } = this.world, { pools, river } = this.world.spec.data, u = origin.x - x, w = origin.z - z
@@ -176,6 +237,71 @@ export class LandAnimals
         return spot
     }
 
+    /**
+     * A place on the wood of a tree near a place: { x, y, z, yaw, pitch, trunk }. "types" are the kinds of trees, "way" what to look for:
+     * getPerches() or getTrunk() at a height. Each one is given away once
+     */
+    getSeat(types, x, z, { within = 26, room = 4.2, isTrunk = false, height = 2.7 } = {})
+    {
+        const matrix = new THREE.Matrix4(), place = new THREE.Vector3(), { points } = this.world, taken = this.seats ??= new Set()
+        let best = null
+        for(const type of types)
+        {
+            const tree = this.world.trees?.[type]
+            if(!tree)
+                continue
+            const { position } = tree.wood.attributes, list = isTrunk ? [ getTrunk(position.array, height) ].filter(Boolean) : tree.perches ??= getPerches(position.array, tree.wood.index.array, { least: 2.2, most: 11, out: 0.25, steep: 2 })
+            for(let i = 0; i < tree.count; i++)
+            {
+                const at = i * 16, away = Math.hypot(tree.matrices[at + 12] - x, tree.matrices[at + 14] - z)
+                if(away > within || best && away > best.away + 3)
+                    continue
+                matrix.fromArray(tree.matrices, at)
+                const scale = Math.hypot(tree.matrices[at], tree.matrices[at + 2]), turn = Math.atan2(- tree.matrices[at + 2], tree.matrices[at])
+                for(const [ n, one ] of list.entries())
+                {
+                    const id = `${type}${i}-${n}`
+                    if(taken.has(id))
+                        continue
+                    isTrunk ? place.set(one[0], height, one[1]) : place.set(one[0], one[1], one[2])
+                    place.applyMatrix4(matrix)
+                    // Seen from the trail, and not over it
+                    const far = Math.hypot(place.x - x, place.z - z) + Math.max(0, place.y - tree.matrices[at + 13] - 5) * 1.5
+                    if(best && far >= best.away || points.some(point => (point[0] - place.x) ** 2 + (point[1] - place.z) ** 2 < room * room))
+                        continue
+                    best = { id, away: far, x: place.x, y: place.y, z: place.z, yaw: isTrunk ? 0 : one[3] + turn, pitch: isTrunk ? 0 : one[4], radius: isTrunk ? one[2] * scale : 0 }
+                }
+            }
+        }
+        best && taken.add(best.id)
+        return best
+    }
+
+    // The flat place on top of the i-th of them
+    getTop(type, i)
+    {
+        const tree = this.world.trees?.[type], top = tree && (tree.top ??= getTop(tree.wood.attributes.position.array, tree.wood.index?.array))
+        if(!top)
+            return null
+        const { x, y, z } = new THREE.Vector3(...top).applyMatrix4(new THREE.Matrix4().fromArray(tree.matrices, i * 16))
+        return { x, y, z }
+    }
+
+    // The nearest of some plants, as [ x, z, scale ]
+    getPlant(types, x, z, within = 14)
+    {
+        const { origin } = this.world, { plants } = this.world.spec.data
+        let best = null, away = within
+        for(const type of types)
+            for(const [ px, pz, , scale ] of plants[type] ?? [])
+            {
+                const far = Math.hypot(origin.x - px - x, origin.z - pz - z)
+                if(far < away)
+                    away = far, best = [ origin.x - px, origin.z - pz, scale ]
+            }
+        return best
+    }
+
     // "side" is away from the trail
     beside(metres, side)
     {
@@ -188,10 +314,12 @@ export class LandAnimals
         this.isMoved = true
         for(const flock of this.flocks)
             flock.x = Infinity
+        for(const herd of this.herds)
+            herd.alarm = undefined
         for(const { spots } of Object.values(this.kinds))
             for(const spot of spots)
             {
-                Object.assign(spot, spot.home, { fled: 0, isScared: false, way: undefined, home: undefined, lastX: undefined, lastZ: undefined })
+                Object.assign(spot, spot.home, { bow: 0, low: 0, fled: 0, isScared: false, way: undefined, home: undefined, lastX: undefined, lastZ: undefined })
             }
     }
 
@@ -246,7 +374,7 @@ export class LandAnimals
                 // Those with legs stand along the slope
                 let lean = 0
                 const { feet } = kind, size = state.size ?? spot.size
-                if(feet && isClose && !spot.lift && !spot.isRunner && spot.level === undefined && !isFree)
+                if(feet && isClose && !spot.lift && !spot.seat && !spot.isRunner && spot.level === undefined && !isFree)
                 {
                     const c = Math.cos(yaw) * size, d = - Math.sin(yaw) * size, front = terrain.getHeight(state.x + c * feet.front, state.z + d * feet.front), back = terrain.getHeight(state.x + c * feet.back, state.z + d * feet.back)
                     lean = clamp(Math.atan2(front - back, (feet.front - feet.back) * size), - 0.45, 0.45)
@@ -260,19 +388,44 @@ export class LandAnimals
         }
     }
 
+    // What one of a herd does now, and where on its own ground: the head and the body follow softly
+    live(spot, time, delta, terrain, settings, stride)
+    {
+        const { herd } = spot, kind = HERDS[spot.kind], { path } = settings
+        herd.day ?? this.setCorridors(herd, terrain, settings)
+        const isAway = spot.fled > 0 || spot.isScared
+        // One after the other
+        spot.walked = (spot.walked ?? time) + (isAway ? 0 : delta)
+        const now = getMoment(spot.walked, herd.day, kind, spot.now ??= {}), { round } = now, { water } = spot
+        spot.bow = clamp((spot.bow ?? 0) + clamp((isAway ? 0 : now.down) - (spot.bow ?? 0), - delta * 1.6, delta * 0.7), 0, 1)
+        spot.low = clamp((spot.low ?? 0) + clamp((isAway ? 0 : now.lie) - (spot.low ?? 0), - delta * 1.8, delta * 0.6), 0, 1)
+        const isOut = now.gone > 0 && water, part = now.mode === 'graze' ? clamp((round < 1 ? round : 2 - round) * 1.5 - 0.25, 0, 1) : 0, metres = isOut ? now.gone * water.long : part * path
+        spot.mode = isAway ? 'retreat' : (now.mode === 'move' || now.mode === 'drink') && !water ? 'graze' : now.mode
+        // The one without a way to the water stays, and eats
+        const x = spot.x + Math.cos(spot.yaw) * (part - 0.5) * path, z = spot.z - Math.sin(spot.yaw) * (part - 0.5) * path
+        return {
+            x: isOut ? x + (water.x - x) * now.gone : x, z: isOut ? z + (water.z - z) * now.gone : z, beat: tread(metres * stride),
+            yaw: now.mode === 'graze' ? spot.yaw + (round < 1 ? 0 : Math.PI) : !water ? spot.yaw + Math.PI : now.mode === 'rest' || now.isBack ? water.way + Math.PI : water.way
+        }
+    }
+
     // Walks a few steps and back, and goes away over free ground when somebody comes close. There it waits until nobody is near, and walks home
     walk(spot, time, delta, terrain, { pace, path, shy, run, step = 7 })
     {
         const { feet } = this.kinds[spot.kind] ?? {}, stride = feet ? getStride(feet.swing, spot.size) : step
-        if(spot.near < shy && !spot.isScared)
+        const { herd } = spot
+        // One sees the car, and all of them go
+        if((spot.near < shy || herd && spot.near < shy * 2.2 && isAlarmed(herd.alarm, this.time, spot.near)) && !spot.isScared)
         {
+            if(herd && spot.near < shy)
+                herd.alarm = this.time
             const { x, z } = this.game.view.place, fromX = spot.lastX ?? spot.x, fromZ = spot.lastZ ?? spot.z
             spot.isScared = true
             // Already on the way: on in the same direction
             if(!(spot.fled > 0))
             {
                 const wanted = Math.atan2(z - fromZ, fromX - x)
-                const free = getEscape({ x: spot.x, z: spot.z, wanted: spot.away ?? wanted, points: this.world.points, getHeight: (x, z) => terrain.getHeight(x, z), isWet: (x, z) => this.isWet(x, z), long: 30, least: 8, room: 5, steep: 1 })
+                const free = getEscape({ x: herd ? fromX : spot.x, z: herd ? fromZ : spot.z, wanted: spot.away ?? wanted, points: this.world.points, getHeight: (x, z) => terrain.getHeight(x, z), isWet: (x, z) => this.isWet(x, z), long: 30, least: 8, room: 5, steep: 1 })
                 spot.way = free?.way ?? wanted
                 spot.long = free?.long ?? 0
             }
@@ -280,8 +433,16 @@ export class LandAnimals
         else if(spot.near > 60)
             spot.isScared = false
         const long = spot.long ?? 0, was = spot.fled
-        spot.fled = clamp(spot.fled + (spot.isScared ? run : - Math.min(run, 1.6)) * delta, 0, long)
+        // Who lies gets up first
+        spot.fled = clamp(spot.fled + (spot.isScared ? run * (1 - (spot.low ?? 0)) ** 2 : - Math.min(run, 1.6)) * delta, 0, long)
         const isRunning = spot.isScared && spot.fled > was, isBack = !spot.isScared && spot.fled > 0 && spot.fled < was
+        if(herd)
+        {
+            const own = this.live(spot, time, delta, terrain, { pace, path }, stride), way = spot.way ?? 0
+            spot.beat = isRunning ? (spot.beat ?? 0) + clamp(run * stride / STRETCH * 0.66, 7, 26) * delta : 0
+            const x = spot.lastX = own.x + Math.cos(way) * spot.fled, z = spot.lastZ = own.z - Math.sin(way) * spot.fled
+            return { x, y: terrain.getHeight(x, z), z, yaw: isRunning ? way : isBack ? way + Math.PI : spot.fled > 0 ? way + 2.6 : own.yaw, beat: isRunning ? spot.beat : isBack ? tread(spot.fled * stride) : own.beat, open: spot.low > 0.01 ? - 2 - spot.low : spot.bow > 0.01 ? - spot.bow : isRunning && feet ? STRETCH : 1, size: spot.size }
+        }
         // They stand for a while at both ends, and stop their walk while they are away
         spot.walked = (spot.walked ?? time) + (spot.fled > 0 || spot.isScared ? 0 : delta)
         const round = (spot.walked * pace / path + spot.phase) % 2, gone = clamp((round < 1 ? round : 2 - round) * 1.5 - 0.25, 0, 1), at = gone - 0.5

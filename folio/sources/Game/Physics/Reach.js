@@ -73,6 +73,15 @@ export class Reach
             this.watch(physical)
     }
 
+    // Taken out of the world: what is gone must not be switched any more
+    remove(physical)
+    {
+        const own = new Set(physical.colliders)
+        this.fixed = this.fixed.filter(({ collider }) => !own.has(collider))
+        this.movers = this.movers.filter(one => one !== physical)
+        this.isNew = true
+    }
+
     // Everybody else sees what they asked for: a body that is far is "enabled" for them, and is so again as soon as somebody uses it
     watch(physical)
     {

@@ -14,7 +14,7 @@ export const turning = async (car, map, isLeft) =>
     {
         window.opened = []
         new MutationObserver((list) => { for(const { target } of list) if(target.matches?.(SHOWN)) opened.push(target.className) }).observe(document.body, { subtree: true, attributes: true, attributeFilter: [ 'class' ] })
-        document.querySelector('.cabin-hud .guide button')?.click()
+        for(const name of [ 'wheel', 'pedal', 'gear', 'switches', 'horn' ]) game.world.trail.kit.cabin.touch.did(name)
         document.querySelector('.trail-lesson')?.remove()
         game.world.trail.fuel = 1
     }, SHOWN)

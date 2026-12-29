@@ -271,7 +271,7 @@ export const hands = async (car, map) =>
         cabin.getReach(0, 0, 1)
         return cabin.item.controls.filter(({ x, y }) => Number.isFinite(x) && x > 0 && x < innerWidth && y > 0 && y < innerHeight - 4).map((item) => { const { act, x, y, w, h } = item; return { act, x, y, w, h, isSwitch: cabin.isSwitch(item), under: document.elementFromPoint(x, y)?.className, isFree: [ [ 0, 0 ], [ - 0.5, 0 ], [ 0.5, 0 ], [ 0, - 0.5 ], [ 0, 0.5 ] ].every(([ i, k ]) => document.elementFromPoint(x + i * w, y + k * h) === game.canvasElement) } })
     })
-    const states = () => run(() => { const { trail } = game.world, { kit } = trail; return { start: kit.isRunning || kit.starting > 0, winch: kit.cockpit.getStates().winch, lights: kit.lights, lock: trail.locks, brake: !!kit.isParked, wipers: kit.cabin.wipe.choice, radio: test.radio ?? 0, tow: test.tow ?? 0, station: test.next ?? 0, gear: trail.gear } })
+    const states = () => run(() => { const { trail } = game.world, { kit } = trail; return { start: kit.isRunning || kit.starting > 0, winch: kit.cockpit.getStates().winch, lights: kit.lights === 1 ? `1 ${kit.fog}` : kit.lights, lock: trail.locks, brake: !!kit.isParked, wipers: kit.cabin.wipe.choice, radio: test.radio ?? 0, tow: test.tow ?? 0, station: test.next ?? 0, gear: trail.gear } })
     const sign = () => run(() =>
     {
         const signs = document.querySelectorAll('.cabin-hud .sign'), [ one ] = signs, a = one.getBoundingClientRect(), icon = one.querySelector('svg')?.getBoundingClientRect()
@@ -290,9 +290,11 @@ export const cockpit = async (car) =>
     // The first time some words, and never again
     if(await run(() => !!document.querySelector('.trail-lesson')?.offsetWidth))
         await run(() => { document.querySelector('.trail-lesson').remove() })
-    await page.waitForFunction(() => document.querySelector('.cabin-hud .guide').classList.contains('is-visible'))
-    await page.locator('.cabin-hud .guide button').tap()
-    assert.deepEqual(await run(() => [ document.querySelector('.cabin-hud .guide').classList.contains('is-visible'), localStorage.getItem('cabin-guide'), game.world.trail.kit.cabin.isShown ]), [ false, '1', true ])
+    // One of them is there and goes by itself. All of it: see hints() below
+    await page.waitForFunction(() => document.querySelector('.cabin-hud .hint').classList.contains('is-visible'))
+    await run(() => { const { touch } = game.world.trail.kit.cabin; for(const name of [ 'wheel', 'pedal', 'gear', 'switches', 'horn' ]) touch.did(name) })
+    await page.waitForFunction(() => !document.querySelector('.cabin-hud .hint').classList.contains('is-visible'))
+    assert.deepEqual(await run(() => [ localStorage.getItem('cabin-guide'), game.world.trail.kit.cabin.isShown ]), [ '1', true ])
     await run(() =>
     {
         // The stations and the rope to a friend need the network: that they are asked for is enough here
@@ -379,8 +381,8 @@ export const cockpit = async (car) =>
             await up(1)
             assert.ok(isHeld, `${where}: ${act}, the wheel and the foot stay`)
             assert.notEqual(after[act], before[act], `${where}: ${act} ${JSON.stringify({ before, after, told, found: (await find()).filter(one => one.isSwitch), glance: await run(() => ({ ...game.world.trail.kit.cabin.glance, to: null })) })}`)
-            if([ 'tow', 'radio', 'station' ].includes(act))
-                // Asked for, not done: nothing is told
+            if([ 'tow', 'radio', 'station', 'brake' ].includes(act))
+                // Asked for, not done: nothing is told. And the parking brake has no sign on a phone at all
                 assert.ok(!told.isVisible || told.name !== act, `${where}: ${JSON.stringify(told)}`)
             else
                 assert.ok(told.count === 1 && told.isVisible && [ act, 'brake', 'gear' ].includes(told.name) && told.wide === 38 && Number(told.color.match(/\d+/)) > 150 && !told.isOut && !told.over.length, `${where}: ${act} ${JSON.stringify(told)}`)
@@ -520,7 +522,7 @@ export const cockpit = async (car) =>
     // No words the second time
     await enter(kit)
     await wait(1200)
-    assert.equal(await run(() => document.querySelector('.cabin-hud .guide').classList.contains('is-visible')), false)
+    assert.equal(await run(() => document.querySelector('.cabin-hud .hint').classList.contains('is-visible')), false)
     kit.note = `6 screens, closer at least ${Math.min(...least).toFixed(0)} px to the next switch; out and in: at most ${ways.map(({ most }) => most.toFixed(2)).join(' and ')} m in one image of ${ways.map(({ all }) => all.toFixed(1)).join(' and ')} m`
     return kit
 }
@@ -644,8 +646,122 @@ export const cabinSounds = async (isPhone) =>
     // The blades, once each time they turn round, and not a sound with the sound off
     if(!isPhone)
         await enter(kit)
-    const sweeps = await run(async () => { const { cabin } = game.world.trail.kit; cabin.wipe.choice = true; heard.length = 0; const end = game.ticker.elapsed + 5; while(game.ticker.elapsed < end) await new Promise(requestAnimationFrame); return heard.map(({ name }) => name).filter(name => /wiper/.test(name)) })
+    const sweeps = await run(async () => { const { cabin } = game.world.trail.kit; cabin.wipe.choice = 'low'; heard.length = 0; const end = game.ticker.elapsed + 5; while(game.ticker.elapsed < end) await new Promise(requestAnimationFrame); return heard.map(({ name }) => name).filter(name => /wiper/.test(name)) })
     assert.ok(sweeps.length >= 2 && sweeps.every((name, i) => !i || name !== sweeps[i - 1]), sweeps.join())
     kit.note = `${waits.length} movements, heard ${Math.round(Math.min(...waits))} to ${Math.round(Math.max(...waits))} ms after the hand`
+    return kit
+}
+
+// The first words in the seat of a phone: one at a time at its own thing, for a moment, on nothing and in nobody's way, and never again
+export const hints = async (car, map) =>
+{
+    const { kit, page, run, down, move, up, wait, start, middle } = await hands(car), words = { 'Turn the wheel': 'wheel', 'Hold to drive': 'pedal', 'Drag the lever': 'gear', 'Tap a switch': 'switches', 'Tap for the horn': 'horn' }
+    const known = () => run(() => localStorage.getItem('cabin-guide') ?? '')
+    // Every picture: what can be read, where it stands, and what it stands on
+    await run(() =>
+    {
+        window.said = []
+        document.querySelector('.trail-lesson')?.remove()
+        game.ticker.events.on('tick', () =>
+        {
+            const { trail } = game.world, all = [ ...document.querySelectorAll('.cabin-hud .hint, .cabin-hud .seat-guide, .trail-lesson, .guide.is-visible') ].filter(item => item.checkVisibility({ visibilityProperty: true }) && item.offsetWidth && getComputedStyle(item).opacity > 0.05)
+            document.querySelector('.trail-lesson')?.remove()
+            const isOn = document.querySelector('.cabin-hud .hint').classList.contains('is-visible')
+            if(!isOn)
+                return void (window.last = null)
+            const item = document.querySelector('.cabin-hud .hint'), { left, top, right, bottom, width, height } = item.getBoundingClientRect(), style = getComputedStyle(item)
+            const name = item.textContent, isOver = (b) => left < b.right && right > b.left && top < b.bottom && bottom > b.top
+            if(window.last?.name !== name)
+                window.said.push(window.last = { name, from: performance.now(), over: [], most: 0, far: 0, out: false, takes: false })
+            const { last } = window, at = trail.kit.cabin.touch.getThing(trail.kit.cabin.touch.said)
+            last.stays = performance.now() - last.from
+            last.most = Math.max(last.most, all.length)
+            last.size = [ width, height ]
+            last.look = [ style.backgroundColor, style.borderTopWidth, style.borderTopColor ]
+            last.far = Math.max(last.far, Math.hypot(Math.max(0, at.left - right, left - at.right), Math.max(0, at.top - bottom, top - at.bottom)))
+            last.out ||= left < 0 || top < 0 || right > innerWidth || bottom > innerHeight
+            last.takes ||= document.elementFromPoint((left + right) / 2, (top + bottom) / 2) === item
+            for(const other of document.querySelectorAll('.minimap, .trail .close, .trail .way, .trail .quest, .menu-trigger, .ride-buttons .pedal, .ride-buttons .brake, .js-cockpit .shifter'))
+                other.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && other.offsetWidth && isOver(other.getBoundingClientRect()) && last.over.push(other.className)
+        }, 999)
+    })
+    await start(map)
+    // First time, hands off: all five, one after the other
+    await page.waitForFunction(() => localStorage.getItem('cabin-guide') === '1', null, { timeout: 40000 })
+    await wait(300)
+    const first = await run(() => window.said.splice(0))
+    assert.deepEqual(first.map(({ name }) => words[name]), Object.values(words), JSON.stringify(first))
+    for(const one of first)
+    {
+        const what = `${car} ${map}: ${JSON.stringify(one)}`
+        assert.ok(one.stays > 900 && one.stays < 2600, what)
+        assert.ok(one.most <= 1 && !one.over.length && !one.out && !one.takes, what)
+        assert.ok(one.far < 110 && one.size[0] < 130 && one.size[1] < 30, what)
+        assert.deepEqual(one.look, [ 'rgba(10, 10, 10, 0.5)', '1px', 'rgb(255, 149, 0)' ], what)
+    }
+    // What a finger meets on the glass: the picture itself, or something one can see. No button of the old words, nothing dark over the game
+    const layers = () => run(() =>
+    {
+        const wrong = new Set()
+        for(let x = 6; x < innerWidth; x += 12)
+            for(let y = 6; y < innerHeight; y += 12)
+            {
+                const item = document.elementFromPoint(x, y)
+                if(item && !item.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+                    wrong.add(`unseen ${item.className.baseVal ?? item.className}`)
+            }
+        for(const item of document.querySelectorAll('.game *, .cabin-hud, .trail *'))
+        {
+            const { width, height } = item.getBoundingClientRect(), { backgroundColor, visibility, opacity } = getComputedStyle(item), alpha = + (backgroundColor.match(/rgba\(.*, ([\d.]+)\)/)?.[1] ?? 1)
+            if(width * height > innerWidth * innerHeight * 0.15 && visibility === 'visible' && opacity > 0.05 && alpha > 0.05 && item.checkVisibility({ opacityProperty: true }) && item.tagName !== 'CANVAS')
+                wrong.add(`large ${item.className} ${backgroundColor}`)
+        }
+        return { wrong: [ ...wrong ], old: document.querySelectorAll('.cabin-hud .guide, .cabin-hud button:not(.all), .parking-sign, .js-park').length, p: [ ...document.querySelectorAll('.trail *, .cabin-hud *') ].filter(item => item.textContent.trim() === 'P' && item.offsetWidth && item.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length }
+    })
+    assert.deepEqual(await layers(), { wrong: [], old: 0, p: 0 })
+    // Damage in the seat: no sign and no words over the road, the screen in the dashboard has the number
+    const hurt = await run(async () =>
+    {
+        const { trail } = game.world, before = trail.kit.cabin.screen.drawn
+        trail.run.calm = 0
+        trail.hurt(0.4)
+        for(let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+        return { damage: trail.damage, sign: document.querySelector('.trail .burst').checkVisibility(), warn: trail.hud.warn.classList.contains('is-visible') && trail.hud.warn.dataset.kind === 'hit', painted: trail.kit.cabin.screen.drawn > before }
+    })
+    assert.ok(hurt.damage > 0.05 && !hurt.sign && !hurt.warn, JSON.stringify(hurt))
+    await page.waitForFunction((share) => game.world.trail.kit.cabin.screen.live.damage === share, `${Math.round(hurt.damage * 100)}%`)
+    // Outside and in again: nothing more
+    const go = async (view) => { await run((view) => { game.view.chase.carView = view }, view); await page.waitForFunction((isIn) => { const { cabin } = game.world.trail.kit; return isIn ? cabin.board.amount === 1 && cabin.touch.isClean : !cabin.isShown }, view === 'interior') }
+    await go('far')
+    await go('interior')
+    await wait(2500)
+    assert.deepEqual(await run(() => window.said.splice(0)), [])
+    // From the settings once more. What the hands do is known at once, asked for or not
+    await run(() => { document.querySelector('.js-hints-replay').click() })
+    await page.waitForFunction(() => document.querySelector('.cabin-hud .hint.is-visible')?.textContent === 'Turn the wheel')
+    await down(1, await middle('.ride-buttons .pedal'))
+    await page.waitForFunction(() => localStorage.getItem('cabin-guide').includes('pedal'))
+    await up(1)
+    await run(() => { game.world.trail.setGear('N', true) })
+    await page.waitForFunction(() => localStorage.getItem('cabin-guide').includes('gear'))
+    const { rim } = await run(() => { const { touch } = game.world.trail.kit.cabin, { x, y } = touch.getRim(0, 0); return { rim: [ x, y, Math.abs(touch.vectors.side.x) ] } })
+    if(!(await known()).includes('wheel'))
+    {
+        await down(2, [ rim[0], rim[1] - rim[2] * 0.95 ])
+        await move(2, [ rim[0] + rim[2] * 0.7, rim[1] - rim[2] * 0.68 ])
+        await page.waitForFunction(() => localStorage.getItem('cabin-guide').includes('wheel'))
+        await up(2)
+    }
+    // Turned upright in the middle of it, and back, and out and in: the one that was on comes again, what is known does not
+    await run(() => { window.said.length = 0 })
+    await page.waitForFunction(() => document.querySelector('.cabin-hud .hint.is-visible'))
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForFunction(() => !document.querySelector('.cabin-hud .hint.is-visible'))
+    await page.setViewportSize({ width: 844, height: 390 })
+    await page.waitForFunction(() => localStorage.getItem('cabin-guide') === '1', null, { timeout: 30000 })
+    const second = await run(() => window.said.splice(0))
+    assert.ok(second.length && second.every(({ name, over, out, most }) => ![ 'pedal', 'gear', 'wheel' ].includes(words[name]) && !over.length && !out && most <= 1), JSON.stringify(second))
+    assert.deepEqual(await layers(), { wrong: [], old: 0, p: 0 })
+    kit.note = `${first.map(({ name, stays }) => `${words[name]} ${(stays / 1000).toFixed(1)} s`).join(', ')}`
     return kit
 }

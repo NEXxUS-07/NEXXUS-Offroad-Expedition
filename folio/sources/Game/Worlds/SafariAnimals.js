@@ -1,6 +1,8 @@
 import { coat, plain, sheet } from './skins.js'
 import { eye, feathers, LandAnimals, lump, NONE, pair, skin, wing } from './LandAnimals.js'
 import { Elephants } from './Elephants.js'
+import { HERDS } from '../../data/herds.js'
+import { clamp } from '../utilities/maths.js'
 import data from '../../data/safari.json'
 
 // Forward is +x, the feet at 0
@@ -46,7 +48,11 @@ export class SafariAnimals extends LandAnimals
                     add(kind, x, z, { yaw: random() * 6.28, away: angle, isStill: true, isPhoto: name === 'photo', ...i === 1 && { size: 0.45 } })
                 }
         // Lions on the blocks of the hills
-        data.plants.kopje.forEach(([ x, z, turn, scale ], i) => { i % 3 === 0 && add('lion', origin.x - x, origin.z - z, { lift: 3.1 * scale, yaw: turn, size: 1.15 }) })
+        data.plants.kopje.forEach(([ x, z, turn, scale ], i) =>
+        {
+            const seat = i % 3 === 0 && this.getTop('kopje', i)
+            seat && add('lion', seat.x, seat.z, { seat, yaw: turn, size: 1.15 })
+        })
         // At the water: they drink, swim and wait
         data.pools.forEach(([ x, z, y, radius ], i) =>
         {
@@ -57,7 +63,7 @@ export class SafariAnimals extends LandAnimals
             ring(2, radius + 1.2, (px, pz, a, k) => add('crocodile', px, pz, { yaw: a + Math.PI / 2 + k }))
             ring(8, radius * 0.82, (px, pz, a, k) => add('flamingo', px, pz, { level: level - 0.35, yaw: a + k * 1.7, size: 1.1 }))
             const drinkers = [ 'elephant', 'zebra', 'antelope', 'buffalo', 'giraffe' ][i % 5]
-            ring(4, radius + 3.4, (px, pz, a, k) => add(drinkers, px, pz, { yaw: Math.PI - a, isStill: true, ...k === 1 && drinkers === 'elephant' && { size: 0.45 } }))
+            ring(4, radius + 3.4, (px, pz, a, k) => add(drinkers, px, pz, { yaw: Math.PI - a, isStill: true, isDrinking: true, ...k === 1 && drinkers === 'elephant' && { size: 0.45 } }))
         })
         for(let i = 0; i < MOST.egret; i++)
             add('egret', 0, 0, { flock: Math.floor(i / 5), size: 1.5 })
@@ -76,7 +82,18 @@ export class SafariAnimals extends LandAnimals
     {
         if(!spot.isStill)
             return this.walk(spot, time, delta, terrain, settings)
-        return { x: spot.x, y: terrain.getHeight(spot.x, spot.z), z: spot.z, yaw: spot.yaw + Math.sin(time * 0.3) * 0.1, pitch: Math.sin(time * 0.8) * 0.02 - 0.03, beat: Math.sin(time * 0.6 + spot.phase) * 0.12 }
+        return { x: spot.x, y: terrain.getHeight(spot.x, spot.z), z: spot.z, yaw: spot.yaw + Math.sin(time * 0.3) * 0.1, pitch: Math.sin(time * 0.8) * 0.02 - 0.03, beat: Math.sin(time * 0.6 + spot.phase) * 0.12, open: this.getHead(spot, time) }
+    }
+
+    // The head goes down for a while to eat or to drink, and comes up to look around. Each at its own time
+    getHead(spot, time)
+    {
+        const kind = HERDS[spot.kind]
+        if(!kind?.eats)
+            return 1
+        const down = clamp(Math.sin(time * 0.24 + spot.phase) * 3.2 + (spot.isDrinking ? 1.4 : 0.4), 0, 1)
+        spot.mode = down > 0.5 ? spot.isDrinking ? 'drink' : 'graze' : 'rest'
+        return down > 0.01 ? - down * down * (3 - 2 * down) : 1
     }
 
     // The settings are the fifth: the number of an animal, which also comes along, belongs only to those that fly
@@ -117,7 +134,7 @@ export class SafariAnimals extends LandAnimals
         return state
     }
 
-    lion(spot, time, delta, terrain) { return { x: spot.x, y: terrain.getHeight(spot.x, spot.z) + spot.lift, z: spot.z, yaw: spot.yaw + Math.sin(time * 0.25) * 0.5, pitch: Math.sin(time * 1.1) * 0.02, beat: Math.sin(time * 0.5) * 0.08 } }
+    lion(spot, time, delta, terrain) { return { x: spot.x, y: spot.seat.y, z: spot.z, yaw: spot.yaw + Math.sin(time * 0.25) * 0.5, pitch: Math.sin(time * 1.1) * 0.02, beat: Math.sin(time * 0.5) * 0.08 } }
 
     lioness(spot, time, delta, terrain) { return this.walk(spot, time, delta, terrain, { pace: 1, path: 10, shy: 6, run: 8 }) }
 

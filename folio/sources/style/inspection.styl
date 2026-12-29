@@ -1,11 +1,4 @@
-// The garage of the headquarters: seven small buttons, and the car. See World/Inspection.js
-html.input-filter-inspect
-    .car-kit, .cockpit, .brake-sign, .cabin-hud, .gear-pad, .trail, .ride-choice, .ride-bike, .interactive-buttons, .js-interactive-buttons,
-    .party-trigger, .games-trigger, .nav, .info-card, .plates, .touch-buttons, .controls
-        opacity 0 !important
-        visibility hidden !important
-        pointer-events none !important
-
+// The garage of the headquarters: five small buttons, and the car. See World/Inspection.js
 .inspection
     display none
 
@@ -24,11 +17,12 @@ html.input-filter-inspect
 
     .studio-close, .inspection .row button
         display grid
+        touch-action manipulation
         place-items center
         flex none
         box-sizing border-box
-        width 46px
-        height 46px
+        width 52px
+        height 52px
         padding 0
         border 0
         border-radius 50%
@@ -42,8 +36,8 @@ html.input-filter-inspect
 
         svg, img
             display block
-            width 22px
-            height 22px
+            width 27px
+            height 27px
 
         &.is-active
             color #ff7a1c
@@ -54,37 +48,5 @@ html.input-filter-inspect
         left 50%
         bottom calc(16px + env(safe-area-inset-bottom))
         display flex
-        gap 8px
+        gap 12px
         transform translateX(-50%)
-
-    .inspection .cars
-        position absolute
-        left 50%
-        bottom calc(72px + env(safe-area-inset-bottom))
-        display flex
-        flex-wrap wrap
-        justify-content center
-        gap 6px
-        width max-content
-        max-width unquote('min(640px, calc(100vw - 24px))')
-        transform translateX(-50%)
-
-        &[hidden]
-            display none
-
-        button
-            padding 11px 15px
-            border 0
-            border-radius 22px
-            background #191a1ce0
-            box-shadow inset 0 0 0 1px #ffffff1f
-            color #ffffff
-            font 800 14px "Nunito", sans-serif
-            cursor pointer
-
-            &.is-active
-                color #ff7a1c
-                box-shadow inset 0 0 0 1.5px #ff7a1c
-
-    .is-loading .cars, .is-loading [data-inspect="cars"]
-        opacity 0.5

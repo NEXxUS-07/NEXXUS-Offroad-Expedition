@@ -669,8 +669,8 @@ export class Party
         const { studio: { showroom, mode }, world: { trail } } = this.game
         if(mode || trail.run || showroom.isOn)
             return
-        const { car, paint } = trail.records.choice
-        showroom.wantedCar = [ car, paint ]
+        const { car, paint, names } = trail.records.choice
+        showroom.wantedCar = [ car, paint, names[car] ]
         import('../World/OffroadPanel.js').catch(() => {})
         showroom.preload().then(() => Promise.all(NAMES.map(loadLightCar))).catch((error) => { console.warn('Garage:', error.message) })
     }
@@ -795,7 +795,7 @@ export class Party
         rider.car?.dispose()
         rider.car = null
         if(name)
-            loadCars(name).catch(() => {}).then(() => { if(rider.isTruck === name && !rider.car && getCar(name, '-far') && this.riders.get(rider.id) === rider) rider.car = new OtherCar(name, PAINTS[rider.look] ?? rider.tint, !this.game.quality.isMobile) })
+            loadCars(name).catch(() => {}).then(() => { if(rider.isTruck === name && !rider.car && getCar(name, '-far') && this.riders.get(rider.id) === rider) rider.car = new OtherCar(name, PAINTS[rider.look] ?? rider.tint, !this.game.quality.isMobile, rider.sign) })
     }
 
     addSample(rider, position, quaternion, late = LATE, stamp = null, age = 0)
@@ -885,7 +885,7 @@ export class Party
         const isNamed = isNear && away > 1.5
         if(rider.car)
         {
-            rider.car.setLights(rider.lights >> 4 & 3, !!(rider.lights & 64), delta)
+            rider.car.setLights(rider.lights >> 4 & 3, !!(rider.lights & 64), rider.isHazard, rider.isWhite)
             rider.car.isOff = !!(rider.lights & 128)
             rider.car.update(delta, position, quaternion, away)
             rider.car.setVisible(isNear && !rider.isFlying, away < 55)
@@ -1014,8 +1014,11 @@ export class Party
         else if(message.e === 'trail-join')
         {
             // Only the drive that was meant: others in the room go on alone
+            this.game.world.trail.hazards.sequences.tell()
             this.game.world.trail.openRun(message.r) && this.tell(`${peer.name} drives along`, 'Right behind you', 2.5)
         }
+        else if(message.e === 'trail-event')
+            this.game.world.trail.hazards.sequences.hear(message, late)
         else if(message.e === 'trail-invite')
         {
             const since = performance.now() - late * 1000, seed = Number.isInteger(message.r) ? message.r : 1

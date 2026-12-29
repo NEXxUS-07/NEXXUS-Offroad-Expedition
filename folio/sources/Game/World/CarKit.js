@@ -1,4 +1,5 @@
-import { Beams } from './Lamps.js'
+import { Beams, blink, FOG, getHazards, setBlink } from './Lamps.js'
+import { soaked } from './Wet.js'
 import * as THREE from 'three/webgpu'
 import { positionLocal, uniform, vec4 } from 'three/tsl'
 import { Howler } from 'howler'
@@ -9,6 +10,7 @@ import { Cockpit } from './Cockpit.js'
 import { Cabin } from './Cabin.js'
 
 const LIGHTS = [ 'Lights off', 'Fog lights', 'High beam', 'Roof lights' ]
+const FOG_KEY = 'car-fog'
 const CRANK = 1.15          // Seconds of the starter
 
 /**
@@ -26,6 +28,10 @@ export class CarKit
         this.isParked = false
         this.isRunning = false
         this.lights = 0
+        this.isHazard = false
+        this.fogChoice = 'yellow'
+        try { this.fogChoice = localStorage.getItem(FOG_KEY) === 'white' ? 'white' : 'yellow' } catch(error) {}
+        this.fog = this.fogChoice
         this.power = 0
         this.flicker = 0
         this.forward = new THREE.Vector3()
@@ -46,15 +52,15 @@ export class CarKit
         const make = (colour, turn) =>
         {
             const power = uniform(0), material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
-            const c = new THREE.Color(colour), near = positionLocal.length().oneMinus().clamp(0, 1)
-            material.outputNode = vec4(near.pow(2.5).mul(c.r * 2).mul(power), near.pow(2.5).mul(c.g * 2).mul(power), near.pow(2.5).mul(c.b * 2).mul(power), 1)
+            const c = uniform(new THREE.Color(colour)), near = positionLocal.length().oneMinus().clamp(0, 1)
+            material.outputNode = vec4(c.mul(near.pow(2.5).mul(2).mul(power)), 1)
             const geometry = new THREE.CircleGeometry(1, 14)
             return [ - 1, 1 ].map(side =>
             {
                 const mesh = new THREE.Mesh(geometry, material)
                 const holder = new THREE.Group()
                 holder.rotation.y = turn
-                holder.userData = { side, power }
+                holder.userData = { side, power, colour: c }
                 holder.add(mesh)
                 holder.visible = false
                 this.truck.body.add(holder)
@@ -75,6 +81,10 @@ export class CarKit
         geometry.boundingBox ?? geometry.computeBoundingBox()
         const { min, max } = geometry.boundingBox
         this.nose = max.x
+        for(const mesh of this.hazards ?? [])
+            mesh.removeFromParent()
+        this.hazards = getHazards({ min, max })
+        this.truck.body.add(...this.hazards)
         this.beams.mesh.position.set(max.x, 0.98, 0)
         for(const [ list, x, size ] of [ [ this.front, max.x - 0.03, 0.2 ], [ this.back, min.x - 0.02, 0.17 ], [ this.low, max.x + 0.02, 0.12 ], [ this.roof, max.x * 0.2, 0.17 ] ])
             for(const holder of list)
@@ -90,16 +100,21 @@ export class CarKit
         inputs.addActions([
             { name: 'handbrake', categories: [ 'wandering', 'racing' ], keys: [ 'Keyboard.Space', 'Gamepad.triangle' ] },
             { name: 'lights', categories: [ 'wandering', 'racing' ], keys: [ 'Keyboard.KeyJ' ] },
+            { name: 'hazard', categories: [ 'wandering', 'racing' ], keys: [ 'Keyboard.Semicolon' ] },
+            { name: 'carWindow', categories: [ 'wandering', 'racing' ], keys: [ 'Keyboard.Slash' ] },
             { name: 'towRope', categories: [ 'wandering', 'racing' ], keys: [ 'Keyboard.KeyO' ] }
         ])
+        inputs.events.on('carWindow', ({ active }) => { if(active && this.cabin?.isShown) this.cabin.turnWindow() })
         inputs.events.on('handbrake', ({ active }) => { if(this.isOn) this.isHeld = !!active })
         inputs.events.on('lights', ({ active }) => { if(active && this.isOn) this.changeLights() })
+        inputs.events.on('hazard', ({ active }) => { if(active && this.isOn) this.changeHazard() })
         inputs.events.on('towRope', ({ active }) => { if(active && this.isOn) this.rope.toggle() })
 
         const press = {
             start: () => { this.turnKey() },
             brake: () => { this.pullBrake() },
             lights: () => { this.changeLights() },
+            hazard: () => { this.changeHazard() },
             view: () => { this.cabin.isShown && view.chase.isSteady() ? this.cabin.look(!this.cabin.glance.isOn) : view.chase.toggle() },
             radio: () => { radio?.live.toggle() },
             station: () => { radio?.live.next() },
@@ -211,7 +226,7 @@ export class CarKit
         }
     }
 
-    // A small sign: P for the parking brake, or the automatic one
+    // A small sign at the brake: P for the parking brake, or the automatic one. None on a phone
     showBrake()
     {
         const sign = this.isParked ? 'P' : this.trail.box.isHeld ? 'AUTO HOLD' : ''
@@ -223,6 +238,8 @@ export class CarKit
         element.hidden = !sign
         element.classList.toggle('is-parked', this.isParked)
         element.setAttribute('aria-label', this.isParked ? 'Parking brake on' : 'Auto hold')
+        const button = this.brakeButton ??= this.game.domElement.querySelector('.js-cockpit .is-brake')
+        sign ? button.dataset.sign = this.isParked ? 'P' : 'HOLD' : delete button.dataset.sign
     }
 
     park(isParked)
@@ -230,16 +247,43 @@ export class CarKit
         if(this.isParked === isParked)
             return
         this.isParked = isParked
+        this.showBrake()
         this.game.audio.groups.get('click')?.play()
         this.game.haptics?.play('road', 1)
     }
 
-    changeLights(value = (this.lights + 1) % 4)
+    // Off, fog in the colour of last time, fog in the other one, high beam, roof
+    changeLights(value = null)
     {
+        const isOther = value === null && this.lights === 1 && this.fog === this.fogStart
+        value ??= isOther ? 1 : (this.lights + 1) % 4
+        this.fog = isOther ? this.fog === 'white' ? 'yellow' : 'white' : this.fogChoice
+        if(!isOther)
+            this.fogStart = this.fog
+        this.fogTime = 0
         this.isChosen = true            // No longer by itself
         this.lights = value
         this.game.audio.groups.get('click')?.play()
-        this.trail.run ? this.trail.warn(LIGHTS[value], 'gust') : this.game.world.arena.hud.say(LIGHTS[value], 1)
+        const text = value === 1 ? `Fog lights: ${this.fog}` : LIGHTS[value]
+        this.trail.run ? this.trail.warn(text, 'gust') : this.game.world.arena.hud.say(text, 1)
+    }
+
+    // Whoever drives on with a colour wants it the next time as well: just passing by to the high beam is no choice
+    keepFog(delta)
+    {
+        if(this.lights !== 1 || this.fog === this.fogChoice || (this.fogTime = (this.fogTime ?? 0) + delta) < 3)
+            return
+        this.fogChoice = this.fog
+        try { localStorage.setItem(FOG_KEY, this.fog) } catch(error) {}
+    }
+
+    // All four corners blink, also with the engine off
+    changeHazard(isOn = !this.isHazard)
+    {
+        this.isHazard = isOn
+        this.game.audio.groups.get('click')?.play()
+        const text = isOn ? 'Hazard lights on' : 'Hazard lights off'
+        this.trail.run ? this.trail.warn(text, 'gust') : this.game.world.arena.hud.say(text, 1)
     }
 
     // Dusk, night, rain and the mist of the jungle ask for the fog lights
@@ -292,8 +336,11 @@ export class CarKit
         this.isRunning = false
         this.isParked = this.isHeld = this.isChosen = this.willPark = false
         this.brakeSign && (this.brakeSign.hidden = true)
+        this.brakeButton && delete this.brakeButton.dataset.sign
         this.sign = null
         this.lights = 0
+        this.isHazard = false
+        this.fogStart = this.fog = this.fogChoice
         this.starting = 0
         this.element.classList.toggle('is-visible', isOn)
         document.documentElement.classList.toggle('is-in-car', isOn)
@@ -302,6 +349,8 @@ export class CarKit
         for(const holder of [ ...this.front, ...this.back, ...this.low, ...this.roof ])
             holder.visible = isOn
         this.beams.mesh.visible = false
+        for(const mesh of this.hazards ?? [])
+            mesh.visible = false
         if(isOn)
             return this.fit()
         vehicle.handbrake = 0
@@ -364,6 +413,16 @@ export class CarKit
         lighting.lampPosition.value.copy(vehicle.position).addScaledVector(forward, 2.2)
         lighting.lampDirection.value.copy(forward)
         lighting.lampWide.value = this.wide
+        lighting.lampUp.value.copy(vehicle.upward)
+        lighting.lampWet.value = soaked.value
+        this.keepFog(delta)
+        const tint = FOG[this.fog]
+        lighting.lampFog.value.setRGB(...tint)
+        this.low[0].userData.colour.value.setRGB(1, tint[1] * tint[1] * 0.82 + 0.12, tint[2] * tint[2] * 0.9)
+        this.beams.colour.value.setRGB(1, 0.82, 0.55).lerp(lighting.lampFog.value, this.wide)
+        setBlink(this.game.ticker.elapsed)
+        for(const mesh of this.hazards)
+            mesh.visible = this.isHazard
         // Hardly seen in the sun
         const isRoof = this.lights === 3, night = Math.max(0.3, this.trail.dark, this.trail.cover ?? 0, (this.trail.pockets?.amount ?? 0) * 0.62)
         lighting.lampPower.value = this.power < 0.01 ? 0 : this.power * (isRoof ? 1.9 : isHigh ? 1.5 : 1) * night
@@ -377,16 +436,19 @@ export class CarKit
         this.beams.power.value = beam
         this.beams.mesh.visible = beam > 0.01 && !view.chase.isFront
 
-        const state = [ this.isRunning, this.starting > 0, vehicle.handbrake, this.lights, this.isLooking, !!this.rope.partner, !!this.rope.near ].join()
+        const state = [ this.isRunning, this.starting > 0, vehicle.handbrake, this.lights, this.fog, this.isHazard, this.isLooking, !!this.rope.partner, !!this.rope.near ].join()
         if(state !== this.state)
         {
             this.state = state
-            const { start, brake, lights, view: camera, tow } = this.buttons
+            const { start, brake, lights, hazard, view: camera, tow } = this.buttons
             start.classList.toggle('is-on', this.isRunning)
             start.classList.toggle('is-needed', !this.isRunning && !(this.starting > 0))
             brake.classList.toggle('is-on', !!vehicle.handbrake)
             lights.classList.toggle('is-on', this.lights > 0)
             lights.classList.toggle('is-high', isHigh)
+            lights.classList.toggle('is-white', this.fog === 'white')
+            hazard.classList.toggle('is-on', this.isHazard)
+            hazard.setAttribute('aria-pressed', this.isHazard)
             camera.classList.toggle('is-on', this.isLooking)
             tow.classList.toggle('is-on', !!this.rope.partner)
             tow.classList.toggle('is-ready', !!this.rope.near && !this.rope.partner)

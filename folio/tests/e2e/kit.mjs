@@ -84,7 +84,7 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     // Without "skip" somebody has to press the title away, like every visitor
     await page.waitForFunction(() => { window.game?.warmup?.isReady && game.reveal.skip?.(); if(window.game?.warmup?.isOpen) game.warmup.isHurry = true; return window.game?.reveal?.step >= 2 && game.warmup.isReady }, null, { timeout: 180000 }).catch(async (error) =>
     {
-        throw new Error(`The game did not start: ${JSON.stringify(await page.evaluate(() => ({ step: window.game?.reveal?.step ?? null, warmup: window.game?.warmup?.progress ?? null, isReady: window.game?.warmup?.isReady ?? null })))}. ${error.message}`)
+        throw new Error(`The game did not start: ${JSON.stringify(await page.evaluate(() => ({ step: window.game?.reveal?.step ?? null, warmup: window.game?.warmup?.progress ?? null, isReady: window.game?.warmup?.isReady ?? null })))}. ${problems.slice(0, 3).join(' | ')} ${error.message}`)
     })
     // As it is after the first seconds, unless they are what is looked at
     isStart || await kit.run(() => { game.start?.finish() })
@@ -162,7 +162,9 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     {
         await page.waitForFunction(() => game.worlds.canMove)
         await kit.run(([ map, options ]) => game.world.trail.start({ map, stage: 4, mode: 'explore', ...options }), [ map, options ])
-        await page.waitForFunction(() => game.world.trail.run?.state === 'running')
+        // The countdown goes by the clock on the wall, and a computer without a graphics chip draws one image in it a second or slower. Where the
+        // images are real nobody looks at it: straight to the start
+        await page.waitForFunction((isDrawn) => { const { run } = game.world.trail; if(isDrawn && run?.state === 'countdown') run.left = Math.min(run.left, 0.01); return run?.state === 'running' }, isDrawn)
     }
     return kit
 }

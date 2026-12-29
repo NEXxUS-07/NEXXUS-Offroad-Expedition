@@ -39,7 +39,7 @@ export class Stick
         this.buttons = this.game.domElement.querySelector('.js-ride-buttons')
         this.pads = this.game.domElement.querySelector('.js-ride-pads')
         this.held = {}
-        for(const button of [ ...this.buttons.children, ...this.pads.children ])
+        for(const button of [ ...this.buttons.querySelectorAll('[data-ride]'), ...this.pads.children ])
             this.held[button.dataset.ride] = button
 
         this.setTouches()
@@ -242,7 +242,7 @@ export class Stick
         }
         const find = ({ clientX, clientY }) =>
         {
-            for(const button of this.buttons.children)
+            for(const button of this.buttons.querySelectorAll('[data-ride]'))
             {
                 const { left, top, width, height } = button.getBoundingClientRect()
                 if(Math.hypot(clientX - left - width / 2, clientY - top - height / 2) < width / 2 + 4)

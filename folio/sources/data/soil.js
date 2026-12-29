@@ -1,7 +1,7 @@
 import { clamp } from '../Game/utilities/maths.js'
 
 const FILL = 35, DRAIN = 110          // Seconds until most of the water is in a rut, and out of it again
-const MOST = 6000
+const MOST = 14000              // Squares that are remembered, those nobody drove on for the longest time go first
 export const BYTES = 4                 // Of a cell for a friend
 
 /**
@@ -52,6 +52,7 @@ export class Soil
 
     keep(key, cell)
     {
+        this.cells.delete(key)
         this.cells.set(key, cell)
         if(this.cells.size > MOST)
             this.cells.delete(this.cells.keys().next().value)
@@ -95,6 +96,6 @@ export class Soil
         if(!cell)
             return null
         const { pack, water } = this.drain(cell, rain)
-        return { grip: 1 + pack * 0.07 - water * 0.06, resist: 1 - pack * 0.24 + water * 0.1 }
+        return { grip: 1 + pack * 0.07 - water * 0.06, resist: 1 - pack * 0.24 + water * 0.1, water }
     }
 }

@@ -77,6 +77,32 @@ const LINES = {
         const { sun } = getShine(texture(pictures.detail, p.mul(1.7)).rg.sub(0.5).mul(1.3), 60)
         return result.add(sun.mul(0.35).mul(positionView.z.negate().smoothstep(16, 3)))
     },
+    // Powder the wind has laid down in ripples, and two lanes where wheels have dug: darker below, with the crumbs at their edges
+    deepsand: ({ near, layer, place }) =>
+    {
+        const tint = varying(attribute('color', 'vec3')), side = place.y.abs().sub(0.72).toVar(), lane = side.div(0.3).pow(2).negate().exp().mul(near.r.mul(0.5).add(0.65)).toVar()
+        const ripple = place.x.mul(9).add(place.y.mul(1.7).sin().mul(1.6)).add(near.g.mul(3.4)).sin().toVar(), result = tint.mul(layer.g.mul(0.5).add(0.72)).toVar()
+        result.mulAssign(ripple.mul(0.085).mul(lane.oneMinus()).add(1))
+        result.mulAssign(place.x.mul(17).add(near.r.mul(4)).sin().mul(0.1).sub(0.27).mul(lane).add(1))
+        return result.mul(side.abs().sub(0.36).div(0.09).pow(2).negate().exp().mul(near.g).mul(0.22).add(1))
+    },
+    // Mud that never dries: churned to a paste, and the sky in the water of the ruts
+    swamp: ({ near, far, layer, place, p }) =>
+    {
+        const tint = varying(attribute('color', 'vec3')), lane = place.y.abs().sub(0.72).div(0.34).pow(2).negate().exp().toVar(), churn = place.x.mul(12).add(near.g.mul(9)).sin().mul(0.5).add(0.5)
+        const result = tint.mul(near.g.mul(0.55).add(layer.g.mul(0.35)).add(0.35)).mul(churn.mul(lane).mul(0.3).add(0.8)).toVar(), pool = smoothstep(0.62, 0.8, lane.mul(0.55).add(far.g.mul(0.5)).sub(near.r.mul(0.16))).toVar()
+        const { sky, sun } = getShine(texture(pictures.detail, p.mul(1.3)).rg.sub(0.5).mul(pool.oneMinus().mul(1.1).add(0.12)), 90)
+        result.assign(mix(result, vec3(0.1, 0.085, 0.06), pool.mul(0.75)))
+        return result.add(vec3(0.62, 0.7, 0.72).mul(sky).mul(pool.mul(0.5).add(0.09))).add(sun.mul(pool.mul(0.6).add(0.22)))
+    },
+    // Crushed stone, rolled into the earth: lighter where nobody drives, the ground comes through at the edges
+    gravel: ({ near, layer, place, p }) =>
+    {
+        const tint = varying(attribute('color', 'vec3')), fine = texture(pictures.detail, p.mul(1.1)).rgb, stones = smoothstep(0.38, 0.72, fine.g.mul(0.65).add(fine.r.mul(0.35))), lane = place.y.abs().sub(0.72).div(0.34).pow(2).negate().exp()
+        const result = tint.mul(stones.mul(0.62).add(0.5)).mul(layer.g.mul(0.4).add(0.75)).toVar()
+        result.assign(mix(result, vec3(0.2, 0.14, 0.09), smoothstep(0.55, 0.75, near.g).mul(0.45)))
+        return result.mul(lane.mul(- 0.16).add(1))
+    },
     // The floor of an old pool: plates of clay, with sand blown over them
     sand: ({ near, far, layer }) =>
     {

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import draco3d from 'draco3dgltf'
-import { CABINS, getAside, getDragged, getFov, getFree, getGears, getGlance, getLamps, getLean, getLook, getNeedle, getReached, getWeather, getTurned, Head } from '../sources/data/cabin.js'
+import { getBeside, Hints, HINTS, CABINS, getAside, getDragged, getFov, getFree, getGears, getGlance, getLamps, getLean, getLook, getNeedle, getReached, getWeather, getRun, getTurned, Head, WIPES, Wipers } from '../sources/data/cabin.js'
 
 const near = (a, b, by = 1e-9, what = '') => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not ${b}`)
 const DEGREE = Math.PI / 180, GEARS = { 'L+': { x: 0, y: 0 }, L: { x: 0, y: 0.5 }, 'L-': { x: 0, y: 1 }, A: { x: 1, y: 0 }, N: { x: 1, y: 0.5 }, R: { x: 1, y: 1 } }
@@ -37,8 +37,8 @@ test('the lever shows what is asked for, the number what is in', () =>
 test('lamps burn only for a reason', () =>
 {
     assert.ok(Object.values(getLamps({ isRunning: true })).every(lamp => lamp === null))
-    const all = getLamps({ isRunning: false, heat: 'weak', fuel: 0.05, isParked: true, locks: 2, damage: 0.7, isWinching: true, isTowed: true, lights: 2 })
-    assert.deepEqual(all, { engine: 'amber', hot: 'red', fuel: 'red', park: 'red', lock: 'amber', broken: 'red', winch: 'amber', hook: 'amber', lamp: 'blue' })
+    const all = getLamps({ isRunning: false, heat: 'weak', fuel: 0.05, isParked: true, locks: 2, damage: 0.7, isWinching: true, isTowed: true, lights: 2, isBlinking: true })
+    assert.deepEqual(all, { engine: 'amber', hot: 'red', fuel: 'red', park: 'red', lock: 'amber', broken: 'red', winch: 'amber', hook: 'amber', lamp: 'blue', hazard: 'amber' })
 })
 
 test('the lens: 84 degrees across on a laptop, a bit more on a long phone, and the head stays in the cabin', () =>
@@ -178,4 +178,94 @@ test('a sign finds a free place', () =>
     const taken = [ { left: 200, right: 600, top: 0, bottom: 60 }, { left: 300, right: 500, top: 60, bottom: 200 } ], { x, y } = getFree({ ...base, taken })
     assert.ok(taken.every(other => x + 38 <= other.left || x >= other.right || y >= other.bottom))
     assert.ok(Number.isFinite(getFree({ ...base, taken: [ box ] }).x))
+})
+
+test('the stalk of the wipers goes around, and what has begun always ends at home', () =>
+{
+    const wipers = new Wipers(), seen = WIPES.map(() => wipers.next())
+    assert.deepEqual(seen, [ 'off', 'pause', 'low', 'high', null ])
+    // By themselves they follow the rain
+    assert.deepEqual([ 0, 0.1, 0.4, 0.9 ].map(rain => wipers.getMode({ rain, isWiping: rain > 0.06 })), [ 'off', 'pause', 'low', 'high' ])
+    assert.equal(wipers.getMode({ rain: 0, isWiping: true }), 'low', 'Snow and mud')
+    const count = (mode, seconds, rate = 60) =>
+    {
+        const one = new Wipers()
+        let ways = 0, last = 0
+        one.choice = mode
+        for(let i = 0; i < seconds * rate; i++)
+        {
+            one.update(1 / rate, {}, true)
+            // Never a jump: on by one step, or home
+            one.phase < last ? ways++ : near(one.phase - last, 0, 1.01 / rate / one.way + 1e-9, 'step')
+            last = one.phase
+        }
+        return { ways, one }
+    }
+    const [ off, pause, low, high ] = [ 'off', 'pause', 'low', 'high' ].map(mode => count(mode, 60).ways)
+    assert.ok(off === 0 && pause > 7 && pause < low / 2 && low < high * 0.7, `${off} ${pause} ${low} ${high}`)
+    // The same at any rate of images
+    near(count('high', 60, 25).ways, high, 1)
+    // Off, or without current, in the middle: on to the end and no further
+    for(const stop of [ (one) => { one.choice = 'off'; return true }, () => false ])
+    {
+        const one = new Wipers()
+        one.choice = 'low'
+        while(one.phase < 0.4)
+            one.update(1 / 60, {}, true)
+        const isPowered = stop(one)
+        for(let i = 0; i < 120; i++)
+            one.update(1 / 60, {}, isPowered)
+        assert.equal(one.phase, 0)
+        assert.ok(one.rest > 0)
+    }
+    // Slow lets more back on the glass than fast, a little rain less than a lot
+    assert.ok(count('low', 5).one.getFill(1) > count('high', 5).one.getFill(1) && count('low', 5).one.getFill(0.2) < count('low', 5).one.getFill(1))
+})
+
+test('drops run down the glass of a car that stands, and up it in the wind', () =>
+{
+    assert.ok(getRun(0) < - 0.1 && getRun(4) < 0 && getRun(12) > 0 && getRun(20) > getRun(12) && getRun(- 20) === getRun(20))
+    near(getRun(NaN), getRun(0))
+})
+
+test('one word at a time, each for a moment, and what is known is never said again', () =>
+{
+    const hints = new Hints(), said = []
+    for(let time = 0; time < 20; time += 0.1)
+    {
+        const before = hints.now
+        hints.update(0.1)
+        if(hints.now && hints.now !== before)
+            said.push({ name: hints.now, from: time })
+        else if(!hints.now && before)
+            said.at(-1).stays = time - said.at(-1).from
+    }
+    assert.deepEqual(said.map(({ name }) => name), Object.keys(HINTS))
+    assert.ok(said.every(({ stays }) => stays >= 1 && stays <= 2), JSON.stringify(said))
+    assert.equal(hints.save(), '1')
+    // Done while it is said: gone at once. Done before it was its turn: never said
+    const other = new Hints('wheel,nonsense')
+    other.update(1)
+    assert.equal(other.now, 'pedal')
+    assert.equal(other.did('pedal'), true)
+    assert.equal(other.now, null)
+    other.did('gear')
+    other.update(1)
+    assert.equal(other.now, 'switches')
+    // Covered: the same one again later, also after a new start of the page
+    other.stop()
+    const next = new Hints(other.save())
+    next.update(1)
+    assert.equal(next.now, 'switches')
+    // Who closed the old words knows them all
+    assert.equal(new Hints('1').isDone, true)
+})
+
+test('words stand beside their thing, whole on the screen and on nothing else', () =>
+{
+    const at = { left: 300, right: 340, top: 200, bottom: 240 }, size = { wide: 90, high: 24, width: 800, height: 360 }
+    assert.equal(getBeside({ ...size, at, taken: [] }).side, 'above')
+    assert.equal(getBeside({ ...size, at, taken: [ { left: 250, right: 400, top: 150, bottom: 195 } ] }).side, 'left')
+    const corner = getBeside({ ...size, at: { left: 780, right: 800, top: 340, bottom: 360 }, taken: [] })
+    assert.ok(corner.x + 90 <= 794 && corner.y + 24 <= 354, JSON.stringify(corner))
 })

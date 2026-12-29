@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu'
 import { attribute, cameraPosition, float, positionWorld, normalWorld, uniform, vec4 } from 'three/tsl'
 
-const COLOURS = { fog: [ 2.1, 1.35, 0.4 ], head: [ 1.9, 1.75, 1.45 ], roof: [ 2, 1.9, 1.7 ], tail: [ 2, 0.22, 0.1 ] }
+// Of the fog lamps: what they throw on the road. Selective yellow has no blue that drops would throw back
+export const FOG = { yellow: [ 1, 0.74, 0.34 ], white: [ 1, 0.97, 0.92 ] }
+const COLOURS = { fog: [ 2.1, 1.35, 0.4 ], white: [ 1.95, 1.9, 1.8 ], hazard: [ 2.4, 0.95, 0.08 ], head: [ 1.9, 1.75, 1.45 ], roof: [ 2, 1.9, 1.7 ], tail: [ 2, 0.22, 0.1 ] }
 const materials = {}, shapes = new Map()
 
 // Two round discs side by side that look along x, with their middle at 1 and the edge at 0
@@ -40,7 +42,20 @@ const shine = (colour, power) =>
     material.outputNode = vec4(near.mul(colour[0]), near.mul(colour[1]), near.mul(colour[2]), 1)
     return material
 }
-export const getGlowMaterial = (kind) => materials[kind] ??= shine(COLOURS[kind], float(1))
+export const getGlowMaterial = (kind) => materials[kind] ??= shine(COLOURS[kind], kind === 'hazard' ? blink : float(1))
+
+// All hazard lamps of all cars blink together, from one clock: 85 times a minute, a little longer on than off
+export const blink = uniform(0)
+export const setBlink = (elapsed) => { blink.value = elapsed * 85 / 60 % 1 < 0.55 ? 1 : 0 }
+
+// The amber lamps at the corners: two in front and two behind, beside the others
+export const getHazards = ({ min, max }) => [ [ max.x + 0.035, 0.86, 1 ], [ min.x - 0.035, 0.84, - 1 ] ].map(([ x, y, way ]) =>
+{
+    const mesh = new THREE.Mesh(getGlow(way, 0.19, max.z * 0.84), getGlowMaterial('hazard'))
+    mesh.position.set(x, y, 0)
+    mesh.visible = false
+    return mesh
+})
 
 /**
  * The beams of the own car in the air: seen in the dark, in mist, rain and dust. One mesh
@@ -50,6 +65,7 @@ export class Beams
     constructor(body)
     {
         this.power = uniform(0)
+        this.colour = uniform(new THREE.Color(1, 0.82, 0.55))
         const position = [], near = [], normal = [], index = [], EDGES = 16, LONG = 7.5
         for(const [ s, low ] of [ [ - 1, 0 ], [ 1, 0 ], [ - 1, 1 ], [ 1, 1 ] ])
         {
@@ -78,7 +94,7 @@ export class Beams
         const facing = normalWorld.dot(cameraPosition.sub(positionWorld).normalize()).abs().pow(1.8)
         // Between the corners a chip can come out a hair below 0, and that has no power: one such pixel made the whole picture black
         const amount = attribute('near', 'float').max(0).pow(1.5).mul(facing).mul(this.power)
-        material.outputNode = vec4(amount.mul(1.0), amount.mul(0.82), amount.mul(0.55), 1)
+        material.outputNode = vec4(this.colour.mul(amount), 1)
         this.mesh = new THREE.Mesh(geometry, material)
         this.mesh.visible = false
         this.mesh.frustumCulled = false

@@ -2,6 +2,7 @@ import { Rescue } from './Rescue.js'
 import * as THREE from 'three/webgpu'
 
 import { Debug } from './Debug.js'
+import { Screens } from './Screens.js'
 import { Inputs } from './Inputs/Inputs.js'
 import { Physics } from './Physics/Physics.js'
 import { Rendering } from './Rendering.js'
@@ -100,6 +101,18 @@ export class Game
         this.init().catch((error) => { console.error(error); Rescue.start(error?.message) })
     }
 
+    // A window over the game: nobody drives behind it, from this moment on
+    get isPanelOpen()
+    {
+        return !!this.hasPanel
+    }
+
+    set isPanelOpen(isOpen)
+    {
+        this.hasPanel = isOpen
+        this.screens?.update()
+    }
+
     async getHeights(tries = 0)
     {
         try
@@ -139,6 +152,7 @@ export class Game
         this.dayCycles = new DayCycles()
         this.yearCycles = new YearCycles()
         this.inputs = new Inputs([], [ 'intro' ])
+        this.screens = new Screens()
         this.audio = new Audio()
         this.notifications = new Notifications()
         this.rayCursor = new RayCursor()

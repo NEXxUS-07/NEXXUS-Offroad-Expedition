@@ -2,7 +2,7 @@
 What models.py needs to write a car: its materials, the shade between its parts, and the file. No car is made here.
 Colours: COLOR_0 is sRGB with 1 in alpha where the paint goes, COLOR_1 is gloss, metal, shade from the things around, light.
 """
-import bpy, os, subprocess, json, struct
+import bpy, os, subprocess, json, struct, tempfile
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -56,25 +56,60 @@ def shade(meshes, others, away=.004, least=0):
     return out
 
 def write(path, meshes, shades):
+    table = np.array([[int(v[0][i:i + 2], 16) / 255 for i in (1, 3, 5)] + [v[1], v[2], v[3], v[4]] for v in MATS.values()]); save(path, {k: (p, n, np.repeat(table[m][:, None], 3, 1), np.asarray(shades[k]).reshape(-1, 3)) for k, (p, n, m) in meshes.items()})
+    if not L:                   # For the others on the trail
+        subprocess.run([ROOT + '/folio/node_modules/.bin/gltf-transform', 'simplify', path, path[:-4] + '-far.glb', '--ratio', '0.25', '--error', '0.02'], check=True, stdout=subprocess.DEVNULL); compress(path[:-4] + '-far.glb')
+    compress(path); print(path, os.path.getsize(path) // 1024, 'KB')
+
+def save(path, parts):
+    """ "parts": for each the places, the normals, the colours (red green blue paint gloss metal light) and how open it is, for each corner. Not yet compressed """
     doc = {'asset': {'version': '2.0', 'generator': 'folio/scripts/models.py'}, 'scene': 0, 'scenes': [{'nodes': []}], 'nodes': [], 'meshes': [], 'accessors': [], 'bufferViews': [], 'buffers': [{}], 'materials': [{'name': 'car'}]}; data = b''
-    table = np.array([[*(int(v[0][i:i + 2], 16) for i in (1, 3, 5)), v[1] * 255] for v in MATS.values()]).astype(np.uint8); kind = np.array([[v[2], v[3], 0, v[4]] for v in MATS.values()]); total = 0
     def add(a, kind, form, normal=False):
         nonlocal data
         doc['bufferViews'].append({'buffer': 0, 'byteOffset': len(data), 'byteLength': a.nbytes}); one = {'bufferView': len(doc['bufferViews']) - 1, 'componentType': kind, 'count': len(a), 'type': form}
         if normal: one['normalized'] = True
         if form == 'VEC3' and kind == 5126: one['min'], one['max'] = a.min(0).tolist(), a.max(0).tolist()
         doc['accessors'].append(one); data += a.tobytes(); data += b'\0' * (-len(data) % 4); return len(doc['accessors']) - 1
-    for name, (p, n, m) in meshes.items():
-        q, v = p.reshape(-1, 3), n.reshape(-1, 3); q, v = (np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1).astype(np.float32) for a in (q, v)); m3 = np.repeat(m, 3); look = kind[m3].copy(); look[:, 2] = shades[name]
-        rows = np.concatenate([np.round(q, 4), np.round(v, 2), table[m3] / 255., np.round(look, 2)], 1); _, first, back = np.unique(rows, axis=0, return_index=True, return_inverse=True); total += len(p)
-        at = {'POSITION': add(q[first], 5126, 'VEC3'), 'NORMAL': add(v[first], 5126, 'VEC3'), 'COLOR_0': add(table[m3][first], 5121, 'VEC4', True), 'COLOR_1': add((look[first] * 255).round().astype(np.uint8), 5121, 'VEC4', True)}
+    for name, (p, n, c, open_) in parts.items():
+        q, v = (np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1).astype(np.float32) for a in (p.reshape(-1, 3), n.reshape(-1, 3))); c = c.reshape(-1, 7); ink = (c[:, :4] * 255).round().astype(np.uint8); shine = (np.round(np.stack([c[:, 4], c[:, 5], np.asarray(open_).reshape(-1), c[:, 6]], 1), 2) * 255).round().astype(np.uint8)
+        rows = np.concatenate([np.round(q, 4), np.round(v, 2), ink, shine], 1); _, first, back = np.unique(rows, axis=0, return_index=True, return_inverse=True)
+        at = {'POSITION': add(q[first], 5126, 'VEC3'), 'NORMAL': add(v[first], 5126, 'VEC3'), 'COLOR_0': add(ink[first], 5121, 'VEC4', True), 'COLOR_1': add(shine[first], 5121, 'VEC4', True)}
         doc['meshes'].append({'name': name, 'primitives': [{'attributes': at, 'indices': add(back.reshape(-1).astype(np.uint32), 5125, 'SCALAR'), 'material': 0}]}); doc['nodes'].append({'name': name, 'mesh': len(doc['meshes']) - 1}); doc['scenes'][0]['nodes'].append(len(doc['nodes']) - 1)
         print('  ', name, len(p), 'triangles')
     doc['buffers'][0]['byteLength'] = len(data); text_ = json.dumps(doc).encode(); text_ += b' ' * (-len(text_) % 4)
     open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(text_) + len(data)) + struct.pack('<I4s', len(text_), b'JSON') + text_ + struct.pack('<I4s', len(data), b'BIN\0') + data)
-    if not L:                   # For the others on the trail
-        subprocess.run([ROOT + '/folio/node_modules/.bin/gltf-transform', 'simplify', path, path[:-4] + '-far.glb', '--ratio', '0.25', '--error', '0.02'], check=True, stdout=subprocess.DEVNULL); compress(path[:-4] + '-far.glb')
-    compress(path); print(path, total, 'triangles', os.path.getsize(path) // 1024, 'KB')
+
+DECODE = """
+import { NodeIO } from '@gltf-transform/core'
+import { KHRONOS_EXTENSIONS } from '@gltf-transform/extensions'
+import draco3d from 'draco3dgltf'
+import fs from 'node:fs'
+const io = new NodeIO().registerExtensions(KHRONOS_EXTENSIONS).registerDependencies({ 'draco3d.decoder': await draco3d.createDecoderModule() }), head = [], data = []
+for(const node of (await io.read(process.argv[1])).getRoot().listNodes())
+{
+    const part = node.getMesh().listPrimitives()[0], sizes = {}
+    for(const name of [ 'INDEX', 'POSITION', 'NORMAL', 'COLOR_0', 'COLOR_1' ])
+    {
+        const from = name === 'INDEX' ? part.getIndices() : part.getAttribute(name), values = name === 'INDEX' ? Uint32Array.from(from.getArray()) : Float32Array.from(from.getArray(), value => from.getNormalized() ? value / 255 : value)
+        sizes[name] = values.length
+        data.push(Buffer.from(values.buffer))
+    }
+    head.push([ node.getName(), sizes ])
+}
+const text = Buffer.from(JSON.stringify(head)), size = Buffer.alloc(4)
+size.writeUInt32LE(text.length)
+fs.writeFileSync(process.argv[2], Buffer.concat([ size, text, ...data ]))
+"""
+def load(path):
+    """ What save() wrote, compressed or not: the same parts """
+    with tempfile.NamedTemporaryFile() as f:
+        subprocess.run(['node', '--input-type=module', '-e', DECODE, os.path.abspath(path), f.name], cwd=ROOT + '/folio', check=True); data = open(f.name, 'rb').read()
+    at = 4 + struct.unpack('<I', data[:4])[0]; out = {}
+    for name, sizes in json.loads(data[4:at]):
+        a = {}
+        for k, count in sizes.items(): a[k] = np.frombuffer(data, np.uint32 if k == 'INDEX' else np.float32, count, at); at += count * 4
+        i = a['INDEX'].reshape(-1, 3); p, n = (np.stack([v[..., 0], -v[..., 2], v[..., 1]], -1).astype(float) for v in (a[k].reshape(-1, 3)[i] for k in ('POSITION', 'NORMAL'))); ink, shine = (a[k].reshape(-1, 4)[i].astype(float) for k in ('COLOR_0', 'COLOR_1')); out[name] = (p, n, np.concatenate([ink, shine[..., [0, 1, 3]]], -1), shine[..., 2])
+    return out
 
 def compress(path):
     subprocess.run([ROOT + '/folio/node_modules/.bin/gltf-transform', 'draco', path, path, '--quantize-position', '14', '--quantize-normal', '9', '--quantize-color', '8', '--quantize-generic', '8'], check=True, stdout=subprocess.DEVNULL)

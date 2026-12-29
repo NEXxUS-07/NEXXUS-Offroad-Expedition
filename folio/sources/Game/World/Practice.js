@@ -52,6 +52,8 @@ export class Practice
         trail.setTyres()
         car.clearGround()
         trail.marks.clear()
+        trail.aids.count?.reset()
+        run.winchLine = null
         Object.assign(run, { time: 0, hurt: 0, towed: 0, winches: 0, lost: 0, over: 0, dry: 0, kits: 1, patches: 2, cans: 1, pour: 0, used: 0, saved: [] })
         this.meter = getMeter()
         this.result = null
@@ -89,6 +91,9 @@ export class Practice
 
     finish()
     {
+        // Around it is through, but not the line
+        if(this.trail.run.drill.isWinch && this.trail.run.winchLine !== 'done')
+            return this.tell(false, 'the easy way around')
         this.end(true)
         this.game.audio.groups.get('fanfare')?.play()
         this.game.haptics?.play('win')
@@ -109,7 +114,7 @@ export class Practice
     tell(isDone, reason = null)
     {
         const { trail, game } = this, { run } = trail, { name } = run.drill, { map } = this
-        const result = this.result = rate(this.meter, { hurt: run.hurt, winches: run.winches, flats: trail.repair.flats.length, isDone })
+        const result = this.result = rate(this.meter, { hurt: run.hurt, winches: run.winches, flats: trail.repair.flats.length, isDone, isWinch: !!run.drill.isWinch })
         const known = this.store[map][name] ?? { best: null, last: null, tries: 0 }, { best, last } = known, isBest = isBetter(result, best)
         this.store[map][name] = { best: isBest ? result : best, last: result, tries: known.tries + 1 }
         this.save()

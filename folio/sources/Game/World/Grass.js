@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { mul, max, step, output, color, sin, smoothstep, mix, matcapUV, float, mod, texture, transformNormalToView, uniformArray, varying, vertexIndex, rotateUV, cameraPosition, vec4, atan, vec3, vec2, modelWorldMatrix, Fn, attribute, normalWorld } from 'three/tsl'
 import { uniform } from '../utilities/uniform.js'
+import { Bend, getBend } from './Bend.js'
 import { GRASS } from './Wild.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 
@@ -10,6 +11,7 @@ export class Grass
     constructor()
     {
         this.game = Game.getInstance()
+        this.bend = new Bend()
 
         this.subdivisions = 280
         const halfExtent = this.game.view.optimalArea.radius
@@ -206,6 +208,10 @@ export class Grass
             wind.assign(this.game.wind.offsetNode(worldPosition.xz).mul(tipness).mul(height).mul(2))
             vertexPosition.addAssign(vec3(wind.x, 0, wind.y))
 
+            // Folded along the way of a tyre, and pushed aside by the body
+            const bent = getBend(worldPosition.xz).toVar(), folded = bent.xy.add(bent.zw.mul(0.45)).toVar(), flat = folded.length().min(1)
+            vertexPosition.addAssign(vec3(folded.x, flat.mul(- 0.76), folded.y).mul(tipness.mul(height)))
+
             // Hide (far above)
             vertexPosition.y.addAssign(hidden.mul(100))
 
@@ -238,5 +244,6 @@ export class Grass
     update()
     {
         this.center.value.set(this.game.view.optimalArea.position.x, this.game.view.optimalArea.position.z)
+        this.bend.update(this.game.ticker.deltaScaled / 2)
     }
 }

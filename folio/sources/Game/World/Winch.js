@@ -4,6 +4,8 @@ import { clamp } from '../utilities/maths.js'
 import { ball, box, part, tube } from './Props.js'
 import { withTint } from '../Worlds/Worlds.js'
 import { CARS } from '../../data/offroad.js'
+import { getFairlead, getSocket } from './Recovery/hooks.js'
+import { SIZE } from './Cars.js'
 import { creakSound, hookSound, snapSound } from './Recovery/sounds.js'
 
 const STIFF = 170, DAMP = 20                    // Of the line, in the units of the physics
@@ -13,7 +15,8 @@ const FAST = 5, SLOW = 1.45                     // Metres a second: what hangs l
 const STAKE = 6                                 // Seconds a stake holds against everything the motor has
 const EDGE = 0.86                               // What is left of the pull behind a rock the line lies on
 const HIGH = 1.7                                // Metres a rock may stand in the line. Higher ones are in the way
-const PLACE = { x: 2.12, y: - 0.42 }            // Of the drum, from the middle of the physics
+const BACK = - 0.125                            // The drum behind the rollers, as in scripts/winch.py
+const ACROSS = - 0.2, CORNER = 0.8              // A line that leads this far back would lie on its own car. Then it goes around this corner of the bumper
 
 /**
  * A winch of the car, in front or behind. The hook is carried out first. Then the drum takes in what hangs loose, the line gets straight, and
@@ -39,7 +42,7 @@ export class Winch
 
     reset()
     {
-        Object.assign(this, { isOn: false, isRear: false, isIn: false, isOver: false, isHot: false, length: 0, load: 0, tension: 0, reel: 0, speed: 0, distance: 0, strain: 0, out: 1, turned: this.turned ?? 0, vehicle: null, wait: 0, creak: 0 })
+        Object.assign(this, { isOn: false, isRear: false, isIn: false, isOver: false, isHot: false, length: 0, load: 0, tension: 0, reel: 0, speed: 0, distance: 0, strain: 0, out: 1, turned: this.turned ?? 0, vehicle: null, wait: 0, creak: 0, isArmed: false, isAcross: false })
     }
 
     get strength()
@@ -56,11 +59,18 @@ export class Winch
     place()
     {
         const { physicalVehicle: vehicle } = this.game
-        this.nose.set(PLACE.x * (this.isRear ? - 1 : 1), PLACE.y, 0).applyQuaternion(vehicle.quaternion).add(vehicle.position)
+        getFairlead(this.trail.truck.name, this.isRear, this.nose).applyQuaternion(vehicle.quaternion).add(vehicle.position)
         return this.nose
     }
 
-    // False when a rock stands in between
+    // How far the line leads away from the car, 1 is straight out of the rollers
+    getAway(point)
+    {
+        const { nose, game: { physicalVehicle: { forward } } } = this, x = point.x - nose.x, y = point.y - nose.y, z = point.z - nose.z
+        return (x * forward.x + y * forward.y + z * forward.z) * (this.isRear ? - 1 : 1) / (Math.hypot(x, y, z) || 1)
+    }
+
+    // False when it can't be: "refusal" says why
     hook(anchor, isRear)
     {
         const { nose, target, game } = this
@@ -68,7 +78,10 @@ export class Winch
         this.isRear = isRear
         target.set(anchor.x, anchor.y - (anchor.isGround ? 0 : 0.5), anchor.z)
         this.place()
-        if(!anchor.vehicle && this.look() > HIGH)
+        this.refusal = this.nose.distanceTo(target) > REEL + 1 ? 'The line is too short. Drive closer'
+            : this.getAway(target) < ACROSS ? `The line would lie on the car. Use the winch ${isRear ? 'in front' : 'at the back'}`
+            : !anchor.vehicle && this.look() > HIGH ? 'A rock is in the way. Pick another point' : null
+        if(this.refusal)
             return false
         this.isGround = !!anchor.isGround
         // A stake in the ground holds less than a tree
@@ -214,7 +227,13 @@ export class Winch
         this.distance = this.measure()
         this.load = clamp(this.tension / this.most, 0, 1)
         const isLoose = this.distance < this.length - 0.04, drives = player.accelerating * side > 0.2
-        this.isIn = (this.reel > 0 || this.reel === 0 && drives) && !this.isHot
+        // The accelerator turns it too, but only when it is pressed anew: a foot that was on it already doesn't pull right away
+        this.isArmed ||= !drives
+        // Driven past the anchor, the line would be pulled over the own car
+        const isAcross = this.distance > 2 && this.getAway(this.isOver ? this.over : this.target) < ACROSS
+        this.isAcross !== isAcross && isAcross && trail.warn('The line leads over the car. Turn towards it', 'gust')
+        this.isAcross = isAcross
+        this.isIn = (this.reel > 0 || this.reel === 0 && drives && this.isArmed) && !this.isHot && !isAcross
         // Wound on by hand it is quick, with a load the motor sets the pace and gives up slowly
         const wanted = this.reel < 0 ? - 2.4 : this.isIn && this.length > SHORTEST ? isLoose ? FAST : SLOW * Math.sqrt(strength) * clamp(1.06 - this.load ** 2, 0, 1) : 0
         this.speed += (wanted - this.speed) * Math.min(1, delta * (Math.abs(wanted) < Math.abs(this.speed) ? 11 : 4.5))
@@ -225,7 +244,7 @@ export class Winch
         // More than it holds: the brake of the drum slips
         if(this.load > 0.97)
             this.length = Math.min(REEL + 3, Math.max(this.length, this.distance - this.most / STIFF))
-        this.turned += (was - this.length) * 9
+        this.turned += (was - this.length) / 0.08
         this.charge = clamp(this.charge - (this.isIn ? delta * (0.003 + (isLoose ? 0 : this.load * this.load * 0.03)) : - delta * 0.03), 0, 1)
         if(this.charge === 0 && !this.isHot)
         {
@@ -267,7 +286,8 @@ export class Winch
 }
 
 /**
- * What is seen of both: the lines, the hooks with their belts and stakes, a blanket on the line, the drums
+ * What is seen of both: the lines, a belt or a stake where they hold, a blanket on the line. Rollers, drum and hook come from
+ * scripts/winch.py and sit on the bumpers of the car. A line that isn't used is wound up, with its hook at the rollers
  */
 export class WinchView
 {
@@ -287,23 +307,75 @@ export class WinchView
         }
         const { PI } = Math
         this.sets = [ 0, 1 ].map(() => ({
-            // Looks along x, back to the car
-            hook: add([ part(new THREE.TorusGeometry(0.13, 0.042, 6, 12, PI * 1.45), '#ff8a1e', [ - 0.05, 0, 0 ], [ 0, 0, PI * 0.8 ]), box(0.2, 0.07, 0.07, '#c9ccd0', [ 0.16, 0, 0 ]), part(new THREE.TorusGeometry(0.075, 0.026, 5, 10), '#c9ccd0', [ 0.29, 0, 0 ]) ]),
             belt: add([ part(new THREE.TorusGeometry(0.3, 0.05, 4, 16), '#f2b21c', [ 0, 0, 0 ], [ PI / 2, 0, 0 ], [ 1, 1, 2.6 ]), ball(0.075, '#c9ccd0', [ 0.31, 0, 0 ]) ]),
             stake: add([ tube(0.045, 0.03, 0.95, 7, '#aeb3b8', [ 0, - 0.12, 0 ], [ 0, 0, 0.32 ]), box(0.3, 0.05, 0.3, '#ff8a1e', [ 0.02, 0.0, 0 ]), tube(0.09, 0.09, 0.06, 8, '#7a7f85', [ - 0.15, 0.34, 0 ], [ 0, 0, 0.32 ]) ]),
-            cloth: add([ box(0.5, 0.035, 0.34, '#ff7a14', [ 0, 0.05, 0 ]), box(0.5, 0.3, 0.03, '#ff7a14', [ 0, - 0.1, 0.17 ], [ 0.12, 0, 0 ]), box(0.5, 0.3, 0.03, '#ff7a14', [ 0, - 0.1, - 0.17 ], [ - 0.12, 0, 0 ]), box(0.1, 0.042, 0.36, '#ffe9c4', [ 0, 0.052, 0 ]) ]),
-            drum: add([ tube(0.085, 0.085, 0.44, 9, '#d63322', [ 0, 0, 0 ], [ PI / 2, 0, 0 ]), ...[ - 1, 1 ].map(s => tube(0.13, 0.13, 0.03, 10, '#565b61', [ 0, 0, s * 0.235 ], [ PI / 2, 0, 0 ])), ...[ 0, 1, 2 ].map(i => box(0.2, 0.035, 0.44, i ? '#b82a1c' : '#ff6a4a', [ 0, 0, 0 ], [ 0, 0, i * PI / 3 ])) ])
+            cloth: add([ box(0.5, 0.035, 0.34, '#ff7a14', [ 0, 0.05, 0 ]), box(0.5, 0.3, 0.03, '#ff7a14', [ 0, - 0.1, 0.17 ], [ 0.12, 0, 0 ]), box(0.5, 0.3, 0.03, '#ff7a14', [ 0, - 0.1, - 0.17 ], [ - 0.12, 0, 0 ]), box(0.1, 0.042, 0.36, '#ffe9c4', [ 0, 0.052, 0 ]) ])
         }))
         this.axis = new THREE.Vector3(1, 0, 0)
         this.way = new THREE.Vector3()
         this.turn = new THREE.Quaternion()
         this.items = []
+        this.gears = null               // For each winch: { mount, drum, hook }
+        this.corners = [ new THREE.Vector3(), new THREE.Vector3() ]
+        this.ends = [ new THREE.Vector3(), new THREE.Vector3() ]
+    }
+
+    // Once a car is there. Without the file the lines are seen all the same
+    load()
+    {
+        this.isAsked = true
+        this.game.resourcesLoader.load([ [ 'model', 'vehicle/winch.glb?cb=1', 'gltf' ] ]).then(({ model }) =>
+        {
+            const { truck } = this.trail, meshes = {}
+            for(const name of [ 'mount', 'drum', 'hook' ])
+            {
+                const { index, attributes } = model.scene.getObjectByName(name).geometry, geometry = meshes[name] = new THREE.BufferGeometry()
+                geometry.setIndex(index)
+                for(const [ key, from ] of [ [ 'position', 'position' ], [ 'normal', 'normal' ], [ 'ink', 'color' ], [ 'look', 'color_1' ] ])
+                    geometry.setAttribute(key, attributes[from])
+            }
+            this.gears = [ 0, 1 ].map(() =>
+            {
+                const [ mount, drum, hook ] = [ 'mount', 'drum', 'hook' ].map((name) => { const mesh = new THREE.Mesh(meshes[name], truck.plain); mesh.name = `winch ${name}`; mesh.castShadow = name !== 'drum'; return mesh })
+                drum.position.x = BACK
+                mount.add(drum)
+                truck.body.add(mount)
+                return { mount, drum, hook }
+            })
+        }).catch((error) => { console.warn('The winch did not load:', error.message) })
+    }
+
+    // On the bumpers of this car: the first in front, the second behind
+    fit(name)
+    {
+        this.fitted = name
+        this.gears.forEach(({ mount }, i) =>
+        {
+            mount.position.set(...getSocket(name, i === 1), 0)
+            mount.rotation.y = i ? Math.PI : 0
+        })
+    }
+
+    // At the rollers, hanging down
+    stow({ mount, hook })
+    {
+        if(hook.parent === mount)
+            return
+        mount.add(hook)
+        hook.scale.setScalar(1)
+        hook.position.set(0.035, 0, 0)
+        hook.rotation.set(0, 0, 1.78)
     }
 
     update(delta)
     {
-        const { trail, items, sets, way, axis, game: { physicalVehicle: vehicle } } = this
+        const { trail, items, sets, way, axis, game: { scene } } = this, { truck } = trail
         items.length = 0
+        if(truck.isOn && !this.isAsked)
+            this.load()
+        if(this.gears && this.fitted !== truck.name)
+            this.fit(truck.name)
+        const used = [ null, null ]
         ;[ trail.first, trail.second ].forEach((winch, i) =>
         {
             const set = sets[i], isOn = winch.isOn, isDone = isOn && winch.out === 1
@@ -311,7 +383,15 @@ export class WinchView
                 set[name].visible = isOn
             if(!isOn)
                 return
-            const from = winch.place(), { target, over, tip: end, load } = winch
+            const { target, over, tip: end, load } = winch, gear = this.gears?.[winch.isRear ? 1 : 0]
+            // Where the rollers are drawn: the body leans on its springs, the hull of the physics doesn't
+            const from = winch.place()
+            if(gear)
+            {
+                used[winch.isRear ? 1 : 0] = winch
+                gear.mount.updateWorldMatrix(true, false)
+                from.setFromMatrixPosition(gear.mount.matrixWorld)
+            }
             // In a bow to where it is hooked on
             if(isDone)
                 end.copy(target)
@@ -321,17 +401,32 @@ export class WinchView
                 end.lerpVectors(from, target, k)
                 end.y += Math.sin(k * Math.PI) * (0.5 + from.distanceTo(target) * 0.05)
             }
-            const isOver = isDone && winch.isOver, near = isOver ? over : end
-            if(isOver)
+            const isOver = isDone && winch.isOver, near = isOver ? over : end, loose = isDone ? Math.max(0, winch.length - winch.distance) : from.distanceTo(end) * 0.04
+            way.copy(near).sub(from)
+            let start = from
+            // Around the corner of the bumper, not through the car
+            if(winch.isAcross && gear)
             {
-                const behind = over.distanceTo(end), loose = Math.max(0, winch.length - winch.distance)
-                items.push({ key: `${i}a`, from, to: over, length: from.distanceTo(over) + loose, tension: load }, { key: `${i}b`, from: over, to: end, length: behind + 0.02, tension: load })
+                const side = Math.sign(way.dot(this.game.physicalVehicle.sideward)) || 1
+                start = gear.mount.localToWorld(this.corners[i].set(0.02, 0, (winch.isRear ? - side : side) * CORNER))
+                items.push({ key: `${i}c`, from, to: start, length: from.distanceTo(start) + 0.01, tension: Math.max(load, 0.3) })
             }
+            way.copy(isOver ? over : start).sub(end).normalize()
+            // The line ends at the eye of the hook
+            const eye = this.ends[i].copy(end).addScaledVector(way, Math.min(0.37, start.distanceTo(end) * 0.8))
+            if(isOver)
+                items.push({ key: `${i}a`, from: start, to: over, length: start.distanceTo(over) + loose, tension: load }, { key: `${i}b`, from: over, to: eye, length: over.distanceTo(eye) + 0.02, tension: load })
             else
-                items.push({ key: `${i}a`, from, to: end, length: isDone ? winch.length : from.distanceTo(end) * 1.04, tension: load })
-            way.copy(isOver ? over : from).sub(end).normalize()
-            set.hook.position.copy(end).addScaledVector(way, 0.1)
-            set.hook.quaternion.setFromUnitVectors(axis, way)
+                items.push({ key: `${i}a`, from: start, to: eye, length: start.distanceTo(eye) + loose, tension: load })
+            if(gear)
+            {
+                const { hook, drum } = gear
+                hook.parent === scene || scene.add(hook)
+                hook.scale.setScalar(SIZE)
+                hook.position.copy(eye)
+                hook.quaternion.setFromUnitVectors(axis, way)
+                drum.rotation.z = winch.turned
+            }
             set.belt.visible = isDone && !winch.isGround && !winch.vehicle
             set.belt.position.copy(target)
             set.belt.rotation.y = Math.atan2(- way.z, way.x)
@@ -340,15 +435,14 @@ export class WinchView
             // Bends to the car before it comes out
             set.stake.rotation.set(0, Math.atan2(- way.z, way.x), - winch.strain * 0.07 - load * 0.08)
             const chain = this.ropes.chains.get(`${i}a`), middle = chain?.[7]
-            set.cloth.visible = isDone && !!middle && from.distanceTo(near) > 3
+            set.cloth.visible = isDone && !!middle && start.distanceTo(near) > 3
             if(set.cloth.visible)
             {
                 set.cloth.position.copy(middle)
                 set.cloth.rotation.set(0, Math.atan2(- way.z, way.x), Math.asin(clamp(way.y, - 0.9, 0.9)))
             }
-            set.drum.position.copy(from).addScaledVector(vehicle.forward, winch.isRear ? 0.1 : - 0.1)
-            set.drum.quaternion.copy(vehicle.quaternion).multiply(this.turn.setFromAxisAngle(this.up ??= new THREE.Vector3(0, 0, 1), winch.turned))
         })
+        this.gears?.forEach((gear, i) => { used[i] || this.stow(gear) })
         if(items.length || this.wasOn)
             this.ropes.update(items, delta)
         this.wasOn = items.length > 0

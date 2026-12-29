@@ -148,7 +148,7 @@ export class Cycles
         this.absoluteProgress = this.newAbsoluteProgress
 
         // New progress
-        const newProgress = this.absoluteProgress % 1
+        const newProgress = this.turn(this.absoluteProgress % 1)
 
         // Test punctual events
         this.punctualEvents.forEach((punctualEvent) =>
@@ -248,6 +248,12 @@ export class Cycles
                 }
             }
         }
+    }
+
+    // For a cycle that follows something else
+    turn(progress)
+    {
+        return progress
     }
 
     setOverride()

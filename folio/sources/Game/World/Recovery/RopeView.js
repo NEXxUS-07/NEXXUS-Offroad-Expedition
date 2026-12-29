@@ -1,27 +1,34 @@
 import * as THREE from 'three/webgpu'
-import { vec4 } from 'three/tsl'
+import { attribute, color, mix, positionLocal, sin, smoothstep, vec3 } from 'three/tsl'
+import { MeshDefaultMaterial } from '../../Materials/MeshDefaultMaterial.js'
 
 const LINES = 28, PARTS = 14, ROUNDS = 5
-const WIDE = 2                // Seen on a phone too
+const THICK = 0.021                     // Metres from the middle of a line to its outside: the cars are bigger than real ones, and so is this
+const FAR = 0.0014                     // Never thinner than this for each metre from the camera: about a pixel on a phone
 
 /**
- * The same red in every light, and faintly through cars, grass and leaves: it is always clear what hangs on what
+ * A braided line, lit like everything else and hidden by what stands in front of it. "ran" tells each piece how many metres lie before it
+ * and how long it is, so the braid runs on over the joints
  */
 export const makeRope = (game, geometry, count) =>
 {
-    const material = new THREE.MeshBasicNodeMaterial(), through = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false })
-    material.outputNode = vec4(1.5, 0.02, 0.02, 1)
-    through.outputNode = vec4(1.5, 0.03, 0.02, 0.5)
-    const mesh = new THREE.InstancedMesh(geometry, material, count), ghost = new THREE.InstancedMesh(geometry, through, count)
+    geometry = geometry.clone()
+    const ran = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage)
+    geometry.setAttribute('ran', ran)
+    const at = attribute('ran', 'vec2'), along = at.x.add(positionLocal.x.mul(at.y)).mul(95), around = attribute('around', 'float').mul(Math.PI * 4)
+    const braid = smoothstep(- 0.35, 0.5, sin(along.add(around)).mul(sin(along.sub(around)))), tracer = smoothstep(0.93, 0.98, sin(along.mul(0.5).add(around.mul(0.5))))
+    const red = mix(vec3(0.2, 0.012, 0.008), vec3(0.78, 0.05, 0.03), braid)
+    const material = new MeshDefaultMaterial({ colorNode: mix(red, color('#ffb27a'), tracer.mul(0.7)), hasWater: false, hasCoreShadows: true, hasDropShadows: false })
+    const mesh = new THREE.InstancedMesh(geometry, material, count)
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    ghost.instanceMatrix = mesh.instanceMatrix
-    mesh.frustumCulled = ghost.frustumCulled = false
-    ghost.renderOrder = 8
+    mesh.frustumCulled = false
     mesh.visible = false
-    mesh.add(ghost)
     game.scene.add(mesh)
-    return Object.assign(mesh, { ghost })
+    return Object.assign(mesh, { ran })
 }
+
+// How thick a line is drawn at this place
+export const getThickness = (camera, point, thick = 1) => Math.max(THICK * thick, camera.position.distanceTo(point) * FAR)
 
 /**
  * Every rope between two cars, on all devices of the room. A chain of points: it hangs, lies on the ground, swings and gets straight.
@@ -98,19 +105,21 @@ export class RopeView
             }
             chain[0].copy(from)
             chain[PARTS].copy(to)
-            // Thinner under load, thick at the hooks
-            const wide = thick * WIDE * (1 - tension * 0.25)
+            // A little thinner under load
+            let ran = 0
             for(let i = 0; i < PARTS; i++)
             {
                 const way = this.a.subVectors(chain[i + 1], chain[i]), long = Math.max(0.01, way.length())
                 this.turn.setFromUnitVectors(this.axis, way.divideScalar(long))
-                const w = i === 0 || i === PARTS - 1 ? wide * 1.9 : wide
+                const w = getThickness(this.game.view.camera, chain[i], thick * (1 - tension * 0.12))
+                mesh.ran.setXY(count, ran, long)
+                ran += long
                 mesh.setMatrixAt(count++, this.matrix.compose(chain[i], this.turn, this.size.set(long, w, w)))
             }
         }
-        mesh.count = mesh.ghost.count = count
+        mesh.count = count
         mesh.visible = count > 0
         if(count)
-            mesh.instanceMatrix.needsUpdate = true
+            mesh.instanceMatrix.needsUpdate = mesh.ran.needsUpdate = true
     }
 }

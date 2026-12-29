@@ -2,7 +2,24 @@ import assert from 'node:assert/strict'
 import { sharpness } from './sharp.mjs'
 import { back, news, practice, visit } from './expedition.mjs'
 import { open } from './kit.mjs'
-import { brakes, garage } from './standing.mjs'
+import { rules, seen } from './winch.mjs'
+import { atlas, parking } from './atlas.mjs'
+import { damage, damageCars } from './damage.mjs'
+import { winchdrill, winchline } from './winchline.mjs'
+import { alive, current, mud } from './terrain.mjs'
+import { rockfall } from './rockfall.mjs'
+import { events, together } from './events.mjs'
+import { homesky } from './homesky.mjs'
+import { cargo } from './cargo.mjs'
+import { hands } from './hands.mjs'
+import { traction } from './traction.mjs'
+import { crew } from './crew.mjs'
+import { mirrors } from './mirrors.mjs'
+import { cabinWindow } from './window.mjs'
+import { entrance } from './entrance.mjs'
+import { mend } from './mend.mjs'
+import { lamps, names } from './lamps.mjs'
+import { brakes, entry, garage } from './standing.mjs'
 import { early, restore } from './start.mjs'
 import { first, friends, reach } from './friends.mjs'
 import { bank, contacts, grades, normals, slopes } from './ground.mjs'
@@ -14,9 +31,10 @@ import { reverse } from './reverse.mjs'
 import { wildlife } from './wildlife.mjs'
 import { places as waysPlaces, points, split, voices } from './ways.mjs'
 import { laptop as screenLaptop, phone as screenPhone } from './screens.mjs'
-import { cabin, cabinPhone, cabinSounds, cabinWays, cockpit, cockpitMaps, switches } from './cabins.mjs'
+import { cabin, cabinPhone, cabinSounds, cabinWays, cockpit, cockpitMaps, hints as seatHints, switches } from './cabins.mjs'
 import { settings, underbody } from './realism.mjs'
 import { picker } from './picker.mjs'
+import { clear } from './landmarks.mjs'
 import { budget, fallback, lights, maps, water, seat } from './scenery.mjs'
 import { creatures } from './creatures.mjs'
 import { hints, mouseGears } from './hints.mjs'
@@ -1019,7 +1037,7 @@ export const SECTIONS = {
     'result laptop': () => result(false), 'result phone': () => result(true), steady, boxes,
     ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `grades ${car}`, () => grades(car) ], [ `contacts ${car}`, () => contacts(car) ], [ `slopes ${car}`, () => slopes(car) ], [ `bank ${car}`, () => bank(car, { lines: [ - 1.15, 0 ], seeds: [ 1, 2 ] }) ] ])),
     'touch peak': () => touch('peak', [ 1, 3, 5, 10 ]), 'touch amazon': () => touch('amazon'), 'touch redrock': () => touch('redrock'), 'touch safari': () => touch('safari'), quick,
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `cabin ${car}`, () => cabin(car) ], [ `switches ${car}`, () => switches(car) ], [ `cockpit ${car}`, () => cockpit(car) ], [ `cockpit maps ${car}`, () => cockpitMaps(car) ] ])), 'cabin ways': cabinWays, 'cabin phone': cabinPhone, 'cabin sounds laptop': () => cabinSounds(false), 'cabin sounds phone': () => cabinSounds(true),
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `cabin ${car}`, () => cabin(car) ], [ `switches ${car}`, () => switches(car) ], [ `cockpit ${car}`, () => cockpit(car) ], [ `cockpit maps ${car}`, () => cockpitMaps(car) ] ])), 'cabin ways': cabinWays, ...Object.fromEntries([ [ 'ridge', 'safari' ], [ 's70', 'amazon' ], [ 'runner', 'redrock' ], [ 's79', 'peak' ] ].map(([ car, map ]) => [ `seat hints ${car} ${map}`, () => seatHints(car, map) ])), 'cabin phone': cabinPhone, 'cabin sounds laptop': () => cabinSounds(false), 'cabin sounds phone': () => cabinSounds(true),
     lock, winch, recovery, 'convoy panel': convoyPanel, worker, dashboard, memory,
     ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `screen laptop ${car}`, () => screenLaptop(car) ], [ `screen phone ${car}`, () => screenPhone(car) ] ])),
     'faults ride': brokenRide, 'faults files': brokenCabins, 'faults missing': missing, 'panels own': panels, ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map((car, i) => [ `turning ${car}`, () => turning(car, [ 'peak', 'amazon', 'safari', 'redrock' ][i], i % 2 === 1) ])),
@@ -1040,6 +1058,25 @@ export const SECTIONS = {
     'welcome first laptop': () => visit(false), 'welcome first phone': () => visit(true), 'welcome news laptop': () => news(false), 'welcome news phone': () => news(true), 'welcome back laptop': () => back(false), 'welcome back phone': () => back(true),
     'practice peak': () => practice('peak', 'Steep climb'), 'practice redrock': () => practice('redrock', 'Rock slabs', true),
     'start restore laptop': () => restore(false), 'start restore phone': () => restore(true), 'start early laptop': () => early(false), 'start early phone': () => early(true),
+    ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock' ].flatMap(map => [ [ 'ridge', 'runner' ], [ 's70', 's79' ] ].map((cars, i) => [ `winchline ${map} ${i + 1}`, () => winchline(map, cars) ]))), 'winchline practice': () => winchdrill('peak'),
+    ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock' ].map(map => [ `events ${map}`, () => events(map) ])), 'events together': together, 'events phone': () => events('redrock', true),
+    'terrain mud': mud, 'terrain river': current, 'terrain alive': alive,
+    'rockfall peak': () => rockfall('peak'), 'rockfall redrock': () => rockfall('redrock'),
+    ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock' ].map(map => [ `landmarks ${map}`, () => clear(map) ])),
+    'homesky laptop': () => homesky(), 'homesky phone': () => homesky(true),
+    'sounds entrance': entrance,
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `cabin window ${car}`, () => cabinWindow(car) ])),
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `cargo ${car}`, () => cargo(car) ])),
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `cabin hands ${car}`, () => hands(car) ])),
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `traction ${car}`, () => traction(car) ])),
+    ...Object.fromEntries([ 'amazon', 'safari', 'redrock' ].map(map => [ `crew ${map}`, () => crew(map) ])),
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `cabin mirrors ${car}`, () => mirrors(car) ])),
+    'lamps laptop': () => lamps(false), 'lamps phone': () => lamps(true), 'names laptop': () => names(false), 'names phone': () => names(true),
+    'mend laptop': () => mend(false, 'ridge', 'peak'), 'mend phone': () => mend(true, 's79', 'redrock'),
+    'damage laptop': () => damage(false), 'damage phone': () => damage(true), 'damage cars laptop': () => damageCars(false), 'damage cars phone': () => damageCars(true),
+    'atlas laptop': () => atlas(false), 'atlas phone': () => atlas(true), 'parking phone': parking,
+    'winch rules ridge': () => rules('ridge'), 'winch rules s79': () => rules('s79'), 'winch seen ridge': () => seen('ridge', 'peak'), 'winch seen s70': () => seen('s70', 'redrock'), 'winch seen runner': () => seen('runner', 'safari', true), 'winch seen s79': () => seen('s79', 'amazon', true),
+    'standing entry laptop': () => entry(false), 'standing entry phone': () => entry(true),
     'standing garage laptop': () => garage(false), 'standing garage phone': () => garage(true), 'standing brakes peak': () => brakes('peak', 'ridge'), 'standing brakes amazon': () => brakes('amazon', 's70'), 'standing brakes safari': () => brakes('safari', 'runner'), 'standing brakes redrock': () => brakes('redrock', 's79'),
     'sharpness laptop': () => sharpness(false), 'sharpness phone': () => sharpness(true),
     'realism-settings laptop': settings(false), 'realism-settings phone': settings(true),

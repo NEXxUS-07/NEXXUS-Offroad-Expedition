@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
 import { LIGHTHOUSE } from './World/lighthousePlace.js'
-import { color, float, Fn, vec4, positionWorld, vec2, vec3, mix, max, If, frontFacing } from 'three/tsl'
+import { cameraPosition, color, float, Fn, vec4, positionWorld, vec2, vec3, mix, max, If, frontFacing } from 'three/tsl'
 import { uniform } from './utilities/uniform.js'
 
 export class Lighting
@@ -109,19 +109,26 @@ export class Lighting
         this.beamNode = vec3(1, 0.8, 0.46).mul(spot.mul(spot.oneMinus().add(1)).mul(reach).mul(this.beamPower))
     }
 
-    // The lamps of the car: wide and yellow for the fog, or narrow and far. On everything in front of it, like the beams above
+    // The lamps of the car: wide and low for the fog, in its colour, or narrow and far. On everything in front of it, like the beams above
     setLamps()
     {
         this.lampPosition = uniform(new THREE.Vector3())
         this.lampDirection = uniform(new THREE.Vector3(1, 0, 0))
         this.lampWide = uniform(1)
         this.lampPower = uniform(0)
+        this.lampUp = uniform(new THREE.Vector3(0, 1, 0))
+        this.lampFog = uniform(new THREE.Color(1, 0.74, 0.34))
+        this.lampWet = uniform(0)
         const from = positionWorld.sub(this.lampPosition)
         const distance = from.length().max(0.01)
         const across = from.dot(this.lampDirection).div(distance)
         const spot = across.smoothstep(mix(0.9, 0.5, this.lampWide), mix(0.99, 0.95, this.lampWide))
+        // Fog lamps have an edge above: the light stays on the road, and doesn't make the mist in front of the eyes white
+        const low = mix(float(1), from.dot(this.lampUp).div(distance).smoothstep(0.14, - 0.02), this.lampWide)
+        // A wet road throws a little of it on, seen flat along the ground
+        const flat = positionWorld.sub(cameraPosition).normalize().y.abs().oneMinus(), wet = flat.mul(flat).mul(this.lampWet).mul(0.7).add(1)
         const reach = distance.div(mix(58, 24, this.lampWide)).oneMinus().clamp(0, 1)
-        this.beamNode = this.beamNode.add(mix(vec3(1, 0.94, 0.8), vec3(1, 0.74, 0.34), this.lampWide).mul(spot.mul(reach).mul(reach).mul(this.lampPower)))
+        this.beamNode = this.beamNode.add(mix(vec3(1, 0.94, 0.8), this.lampFog, this.lampWide).mul(spot.mul(low).mul(wet).mul(reach).mul(reach).mul(this.lampPower)))
     }
 
     setNodes()

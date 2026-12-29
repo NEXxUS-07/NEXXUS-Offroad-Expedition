@@ -1,5 +1,7 @@
+import { reload } from '../../data/cargo.js'
 import { CAR_GROUP } from '../Party/Bumpers.js'
 import { getForce, press, release, warm } from '../../data/brakes.js'
+import { CELL, getMost, getPress, getSlick, RutField } from '../../data/ruts.js'
 import { Soil } from '../../data/soil.js'
 import { getHit, getTilt, isNumber } from '../../data/touch.js'
 import * as THREE from 'three/webgpu'
@@ -16,7 +18,6 @@ const ABOVE = 0.45                              // The rays begin this far over 
 const SAG = 0.25                                // How far the springs give under the weight, if the car says nothing else
 const EDGE = 0.05                              // Metres a spring may be shorter from one step to the next without the wheel having moved
 const TRAVEL = { up: 0.36, down: 0.3 }          // From where it stands
-const CELL = 0.3, RUTS = 9000
 const SOLID = 0xffff << 16 | 0xffff & ~ CAR_GROUP          // For the rays of the wheels: no tyre climbs on the car of a friend
 const LANES = [ [ 2, 1 ], [ 6, - 1 ], [ 2, - 1 ], [ 6, 1 ], [ 4, 1, true ], [ 4, - 1, true ] ], TREAD = 0.15     // Rays at the edges of the tread, for what stands between the lanes
 const STOP = 0.25, FREE = 0.145                 // Up from where it stands: here it is at the rubber. Less than "free" ends a strike
@@ -54,7 +55,7 @@ export class CarPhysics
         this.back = new THREE.Quaternion()
         this.middle = vector()
         this.real = new THREE.Quaternion()
-        this.ruts = new Map()
+        this.ruts = new RutField()
         this.soil = new Soil()
         this.lengths = RAYS.map(() => 0)
         this.drops = RAYS.map(() => 0)
@@ -80,6 +81,7 @@ export class CarPhysics
             Object.assign(wheel, { spin: 0, slip: 0, load: 0, rate: 0, sink: 0, rut: 0, hold: 0, shear: 1, wet: 0, length: 0.9, last: 0.9, ease: 1, inContact: false, isStruck: true, bottom: false, body: null, on: null, base: null, ground: null })
             isClean && Object.assign(wheel, { clog: 0, damp: 0, hot: 0 })
         }
+        this.isPut = true           // The ground of the new place comes with the first step
         this.strikes.length = 0
         this.water = null
         this.depth = 0
@@ -114,8 +116,26 @@ export class CarPhysics
         this.inertia = { x: INERTIA.x * k, y: INERTIA.y * k, z: INERTIA.z * k }
         body.collider(0).setMassProperties(isOn ? mass : 2.5, isOn ? this.balance : { x: 0, y: - 0.5, z: 0 }, isOn ? this.inertia : { x: 1, y: 1, z: 1 }, { x: 0, y: 0, z: 0, w: 1 })
         body.recomputeMassPropertiesFromColliders()
+        this.built = { mass, middle: this.balance, inertia: this.inertia }
+        this.isBuilt = isOn
         isOn || body.setGravityScale(1, true)
         this.reset()
+    }
+
+    /**
+     * Another load on the way: the springs stay what they are, so the car stands lower or higher. Only the weight changes, no speed: what
+     * is taken off takes its own share of the movement with it
+     */
+    carry(was, now)
+    {
+        if(!this.isBuilt)
+            return
+        const { mass, middle, inertia } = reload(this.built, was, now), { body } = this.vehicle.chassis.physical
+        if(!(mass > this.built.mass * 0.5) || !Object.values(inertia).every(value => value > 0))
+            return
+        this.inertia = inertia
+        body.collider(0).setMassProperties(mass, middle, inertia, { x: 0, y: 0, z: 0, w: 1 })
+        body.recomputeMassPropertiesFromColliders()
     }
 
     /**
@@ -123,11 +143,7 @@ export class CarPhysics
      */
     getRut(x, z)
     {
-        if(!this.ruts.size)
-            return 0
-        const u = x / CELL, w = z / CELL, i = Math.floor(u), k = Math.floor(w), a = u - i, b = w - k
-        const at = (p, q) => this.ruts.get(p * 65536 + q) ?? 0
-        return lerp(lerp(at(i, k), at(i + 1, k), a), lerp(at(i, k + 1), at(i + 1, k + 1), a), b)
+        return this.ruts.getDepth(x, z)
     }
 
     press(x, z, amount, most)
@@ -136,15 +152,14 @@ export class CarPhysics
         for(let p = - 1; p < 2; p++)
             for(let q = - 1; q < 2; q++)
             {
-                const key = (i + p) * 65536 + k + q, was = this.ruts.get(key) ?? 0
+                const key = (i + p) * 65536 + k + q, was = this.ruts.at(i + p, k + q)
                 const now = Math.min(Math.max(was, most), was + amount * (p || q ? p && q ? 0.35 : 0.6 : 1))
                 if(now > was)
                 {
-                    this.ruts.set(key, now)
+                    this.ruts.put(i + p, k + q, now)
                     this.pressed.set(key, now)
                 }
             }
-        this.wash()
     }
 
     getCell({ x, z })
@@ -157,18 +172,6 @@ export class CarPhysics
     {
         this.ruts.clear()
         this.soil.clear()
-    }
-
-    // The oldest are washed out
-    wash()
-    {
-        if(this.ruts.size > RUTS)
-            for(const key of this.ruts.keys())
-            {
-                this.ruts.delete(key)
-                if(this.ruts.size < RUTS * 0.95)
-                    break
-            }
     }
 
     addImpulse(x, y, z, arm)
@@ -321,7 +324,8 @@ export class CarPhysics
         // push nobody made, and threw a car over that backed into it
         wheel.point.copy(hub).addScaledVector(up, - Math.max(0, now) - radius * down).addScaledVector(ahead, out * radius)
         const closing = Math.max(0, - this.getSpeed(wheel.arm.copy(wheel.point).sub(this.middle), wheel.normal)) / Math.max(0.35, wheel.normal.dot(up))
-        const least = Math.min(wheel.length, rest) - EDGE - closing * this.time
+        // A car that is held, in the garage, doesn't come down at all
+        const least = this.isFree ? Math.min(wheel.length, rest) - EDGE - closing * this.time : now
         // A number that is none ends here, it would stay in the spring
         wheel.length = least > now ? least : now
         const deep = Math.max(0, wheel.length) + radius * down
@@ -431,6 +435,7 @@ export class CarPhysics
                 body.collider(i).setFriction(isDug ? 2 : 0.4)
         }
         const mass = this.mass = body.mass(), weight = mass * GRAVITY, radius = settings.radius
+        this.isFree = body.isDynamic()
         this.quaternion = vehicle.quaternion
         this.back.copy(vehicle.quaternion).invert()
         this.speed.copy(body.linvel())
@@ -462,6 +467,11 @@ export class CarPhysics
             wheel.turn = wheel.isFront ? Math.atan(bend * long / (1 + bend * base.z)) : 0
             wheel.ahead.copy(forward).multiplyScalar(Math.cos(wheel.turn)).addScaledVector(sideward, - Math.sin(wheel.turn))
         })
+        if(this.isPut)
+        {
+            this.isPut = false
+            this.game.world.trail?.bed?.stand(position)
+        }
         this.soak(drive)
         // First what lies there along the way, then what the tyre really touches, then what that holds
         items.forEach((wheel, i) =>
@@ -470,10 +480,10 @@ export class CarPhysics
             this.feel(wheel, radius, soft)
             wheel.ground = drive.getGround(wheel)
             // What was driven here before
-            const soil = wheel.inContact && wheel.ground.deep > 0.05 ? this.soil.feel(this.getCell(wheel.point), drive.rain ?? 0) : null
+            const soil = wheel.inContact && wheel.ground.deep > 0.05 ? this.soil.feel(this.getCell(wheel.point), drive.rain ?? 0) : null, pool = soil ? getSlick(wheel.rut, soil.water) : 0
             if(soil)
             {
-                wheel.ground.grip *= soil.grip
+                wheel.ground.grip *= soil.grip * (1 - pool)
                 wheel.ground.resist *= soil.resist
             }
             wheel.inContact && inContact++
@@ -481,7 +491,8 @@ export class CarPhysics
 
         for(const wheel of items)
         {
-            const carries = weight * wheel.part
+            // Built for the car as it is at the start: with more on it a spring gives more
+            const carries = (this.isBuilt ? this.built.mass : mass) * GRAVITY * wheel.part
             wheel.stiff = carries / wheel.sag
             wheel.critical = 2 * Math.sqrt(wheel.stiff * mass * wheel.part) * wheel.shock
             wheel.harder = carries * wheel.firm
@@ -545,7 +556,8 @@ export class CarPhysics
                     wheel.load = 0
                     continue
                 }
-                const { move } = wheel, rate = wheel.rate = (this.getSpeed(wheel.arm, wheel.normal) - (wheel.body ? move.dot(wheel.normal) : 0)) * wheel.room
+                // Held, it stands: what it would fall in one image is another height for each length of an image
+                const { move } = wheel, rate = wheel.rate = this.isFree ? (this.getSpeed(wheel.arm, wheel.normal) - (wheel.body ? move.dot(wheel.normal) : 0)) * wheel.room : 0
                 wheel.length += rate * h
                 const squeeze = wheel.rest - wheel.length
                 if(squeeze <= 0)
@@ -675,13 +687,14 @@ export class CarPhysics
                 continue
             }
             held++
-            this.isMoving && ground.deep > 0.3 && !wheel.isFront && game.world.trail.marks?.add(i, point, this.quaternion, wheel.sink, ground)
-            const load = wheel.load / weight * 4, pressed = ground.deep * lerp(0.05, 0.13, clamp((drive.psi - 8) / 20, 0, 1)) * Math.min(1.6, load)
+            this.isMoving && ground.deep > 0.3 && ground.kind !== 'water' && game.world.trail.marks?.add(i, point, this.quaternion, wheel.sink, ground)
             wheel.sink = wheel.rut
             if(ground.deep > 0.05)
-                this.isMoving && this.soil.roll(this.getCell(point), time / 2, { load, slip: wheel.slip, speed: Math.abs(wheel.spin) * 2, deep: ground.deep, rain: drive.rain ?? 0 })
-            if(ground.deep > 0.05)
-                this.press(point.x, point.z, (Math.max(0, pressed - wheel.rut) * 3 + ground.deep * wheel.slip * Math.min(1.5, load) * 0.22) * time, ground.deep * 0.34)
+            {
+                const load = wheel.load / weight * 4, { slip } = wheel, speed = Math.abs(wheel.spin), rain = drive.rain ?? 0
+                const cell = this.isMoving ? this.soil.roll(this.getCell(point), time / 2, { load, slip, speed: speed * 2, deep: ground.deep, rain }) : null
+                this.press(point.x, point.z, getPress({ deep: ground.deep, load, slip, psi: drive.psi, wet: cell?.water ?? rain, speed, was: wheel.rut }) * time, getMost(ground.deep))
+            }
         }
         this.slip = slipping / 4
         this.share = most > 0 ? Math.min(1, given / steps / most) : 0

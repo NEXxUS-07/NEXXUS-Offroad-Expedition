@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Game } from '../Game.js'
 import { Warmup } from '../Warmup.js'
 import { withTint } from '../Worlds/Worlds.js'
+import { Crew } from './Crew.js'
+import { CAMPS, getGate } from './Landmarks.js'
 import { part, box, tube } from './Props.js'
 import { MAPS } from '../../data/offroad.js'
 
@@ -23,6 +25,8 @@ export class TrailGates
         this.game = Game.getInstance()
         this.trail = trail
         this.items = []
+        this.camps = []
+        this.crew = new Crew(this.game)
         this.last = new THREE.Vector3()
         this.zone = null
         this.isAsked = false
@@ -66,6 +70,16 @@ export class TrailGates
         })
     }
 
+    // In the river or a pool of this map, or hardly above it
+    isWet(name, x, z)
+    {
+        const { river, pools } = this.trail.maps[name].data, origin = this.game.worlds?.getLand(name)?.origin
+        if(!origin || !river && !pools)
+            return false
+        const u = origin.x - x, w = origin.z - z, ground = this.game.terrain.getHeight(x, z) - origin.y
+        return river ? river.some(([ a, b, y ]) => (a - u) ** 2 + (b - w) ** 2 < 144 && ground < y + 0.45) : pools.some(([ a, b, y, radius ]) => (a - u) ** 2 + (b - w) ** 2 < (radius + 4) ** 2 && ground < y + 0.45)
+    }
+
     // Once per map, before its first race
     build(name)
     {
@@ -80,35 +94,38 @@ export class TrailGates
         }
         stages.forEach((stage, i) =>
         {
-            const metres = i ? stage.from + 1 : 22
-            const place = trail.getPlace(metres), left = trail.getPlace(metres, - 4.6), right = trail.getPlace(metres, 4.6)
-            const low = [ left, right ].map(({ x, z }) => terrain.getHeight(x, z) - place.y)
-            // Only the wheels drive through: the posts stand beside the road, as deep as the ground there
-            const legs = low.map((y, k) => { const foot = Math.max(- 5, Math.min(2.6, y)) - 0.5; return tube(0.16, 0.2, 5.9 - foot, 7, POST, [ (k * 2 - 1) * 4.6, (5.9 + foot) / 2, 0 ]) })
-            const mesh = this.getMesh([ ...legs, ...this.getBeam(9.6, 5.9, 0.3).map(piece => piece.translate(- 4.8, 0, 0)), box(5.4, 1.15, 0.16, '#1d1721', [ 0, 6.65, 0 ]) ])
+            // The name of a land hangs over its start, see setEnd() there
+            if(!i && name !== 'peak')
+                return
+            const place = trail.getPlace(i ? getGate(name, stage.from) : 22), mesh = new THREE.Group()
             mesh.position.set(place.x, place.y, place.z)
             mesh.rotation.y = place.angle - Math.PI / 2
+            this.game.scene.add(mesh)
             const plate = this.getPlate(i + 1, stage.name)
             plate.position.set(0, 6.65, 0.1)
             mesh.add(plate)
             add(mesh, place.x, place.z)
             this.items.at(- 1).isGate = true
         })
-        trail.map.checks.forEach((metres, i) =>
+        const own = CAMPS[name]
+        ;(own ?? trail.map.checks.map(metres => [ metres ])).forEach(([ metres, across ], i) =>
         {
-            // The side with a flat place
-            const road = trail.getPlace(metres + 3)
-            const spot = [ - 8, 8, - 7, 7 ].map(side => { const place = trail.getPlace(metres + 3, side), h = (dx, dz) => terrain.getHeight(place.x + dx, place.z + dz); return { ...place, h: h(0, 0), rough: Math.max(...[ [ 2, 0 ], [ - 2, 0 ], [ 0, 2 ], [ 0, - 2 ] ].map(([ dx, dz ]) => Math.abs(h(dx, dz) - h(0, 0)))) + Math.abs(h(0, 0) - road.y) * 0.5 } }).sort((a, b) => a.rough - b.rough)[0]
-            if(spot.rough > 1.3)
+            // The side with a flat place. Water is flat as well: then a little further along the trail, on the bank
+            const get = (along, side) =>
+            {
+                const road = trail.getPlace(metres + along), place = trail.getPlace(metres + along, side), h = (dx, dz) => terrain.getHeight(place.x + dx, place.z + dz)
+                const steps = [ [ 2, 0 ], [ - 2, 0 ], [ 0, 2 ], [ 0, - 2 ] ], isWet = [ [ 0, 0 ], ...steps ].some(([ dx, dz ]) => this.isWet(name, place.x + dx * 1.6, place.z + dz * 1.6))
+                return { ...place, h: h(0, 0), isWet, rough: Math.max(...steps.map(([ dx, dz ]) => Math.abs(h(dx, dz) - h(0, 0)))) + Math.abs(h(0, 0) - road.y) * 0.5 }
+            }
+            const pick = (list) => list.filter(({ isWet }) => !isWet).sort((a, b) => a.rough - b.rough)[0], near = [ - 8, 8, - 7, 7 ].map(side => get(3, side))
+            const spot = own ? get(0, across) : near.some(({ isWet }) => isWet) && !(pick(near)?.rough < 0.6) ? pick([ ...near, ...[ - 21, - 15, - 9, 9, 15, 21 ].flatMap(along => [ - 8.5, 8.5, - 7.5, 7.5 ].map(side => get(along, side))) ]) : pick(near)
+            if(!spot)
                 return
-            const cloth = [ '#e8a322', '#c9462f', '#2f7a78' ][i % 3]
-            const wall = (side) => part(new THREE.BoxGeometry(2.6, 0.06, 1.9), cloth, [ - 0.8, 0.72, side * 0.62 ], [ side * 1.02, 0, 0 ])
-            const mesh = this.getMesh([
-                wall(1), wall(- 1), box(2.5, 0.08, 2.3, '#5a4a52', [ - 0.8, 0.02, 0 ]),
-                ...[ 0, 1, 2, 3, 4, 5, 6 ].map(k => part(new THREE.DodecahedronGeometry(0.17), '#8a8290', [ 1.9 + Math.cos(k * 0.9) * 0.55, 0.08, Math.sin(k * 0.9) * 0.55 ])),
-                ...[ 0, 1, 2 ].map(k => part(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 6), '#6a4028', [ 1.9, 0.16, 0 ], [ Math.PI / 2, 0, k * 1.05 ])),
-                box(0.7, 0.4, 0.4, '#3f6b8a', [ 0.9, 0.2, 1.3 ])
-            ])
+            if(!own && spot.rough > 1.3)
+                return
+            // Landmarks.js puts the tent and the log around the fire
+            const mesh = new THREE.Group()
+            this.game.scene.add(mesh)
             const fire = this.getMesh([ part(new THREE.ConeGeometry(0.3, 0.9, 6), '#ff7a1a', [ 0, 0.5, 0 ]), part(new THREE.ConeGeometry(0.18, 0.6, 5), '#ffd24a', [ 0.05, 0.42, 0.14 ]) ], 2.2)
             fire.castShadow = false
             fire.position.x = 1.9
@@ -117,6 +134,7 @@ export class TrailGates
             mesh.rotation.y = spot.angle + (i % 2 ? 0.5 : - 0.4)
             add(mesh, spot.x, spot.z)
             this.items.at(- 1).fire = fire
+            this.camps.push(this.items.at(- 1))
         })
         new Warmup().draw(meshes)
     }
@@ -216,5 +234,6 @@ export class TrailGates
             if(fire && mesh.visible)
                 fire.scale.set(1, 0.85 + Math.sin(ticker.elapsed * 13 + x) * 0.16 + Math.sin(ticker.elapsed * 7.3) * 0.1, 1)
         }
+        this.crew.update(delta, this.camps)
     }
 }
