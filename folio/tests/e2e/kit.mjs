@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { getPage } from '../../scripts/page.mjs'
+import { getFolder, getName } from './failures.mjs'
 
 export const FOLIO = path.join(path.dirname(new URL(import.meta.url).pathname), '../..'), SITE = path.join(FOLIO, '..'), BUILD = process.env.BUILD ?? path.join(FOLIO, 'dist-test')     // BUILD: another version, to compare
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml', wasm: 'application/wasm', woff2: 'font/woff2', mp3: 'audio/mpeg' }
@@ -14,19 +15,47 @@ export const getPlaywright = async () =>
     catch { return createRequire(path.join(execSync('npm root -g').toString().trim(), 'x.js'))('playwright') }
 }
 
+// What goes on in the browsers of this section: the steps of the test, and every word of the consoles, for failures.mjs
+const start = Date.now(), contexts = [], stages = [], said = []
+const getTime = () => Number(((Date.now() - start) / 1000).toFixed(1))
+export const stage = (name) => { stages.push({ at: getTime(), name }) }
+
 // TRACE=failures: what a section did is kept in folio/failures when it fails, for "npx playwright show-trace"
-const traced = []
 export const trace = async (context) =>
 {
-    if(!process.env.TRACE)
-        return
-    await context.tracing.start({ snapshots: false, screenshots: true, sources: true })
-    traced.push(context)
+    const browser = contexts.push(context) - 1, say = (kind, text, where) => { said.push({ at: getTime(), browser, kind, text, where }) }
+    context.on('console', (message) => { const { url, lineNumber } = message.location(); say(message.type(), message.text(), url && `${url}:${lineNumber}`) })
+    context.on('weberror', (error) => { say('page', error.error().stack ?? String(error.error())) })
+    context.on('requestfailed', (request) => { say('request', `${request.url()} ${request.failure()?.errorText}`) })
+    if(process.env.TRACE)
+        await context.tracing.start({ snapshots: false, screenshots: true, sources: true })
 }
 export const saveTraces = async (name) =>
 {
-    for(const [ i, context ] of traced.entries())
-        await context.tracing.stop({ path: path.join(FOLIO, 'failures', `${name.replace(/\W+/g, '-')}-${i}.zip`) }).catch(error => console.log(`No trace: ${error.message}`))
+    if(process.env.TRACE)
+        for(const [ i, context ] of contexts.entries())
+            await context.tracing.stop({ path: path.join(getFolder(), `${getName(name)}-${i}.zip`) }).catch(error => console.log(`No trace: ${error.message}`))
+}
+
+// How far each page came. One that hangs doesn't answer: that is an answer too
+const LATE = 10000
+export const describe = async () =>
+{
+    const pages = await Promise.all(contexts.flatMap((context, browser) => context.pages().map(async (page) =>
+    {
+        const state = await Promise.race([ new Promise(resolve => setTimeout(resolve, LATE, `No answer in ${LATE} ms`)), page.evaluate(() =>
+        {
+            const { game } = window, { run, arrival, truck, metres } = game?.world?.trail ?? {}, { worlds } = game ?? {}
+            return {
+                size: [ innerWidth, innerHeight, devicePixelRatio ], focus: document.activeElement?.className || document.activeElement?.tagName, page: document.documentElement.className, clock: performance.now(),
+                game: game && { reveal: game.reveal?.step, isReady: game.warmup?.isReady, warmup: game.warmup?.progress, ticker: game.ticker?.last, view: game.view?.chase?.carView, car: truck?.name, metres, position: game.physicalVehicle?.position && { ...game.physicalVehicle.position } },
+                drive: run && { state: run.state, map: run.map, mode: run.mode, stage: run.stage, left: run.left, time: run.time }, isArriving: arrival?.isOn,
+                world: worlds && { name: worlds.current?.item?.name, isMoving: worlds.isMoving, canMove: worlds.canMove }
+            }
+        }).catch(error => String(error)) ])
+        return { browser, url: page.url(), state }
+    })))
+    return { stage: stages.at(- 1)?.name, stages, pages, console: said }
 }
 
 export const getFile = (name) =>
@@ -42,11 +71,11 @@ export const getFile = (name) =>
 /**
  * "isDrawn": pictures are really drawn. Without a graphics chip that takes most of the time, so only what is looked at is
  */
-export const open = async ({ isPhone = false, width = 640, height = 360, address = '/', isGame = true, isDrawn = false, hash = '#skip-webgl', block = null, settings = null, memory = null, scale = 1, isStart = false } = {}) =>
+export const open = async ({ isPhone = false, width = 640, height = 360, address = '/', isGame = true, isDrawn = false, hash = '#skip-webgl', block = null, settings = null, memory = null, scale = 1, isStart = false, isUpright = false } = {}) =>
 {
     const { chromium, devices } = await getPlaywright()
     const browser = await chromium.launch({ args: [ '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc', '--enable-precise-memory-info' ] })
-    const context = await browser.newContext({ serviceWorkers: 'block', ...isPhone ? { ...devices['Pixel 7 landscape'], deviceScaleFactor: scale } : { viewport: { width, height }, deviceScaleFactor: scale } })
+    const context = await browser.newContext({ serviceWorkers: 'block', ...isPhone ? { ...devices[isUpright ? 'Pixel 7' : 'Pixel 7 landscape'], deviceScaleFactor: scale } : { viewport: { width, height }, deviceScaleFactor: scale } })
     await trace(context)
     const page = await context.newPage(), problems = []
     page.setDefaultTimeout(60000)
@@ -75,7 +104,16 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
             problems.push(`missing: ${url.pathname}`)
         return route.fulfill(file ?? { status: 404 })
     })
+    stage(`open ${address}`)
     const kit = { browser, page, problems, run: (what, value) => page.evaluate(what, value) }
+    // The phone in the hand is turned: the size, and the word of the browser for it
+    let cdp = null
+    kit.turn = async (width, height, isFlipped = false) =>
+    {
+        cdp ??= await context.newCDPSession(page)
+        const type = `${width > height ? 'landscape' : 'portrait'}${isFlipped ? 'Secondary' : 'Primary'}`
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true, screenOrientation: { type, angle: (width > height ? 90 : 0) + (isFlipped ? 180 : 0) } })
+    }
     await page.goto(`https://game.test${address}${isGame ? hash : ''}`)
     if(!isGame)
         return kit
@@ -86,6 +124,7 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     {
         throw new Error(`The game did not start: ${JSON.stringify(await page.evaluate(() => ({ step: window.game?.reveal?.step ?? null, warmup: window.game?.warmup?.progress ?? null, isReady: window.game?.warmup?.isReady ?? null })))}. ${problems.slice(0, 3).join(' | ')} ${error.message}`)
     })
+    stage('ready')
     // As it is after the first seconds, unless they are what is looked at
     isStart || await kit.run(() => { game.start?.finish() })
     if(!isDrawn)
@@ -160,11 +199,15 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     })
     kit.trail = async (map, options = {}) =>
     {
+        const name = [ map, options.car ].filter(Boolean).join(' ')
+        stage(`${name}: may start`)
         await page.waitForFunction(() => game.worlds.canMove)
-        await kit.run(([ map, options ]) => game.world.trail.start({ map, stage: 4, mode: 'explore', ...options }), [ map, options ])
+        stage(`${name}: on the way`)
+        await kit.run(([ map, options ]) => game.world.trail.start({ map, mode: 'explore', ...options }), [ map, options ])
         // The countdown goes by the clock on the wall, and a computer without a graphics chip draws one image in it a second or slower. Where the
         // images are real nobody looks at it: straight to the start
         await page.waitForFunction((isDrawn) => { const { run } = game.world.trail; if(isDrawn && run?.state === 'countdown') run.left = Math.min(run.left, 0.01); return run?.state === 'running' }, isDrawn)
+        stage(`${name}: drives`)
     }
     return kit
 }

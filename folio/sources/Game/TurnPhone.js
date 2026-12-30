@@ -2,30 +2,31 @@ import { Game } from './Game.js'
 
 /**
  * The game fills the screen, on laptops and phones. Browsers only allow that after a click, a key, a touch or a real turn of
- * the phone, so the first one of them does it. iPhones don't allow it at all, except for a page saved on the home screen.
- * Phones are also asked to be turned, for two seconds.
+ * the phone, so the first one of them does it, once: whoever leaves the full screen comes back with the button only.
+ * iPhones don't allow it at all, except for a page saved on the home screen.
+ *
+ * Phones and tablets are played sideways, everywhere. Upright there is a screen over all of it that says so, and the game waits as
+ * it does for a page in the background: no image, no physics, no clock. With friends it goes on, without a hand on the controls.
  */
-const HINT = 2000
 export class TurnPhone
 {
     constructor()
     {
         this.game = Game.getInstance()
-        this.isPhone = this.game.quality.isMobile
+        // Whatever is held in the hands. A laptop with a touch screen is not
+        this.isPhone = this.game.quality.isMobile || matchMedia('(hover: none) and (pointer: coarse)').matches
         this.root = document.documentElement
-        this.element = this.game.domElement.querySelector('.js-turn')
+        this.element = document.querySelector('.js-turn')
         this.trigger = this.game.domElement.querySelector('.js-screen-trigger')
         this.isApp = !!navigator.standalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches
         this.canFill = !this.isApp && !!(this.root.requestFullscreen || this.root.webkitRequestFullscreen) && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? true)
-        this.sideways = matchMedia('(orientation: landscape)')
+        this.portrait = matchMedia('(orientation: portrait)')
         this.isWanted = this.canFill
-        this.isLocked = false
+        this.isUpright = false
+        this.isWaiting = false      // After a turn: until the gas was let go once
 
         if(this.isPhone)
-        {
-            this.setHint()
             this.setTurn()
-        }
         if(this.canFill)
             this.setFill()
     }
@@ -35,41 +36,71 @@ export class TurnPhone
         return !!(document.fullscreenElement || document.webkitFullscreenElement)
     }
 
-    setHint()
+    // The game stands still. Not while it is still loading, and never for the others in a room
+    get isHeld()
     {
-        const go = this.element.querySelector('.js-turn-go')
-        if(!this.canFill)
+        const { reveal, warmup, party } = this.game
+        return this.isUpright && reveal?.step >= 2 && !!warmup?.isReady && !party?.isOn
+    }
+
+    // Nobody drives upright, and what was still pressed after the turn counts only once it was let go
+    keeps(isPressed)
+    {
+        if(!this.isUpright && this.isWaiting)
+            this.isWaiting = isPressed
+        return this.isUpright || this.isWaiting
+    }
+
+    setTurn()
+    {
+        this.root.classList.add('is-phone')
+        this.canFill || this.isApp || (this.element.querySelector('.js-turn-tip').hidden = false)
+        const turned = () =>
         {
-            go.remove()
-            this.element.querySelector('.js-turn-text').textContent = this.isApp ?
-                'You see more of the road that way.' :
-                'Full screen: tap Share, then "Add to Home Screen".'
+            this.follow()
+            // A turn of the phone counts as a permission only inside this event
+            if(!this.isUpright && this.isWanted && !this.isFull)
+                this.fill()
         }
-        go.addEventListener('click', async () =>
-        {
-            this.hide()
-            await this.fill(true)
-        })
-        this.element.querySelector('.js-turn-stay').addEventListener('click', () => { this.isUpright = true; this.hide() })
-        this.ask()
+        screen.orientation?.addEventListener?.('change', turned)
+        this.portrait.addEventListener ? this.portrait.addEventListener('change', turned) : this.portrait.addListener(turned)
+        addEventListener('resize', () => { this.follow() })
+        // Back from another page, still upright: it stays silent
+        addEventListener('focus', () => { setTimeout(() => { this.isHeld && dispatchEvent(new Event('blur')) }) })
+        // A key says again and again that it is down: after a turn only a new press counts, and upright none
+        addEventListener('keydown', (event) => { this.isUpright || this.isRepeating && event.repeat ? event.stopImmediatePropagation() : this.isRepeating = false }, true)
+        // Two fingers belong to the camera of the game, not to the page
+        document.addEventListener('gesturestart', (event) => { event.preventDefault() })
+        // Saved on the home screen it is full already: only locked
+        this.isApp && addEventListener('pointerup', () => { this.lock() }, { capture: true, once: true })
+        this.follow()
     }
 
-    // Says it, and goes again by itself
-    ask()
+    follow()
     {
-        if(this.sideways.matches)
+        const isUpright = this.portrait.matches
+        if(isUpright === this.isUpright)
             return
-        this.element.classList.add('is-visible')
-        clearTimeout(this.timer)
-        this.timer = setTimeout(() => { this.hide() }, HINT)
+        this.isUpright = isUpright
+        this.root.classList.toggle('is-upright', isUpright)
+        this.game.domElement.inert = isUpright
+        if(isUpright)
+        {
+            document.activeElement?.blur?.()
+            // As if another window came: all hands off, and quiet
+            dispatchEvent(new Event('blur'))
+            this.game.party?.isOn && dispatchEvent(new Event('focus'))
+        }
+        else
+        {
+            this.isWaiting = this.isRepeating = true
+            document.hidden || dispatchEvent(new Event('focus'))
+            // Some browsers say the new size late: ask again when it is there
+            requestAnimationFrame(() => { dispatchEvent(new Event('resize')) })
+        }
     }
 
-    hide()
-    {
-        this.element.classList.remove('is-visible')
-    }
-
-    async fill(isTurning = false)
+    async fill()
     {
         try
         {
@@ -79,70 +110,29 @@ export class TurnPhone
         }
         catch(error) { return }     // Not allowed now: the next touch tries again
 
-        if(!this.isPhone)
-        {
-            // Escape closes panels in the game. Held down it still leaves the full screen
-            navigator.keyboard?.lock?.([ 'Escape' ]).catch((error) => { console.info('Escape leaves the full screen here', error.name) })
-            return
-        }
-
-        // Sideways it stays sideways: a ride leans the phone, and must not turn the picture
-        if(!isTurning && !this.sideways.matches)
-            return
-        try
-        {
-            await screen.orientation.lock('landscape')
-            this.isLocked = true
-        }
-        catch(error) {}             // The phone has to be turned by hand
+        if(this.isPhone)
+            return this.lock()
+        // Escape closes panels in the game. Held down it still leaves the full screen
+        navigator.keyboard?.lock?.([ 'Escape' ]).catch((error) => { console.info('Escape leaves the full screen here', error.name) })
     }
 
-    // A game begins, out of a tap: sideways, on the full screen and locked. Where the browser doesn't allow it the hint asks for it
-    async play()
+    // Both ways sideways. Where the browser can't the phone is turned by hand
+    async lock()
     {
-        if(!this.isPhone)
-            return this.isWanted ? this.fill() : null
-        if(this.canFill)
-            await this.fill(true)
-        else if(this.isApp)
-            await screen.orientation?.lock?.('landscape').catch(() => {})
-        if(!this.sideways.matches)
-            setTimeout(() => { this.ask() }, 400)
+        try { await screen.orientation.lock('landscape') } catch(error) {}
+    }
+
+    // A game begins, out of a tap
+    play()
+    {
+        return this.isWanted && !this.isFull ? this.fill() : null
     }
 
     leave()
     {
-        this.isLeaving = this.isFull
         this.isWanted = false
-        if(this.isLocked)
-            screen.orientation.unlock()
-        this.isLocked = false
         if(this.isFull)
             (document.exitFullscreen ?? document.webkitExitFullscreen).call(document)
-    }
-
-    setTurn()
-    {
-        const turned = () =>
-        {
-            if(this.sideways.matches)
-            {
-                this.hide()
-                if(this.canFill && !this.isFull)
-                {
-                    this.isWanted = true
-                    this.fill()
-                }
-            }
-        }
-
-        // A turn of the phone counts as a permission only inside this event
-        if(screen.orientation?.addEventListener)
-            screen.orientation.addEventListener('change', turned)
-        else
-            this.sideways.addEventListener?.('change', turned)
-        // Without the event above, the hint still has to go
-        this.sideways.addEventListener?.('change', () => { if(this.sideways.matches) this.hide() })
     }
 
     setFill()
@@ -150,9 +140,9 @@ export class TurnPhone
         const first = ({ target, key }) =>
         {
             // Links open another page, and the button does it itself
-            if(!this.isWanted || this.isFull || key === 'Escape' || target?.closest?.('a[href], .js-screen-trigger, .js-turn'))
+            if(!this.isWanted || this.isFull || key === 'Escape' || target?.closest?.('a[href], .js-screen-trigger'))
                 return
-            this.fill(this.isPhone && !this.isUpright)
+            this.fill()
         }
         addEventListener('pointerup', first, true)
         addEventListener('keydown', first, true)
@@ -161,23 +151,13 @@ export class TurnPhone
         {
             this.trigger.classList.toggle('is-active', this.isFull)
             this.trigger.setAttribute('aria-pressed', this.isFull)
-            if(this.isFull)
-                return
-            this.isLocked = false
-            // Pushed out by a message or a gesture in the middle of a trail: the next touch brings it back
-            this.isWanted = this.isPhone && !this.isLeaving && !!this.game.world?.trail?.run
-            this.isLeaving = false
+            // Out again, whoever did it: from here on only the button
+            this.isWanted = false
         }
         document.addEventListener('fullscreenchange', changed)
         document.addEventListener('webkitfullscreenchange', changed)
 
         this.trigger.classList.add('is-usable')
-        this.trigger.addEventListener('click', () =>
-        {
-            if(this.isFull)
-                this.leave()
-            else
-                this.fill(true)
-        })
+        this.trigger.addEventListener('click', () => { this.isFull ? this.leave() : this.fill() })
     }
 }

@@ -10,6 +10,7 @@ const ONE = icon('<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c.6-4 3.70
  */
 export const GAMES = [
     { name: 'peak', title: 'NEXX Peak', text: '2 km up to the snow', image: 'ui/map/intro-peak.webp', map: 'peak', most: 8 },
+    { name: 'japan', title: 'Japan Expedition', text: '12 km up to the clouds', image: 'ui/map/intro-japan.webp', map: 'japan', most: 8 },
     { name: 'redrock', title: 'Red Rock', text: '9 km of slickrock', image: 'ui/map/intro-redrock.webp', map: 'redrock', most: 8 },
     { name: 'amazon', title: 'Amazon', text: 'Mud, rivers and snakes', image: 'ui/map/intro-amazon.webp', map: 'amazon', most: 8 },
     { name: 'safari', title: 'Safari', text: '7 km with elephants', image: 'ui/map/intro-safari.webp', map: 'safari', most: 8 },

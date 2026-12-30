@@ -4,7 +4,7 @@
  * map harder or easier change one number of one obstacle, and raise "version", so that old and new attempts are never counted together.
  * "car": the one the course is tested with, as it stands in the garage
  */
-export const EXTREME_MAPS = [ 'peak', 'amazon', 'redrock' ]
+export const EXTREME_MAPS = [ 'peak', 'amazon', 'redrock', 'japan' ]
 export const isExtreme = (map) => EXTREME_MAPS.includes(map)
 
 export const GOAL = { won: 0.15, band: [ 0.12, 0.18 ], least: 1000 }      // Of the valid attempts of one driver alone, on each map
@@ -15,11 +15,16 @@ export const PATIENCE = { over: 40, dry: 30, lost: 14 }
 
 /**
  * "ration": fuel at each gate, "cans": spare cans on the roof, both in parts of a tank. Measured:
- * a clean drive takes 1.9 tanks on the Peak, 3.1 in the Amazon and 5.3 on Red Rock. A full tank, the gates and the can together give about 1.3 times that.
+ * a clean drive takes 1.9 tanks on the Peak, 3.1 in the Amazon, 5.3 on Red Rock and 10.5 in Japan. A full tank, the gates and the can together give about 1.3 times that.
  * "rows" lie across the track, metres from the start: "step" a ledge from side to side, "notch" two rocks with a gap, "log" wet timber,
  * "root" thinner. "high" in metres. "narrow": posts on both sides, and the car stays between them, "half" metres to each side.
  * "mud": soaked ground, but for the "firm" strip on one side
+ * "pulls": soaked ground from side to side with a ledge of mossy rock in it, that no tyre climbs, and a post behind it: [ ledge, metres to the post ].
+ * "slides": wet leaves on clay downhill, where no brake holds a car, with a post above it, for the winch at the back. "fallen": a tree that the winch turns out of the way
  */
+// The line is 22 metres long: wherever a car gets stuck in it, the post is closer than that
+const PULL = { before: 7, after: 7, high: 0.7, kind: 'swamp', grip: 0.5, moss: 0.55, sides: [ - 2.25, - 1.35, - 0.45, 0.45, 1.35, 2.25 ] }
+const pull = (at, post = 12, high = PULL.high) => ({ at, post: at + post, high })
 export const COURSES = {
     peak: {
         version: 2, car: 'ridge', ration: 0.22, cans: 1, final: [ 1776, 1874 ],
@@ -38,8 +43,42 @@ export const COURSES = {
         name: 'Notch and shelf', words: 'One tyre on each side of the notch, then up the shelf. The winch reaches it',
         rows: [ { kind: 'notch', metres: 8592, high: 0.42, gap: 0.62 }, { kind: 'step', metres: 8603, high: 0.26 }, { kind: 'step', metres: 8615, high: 0.28 } ],
         narrow: [ { from: 8676, to: 8716, half: 1.85 } ]
+    },
+    // The whole way of the Last Signal. Fifteen times the winch: twelve ledges, a tree and two slides
+    japan: {
+        version: 1, car: 'ridge', ration: 0.53, cans: 1, isWorn: true, final: [ 11580, 11712 ],
+        name: 'The last cable', words: 'Between the posts, then the last ledge. Let the winch cool down before it',
+        pulls: [ pull(770), pull(1650, 12, 0.78), pull(3342, 12, 0.88), pull(3366, 12, 0.78), pull(3660), pull(4835, 12, 0.8), pull(6286), pull(7365), pull(8700), pull(8724), pull(9880), pull(11690) ],
+        slides: [ { post: 9531, from: 9534, to: 9556 }, { post: 11001, from: 11004, to: 11026 } ],
+        fallen: [ { metres: 7116, side: 3.5, long: 6.6 } ],
+        narrow: [ { from: 11630, to: 11663, half: 1.85 } ]
     }
 }
+
+// All the ledges of a course, and the ground under one place of it: { kind, grip } or nothing
+export const getRows = ({ rows = [], pulls = [] }) => !pulls.length ? rows : [ ...rows, ...pulls.map(({ at, high }) => ({ kind: 'step', metres: at, high, sides: PULL.sides })) ]
+export const getSoaked = ({ pulls = [], slides = [] }) =>
+[
+    ...pulls.map(({ at }) => ({ from: at - PULL.before, to: at + PULL.after, kind: PULL.kind, grip: PULL.grip, moss: PULL.moss })),
+    ...slides.map(({ from, to }) => ({ from, to, kind: 'leaves', grip: 0.3, isSlick: true, part: 'Leaf track' }))
+]
+export const getPosts = ({ anchors = [], pulls = [], slides = [] }) => [ ...anchors, ...pulls.map(({ post }) => [ post, 2.95 ]), ...slides.map(({ post }) => [ post, 2.95 ]) ]
+export const countPulls = ({ pulls = [], slides = [], fallen = [] }) => pulls.length + slides.length + fallen.length
+
+// How fast a tree turns, in radians a second: from the pull of the line and the part of it across the trunk. The roots hold it below a third of the weight of a car
+export const sway = (tension, across) => Math.max(0, tension * Math.max(0, across) - 4) * 0.045
+
+/**
+ * The cable and the battery of the winch, only where a course says so. Both 1 when new. "load" 0 to 1, "isOver" a cable that lies on a rock.
+ * A worn cable holds less, never less than three quarters: whoever lets it rest and leads it straight gets up with all of it
+ */
+export const wear = ({ cable = 1, cell = 1 }, delta, { load = 0, isIn = false, isOver = false, isRunning = false }) => (
+{
+    cable: Math.max(0, cable - delta * load ** 3 * (isOver ? 0.006 : 0.0016)),
+    cell: Math.min(1, Math.max(0, cell - (isIn ? delta * (0.002 + load * 0.008) : 0) + (isRunning ? delta * 0.0045 : 0)))
+})
+export const getHold = (cable) => 0.75 + 0.25 * Math.min(1, Math.max(0, cable) * 1.6)
+export const getPace = (cell) => cell > 0.2 ? 1 : 0.45 + cell * 2.75
 
 // The rules, for the menu
 export const getRules = (map, isPractice = false) =>

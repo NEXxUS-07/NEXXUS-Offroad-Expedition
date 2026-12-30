@@ -174,6 +174,10 @@ export class Confetti
 
     pop(position = null, radius = 4, elevation = 6)
     {
+        // Not over an open engine: the news is still told
+        if(this.game.inspection?.hood?.isOn)
+            return
+
         const _position = position ?? new THREE.Vector3(this.game.player.position.x, 0, this.game.player.position.z)
         const { player, world } = this.game
         if(!position || Math.hypot(position.x - player.position.x, position.z - player.position.z) < 2.5)

@@ -1,8 +1,8 @@
 // NEXX Peak: small see-through panels. Time and way above, dials at the left, gear and winch at the right
 glass()
     border-radius 14px
-    background var(--panel)
-    box-shadow inset 0 0 0 1px var(--panel-line)
+    background rgba(18, 19, 22, 0.78)
+    box-shadow inset 0 0 0 1px #bfc3c766
     text-shadow 0 1px 2px #000000b3
 
 .trail
@@ -64,7 +64,10 @@ glass()
             display none
 
     .place
-        color #ffd27a
+        color #ff8500
+
+        small
+            color #ffffff
 
     .day
         display flex
@@ -99,37 +102,50 @@ glass()
                 width 6px
                 height 6px
                 border-radius 50%
-                background #ffd84a
+                background #ff9500
 
+            // The moon: a disc with a bite
             &.is-night::before
-                background #a9b8ff
+                background radial-gradient(circle at 78% 34%, transparent 46%, #e6e9ee 50%)
 
     .line
         position relative
-        height 3px
+        height 5px
         margin-top 6px
-        border-radius 2px
-        background var(--line)
+        border-radius 4px
+        background #0000008c
+        box-shadow inset 0 0 0 1px #bfc3c759
+        // What is still to come of the bar waits at the left, out of sight
+        clip-path inset(-6px -8px -6px 0)
 
         .fill
             position absolute
-            left 0
-            top 0
-            bottom 0
-            border-radius 2px
-            background #ff6b00
+            inset 1px
+            border-radius 4px
+            background linear-gradient(#ff9500, #ff8500)
+
+            &::after
+                content ''
+                position absolute
+                right -5px
+                top -3px
+                width 9px
+                height 9px
+                border-radius 50%
+                background #ffffff
+                box-shadow 0 1px 3px #000000a6
 
         .marks i
             position absolute
-            top 0
+            top 1px
             width 3px
             height 3px
-            margin-left -1px
+            margin-left -1.5px
             border-radius 50%
-            background #ffffff8c
+            background radial-gradient(circle at 35% 30%, #ffffff, #bfc3c7 55%, #7d8287)
 
             &.is-done
-                background #181818
+                background #ffffff
 
         .dots i
             position absolute
@@ -149,25 +165,25 @@ glass()
             position relative
             height 100%
             overflow hidden
-            -webkit-mask-image linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent)
-            mask-image linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent)
+            font-size 10px
+            -webkit-mask-image linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent)
+            mask-image linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent)
 
             > div
                 display flex
                 position absolute
                 left 50%
-                font-size 10px
 
         .aim
             position absolute
-            top 3px
+            // On the lower edge: the letters stay readable
+            bottom 0
             left 50%
-            width 8px
-            height 8px
+            width 10px
+            height 3px
             border-radius 2px
-            background #ff8a2c
-            box-shadow 0 0 0 1.5px #181818
-            rotate 45deg
+            background #ff8500
+            box-shadow 0 0 0 1px #121316
 
             &[hidden]
                 display none
@@ -180,7 +196,12 @@ glass()
             flex none
             text-align center
             line-height 14px
+            color #ffffff
             text-shadow 0 1px 2px #181818
+            transition color 0.15s
+
+            &.is-on
+                color #ff8500
 
     .close
         display flex
@@ -314,7 +335,7 @@ glass()
         svg
             width 18px
             flex none
-            color #ff8a2c
+            color #ff8500
 
         p
             margin 0
@@ -322,7 +343,10 @@ glass()
 
         small
             font-size 8px
-            color #ffb066
+            color #b8b8b8
+
+        @media (prefers-reduced-motion: no-preference)
+            animation quest-in 0.2s ease-out
 
         b
             display block
@@ -335,11 +359,11 @@ glass()
             flex none
             margin-left 3px
             padding-left 9px
-            border-left 1px solid #ff95006b
+            border-left 1px solid #bfc3c78c
 
         time
             flex none
-            color #ffc48a
+            color #ff9500
 
             &:empty
                 display none
@@ -601,8 +625,55 @@ glass()
             align-items center
             gap 5px
 
+        svg
+            width 13px
+            height 13px
+            flex none
+            color #ffffff
+
         small
             width 26px
+
+    &.is-car .bars small
+        display none
+
+    // Turns of the engine, and the gear that is in
+    .ring
+        position relative
+        width 36px
+        height 36px
+        margin 0 -2px
+
+        svg
+            display block
+            width 100%
+            height 100%
+
+        path
+            fill none
+            stroke-width 9
+            stroke #ffffff26
+
+        .end
+            stroke #7d222a
+
+        .sweep
+            stroke #ff3a3a
+            stroke-dasharray 1000
+            stroke-dashoffset 1000
+
+        b
+            position absolute
+            inset 0
+            min-width 0
+            font-size 18px
+            line-height 35px
+            text-align center
+
+        &.is-over b
+            color #ff4a4a
+
+    .bars
 
         span
             display block
@@ -616,10 +687,13 @@ glass()
             display block
             height 100%
             border-radius 3px
-            background #8fe35a
+            background #6fcf3f
 
-            &.is-low
-                background #ff4d3a
+            &[data-hud=fuel], &[data-state=fair]
+                background #ffb021
+
+            &.is-low, &[data-state=low]
+                background #ff3b30
 
             &.is-hit
                 animation trail-hit 0.6s ease-out
@@ -664,7 +738,7 @@ glass()
                 transform scale(0.9)
 
             &.is-on
-                background #ff6b00
+                color #ff8500
 
             &.is-needed
                 animation trail-needed 0.8s ease-in-out infinite
@@ -688,15 +762,12 @@ glass()
                     text-align center
 
             &[data-hud="winchButton"]
-                background radial-gradient(#181818 0 23px, transparent 24px), conic-gradient(#ffb04a var(--charge, 100%), #ffffff33 0)
-
-                &.is-on
-                    background radial-gradient(#ff6b00 0 23px, transparent 24px), conic-gradient(#ffffff var(--charge, 100%), #ffffff33 0)
+                background radial-gradient(#181818 0 23px, transparent 24px), conic-gradient(#bfc3c7 var(--charge, 100%), #ffffff26 0)
 
     // Phones: the dials under the map, the rest between the map and the menu
     html.is-mode-touch &
         .panel
-            top calc(106px + env(safe-area-inset-top))
+            top calc(124px + env(safe-area-inset-top))
             left calc(12px + env(safe-area-inset-left))
             padding 7px 10px 2px
             pointer-events none
@@ -739,7 +810,7 @@ glass()
 
         @media (max-height: 350px)
             .panel
-                top calc(104px + env(safe-area-inset-top))
+                top calc(124px + env(safe-area-inset-top))
                 padding 5px 10px 0
 
             .face,
@@ -768,7 +839,7 @@ glass()
                 display none
 
             .gauges
-                top calc(60px + env(safe-area-inset-top))
+                top calc(77px + env(safe-area-inset-top))
 
             .tools
                 flex-direction row
@@ -824,14 +895,15 @@ glass()
 html.is-on-trail
     .party-hint,
     .party-trigger.is-games,
-    .js-mission,
+    .js-mission
+        visibility hidden
+
     .minimap .garage-button,
     .minimap .photo-button,
     .minimap .plane-button
-        visibility hidden
+        display none
 
 html.is-on-trail.is-mode-touch
-    .map-trigger,
     .party-trigger:not(.is-voice)
         visibility hidden
 
@@ -845,12 +917,11 @@ html.is-on-trail.is-mode-touch
             top calc(208px + env(safe-area-inset-top)) !important
 
 html.is-on-trail.is-mode-touch .minimap
-    .place,
-    .drone
+    .place
         visibility hidden
 
-    .fps
-        left calc(var(--size) + 8px)
+    .drone
+        display none
 
 // The accelerator takes the place of the nitro. A truck has none
 .ride-buttons .pedal
@@ -935,20 +1006,17 @@ html.is-in-car
             transform scale(0.9)
 
         &.is-on
-            background-color #ff6b00
+            color #ff8500
 
-        &[data-kit="brake"].is-on
-            background-color #e0301e
+        &.is-out
+            color #777777
 
-        &[data-kit="lights"].is-on:not(.is-high)
-            background-color #e39a1b
+        &.is-critical
+            color #ff3b30
 
-            &.is-white
-                background-color #f3ead8
-                color #181818
-
-        &[data-kit="hazard"].is-on
-            animation hazard 0.706s steps(1) infinite
+        // Blinks with the lamps outside
+        &[data-kit="hazard"].is-on:not(.is-lit)
+            color #ffffff
 
         &.is-ready
             animation trail-needed 0.8s ease-in-out infinite
@@ -1201,7 +1269,6 @@ html.is-cheering
     .ride-pads,
     .minimap,
     .menu-trigger,
-    .map-trigger,
     .party-trigger,
     .js-mission,
     .notifications,
@@ -1778,7 +1845,7 @@ html.is-cheering
             font-size 14px
 
     // The smallest: the colours go over it as well
-    @media (orientation: landscape) and (max-width: 700px)
+    @media (orientation: landscape) and (max-width: 760px)
         width max-content
 
         .paints
@@ -1813,122 +1880,16 @@ html.is-cheering
 html.is-on-trail .notifications
     display none !important
 
-// Car or bike, after a trail
-.ride-choice
-    position absolute
-    left 50%
-    bottom calc(22px + env(safe-area-inset-bottom))
-    z-index 6
-    box-sizing border-box
-    width 330px
-    max-width calc(100% - 24px)
-    padding 12px 14px 14px
-    glass()
-    border-radius 18px
-    background var(--panel)
-    color var(--text)
-    font-family "Nunito", sans-serif
-    text-align center
-    transform translate(-50%, 4px)
-    opacity 0
-    visibility hidden
-    transition opacity 0.1s, visibility 0s 0.1s
-
-    &.is-visible
-        transform translate(-50%, 0)
-        opacity 1
-        visibility visible
-        transition opacity 0.14s, transform 0.14s
-
-    strong
-        display block
-        font-size 16px
-        font-weight 900
-
-    span
-        display block
-        margin 2px 0 10px
-        color #ffffffb8
-        font-size 12px
-        font-weight 700
-
-    div
-        display flex
-        gap 8px
-
-    button
-        flex 1
-        min-height 44px
-        border-radius 12px
-        background #ffffff1f
-        color var(--text)
-        font 800 14px "Nunito", sans-serif
-        cursor pointer
-        touch-action manipulation
-
-        &.is-main
-            background #ff8a2a
-            color #181818
-
-        &:focus-visible
-            outline 2px solid #ffceca
-
-    @media (max-height: 460px)
-        bottom auto
-        top calc(10px + env(safe-area-inset-top))
-        padding 8px 12px 10px
-
-        span
-            margin-bottom 7px
-
-.ride-bike
-    position absolute
-    top calc(14px + env(safe-area-inset-top))
-
-    // Below the task, or a message
-    html.is-mode-touch &
-        top calc(68px + env(safe-area-inset-top))
-
-    html.has-notification &
-        top calc(104px + env(safe-area-inset-top))
-
-    left 50%
-    z-index 5
-    display none
-    align-items center
-    gap 7px
-    height 40px
-    padding 0 14px 0 11px
-    glass()
-    border-radius 20px
-    color #ffb56b
-    font 800 13px "Nunito", sans-serif
-    cursor pointer
-    transform translateX(-50%)
-    touch-action manipulation
-
-    &.is-visible
-        display flex
-
-    svg
-        width 24px
-        height 24px
-
-    &:focus-visible
-        outline 2px solid #ffceca
-
-html.input-filter-menu, html.input-filter-modal, html.is-on-trail
-    .ride-choice, .ride-bike
-        opacity 0
-        pointer-events none
-
-// The round buttons on a phone: black glass with orange signs, orange when on
+// The round buttons on a phone: dark glass and white signs, orange when they are on
 .trail .tools button:not(.is-on):not(.is-needed),
-.car-kit button:not(.is-on)
-    color #ffae5e
-
+.car-kit button:not(.is-on):not(.is-out):not(.is-critical),
 .trail .close
-    color #ffae5e
+    color #ffffff
+
+@keyframes quest-in
+    from
+        opacity 0
+        translate 0 -6px
 
 @keyframes quest-low
     to
@@ -1991,14 +1952,14 @@ html.is-filming .arena
 @media (orientation: portrait)
     html.is-mode-touch .trail .quest
         position fixed
-        top calc(108px + env(safe-area-inset-top))
+        top calc(122px + env(safe-area-inset-top))
         right 12px
-        max-width 210px
+        max-width unquote('min(210px, calc(100vw - 180px))')
         margin 0
 
     html.is-mode-touch .trail:has(.quest:not([hidden])) .warn,
     html.is-mode-touch .trail:has(.quest:not([hidden])) .cue
-        top calc(212px + env(safe-area-inset-top))
+        top calc(222px + env(safe-area-inset-top))
 
     html.is-mode-touch .trail .quest-act
         top calc(262px + env(safe-area-inset-top))
@@ -2210,3 +2171,97 @@ html.is-filming .arena
     html.is-mode-touch .trail .gauges
         left auto
         right 5px
+
+// The end of the story on the mountain: words below, and one button
+.dawn
+    position absolute
+    inset 0
+    z-index 30
+    pointer-events none
+    font-family 'Nunito', sans-serif
+    color #fff
+    text-align center
+
+    &::before, &::after
+        content ''
+        position absolute
+        left 0
+        right 0
+        height 7vh
+        background #000
+
+    &::before
+        top 0
+
+    &::after
+        bottom 0
+
+    .line
+        position absolute
+        left 50%
+        bottom calc(9vh + env(safe-area-inset-bottom))
+        translate -50% 0
+        width min(86vw, 680px)
+        margin 0
+        font-size clamp(17px, 2.1vw, 24px)
+        font-weight 700
+        text-shadow 0 1px 8px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9)
+
+    blockquote
+        position absolute
+        left 50%
+        top 50%
+        translate -50% -50%
+        width min(88vw, 900px)
+        margin 0
+        font-size clamp(21px, 3.4vw, 40px)
+        font-weight 800
+        line-height 1.35
+        opacity 0
+        text-shadow 0 2px 18px rgba(0, 0, 0, 0.8)
+        transition opacity 1.6s
+
+        span
+            display block
+
+    &.is-quoting
+        .line
+            opacity 0
+
+        blockquote
+            opacity 1
+
+    &.is-static .line
+        animation dawn-static .16s steps(2) infinite
+
+    .skip
+        position absolute
+        right calc(20px + env(safe-area-inset-right))
+        bottom calc(9vh + env(safe-area-inset-bottom))
+        min-width 64px
+        min-height 44px
+        padding 0 18px
+        border 0
+        border-radius 22px
+        background rgba(24, 24, 27, 0.78)
+        color #fff
+        font 700 15px 'Nunito', sans-serif
+        pointer-events auto
+        cursor pointer
+
+@media (orientation: portrait)
+    .dawn .line
+        bottom calc(9vh + 60px + env(safe-area-inset-bottom))
+
+@media (prefers-reduced-motion: reduce)
+    .dawn.is-static .line
+        animation none
+
+@keyframes dawn-static
+    from
+        opacity .55
+        translate calc(-50% + 1px) 0
+
+    to
+        opacity 1
+        translate calc(-50% - 1px) 0

@@ -7,6 +7,8 @@ const RATIOS = [ 4.53, 2.46, 1.49, 1 ]
 const REVERSE = 4.31, AXLE = 4.1, LOW = 2.49
 const TYRE = 2.4                    // Metres in one turn
 const IDLE = 700, FULL = 4000, LIMIT = 4300     // Turns of the engine in a minute
+// For the dial: where the engine idles, has all its power and is held by its governor
+export const LIMITS = { idle: IDLE, full: FULL, limit: LIMIT }
 // How many gears each place of the lever uses. In "L-" it stays in the first: the engine holds the car downhill
 const PLACES = { A: 3, 'L+': 3, L: 2, 'L-': 1, R: 1, N: 0 }
 // The most it gains, in parts of the weight, in each gear
@@ -123,6 +125,12 @@ export class Gearbox
         return rpm / ratio * TYRE * 60 / 1000
     }
 
+    // How many gears are used in this place of the lever
+    get count()
+    {
+        return PLACES[this.place] ?? 0
+    }
+
     // Where this place of the lever ends, km/h
     get top()
     {
@@ -144,7 +152,7 @@ export class Gearbox
      * needs: the speed the foot asks for ("goal"), how fast it gets there ("gain"), and the most the engine pushes or holds back, both
      * in parts of the weight
      */
-    update(delta, { gas, wheel, load, settings, isFree = false, isOpen = false, isRunning = true, weak = 1, share = 0, slope = 0, support = 1, mass = 2.5, isUpright = true, isUnattended = false, limit = HOLD, push = Infinity })
+    update(delta, { gas, wheel, load, settings, isFree = false, isOpen = false, isRunning = true, weak = 1, share = 0, slope = 0, support = 1, mass = 2.5, isUpright = true, isUnattended = false, isLet = false, limit = HOLD, push = Infinity })
     {
         const { physicalVehicle: vehicle, player } = this.trail.game
         this.settings = settings
@@ -189,7 +197,7 @@ export class Gearbox
         const isBraking = player.braking > 0.05 || vehicle.handbrake
         const isStanding = vehicle.wheels.inContactCount > 1 && support > CARRIED, isAir = vehicle.wheels.inContactCount === 0 || support < 0.05
         this.idle = foot > 0.02 || !isGeared || isAir ? 0 : this.idle + delta
-        this.hold(delta, { foot, way, kmh, slope, isBraking, isStanding, isAir: isAir || !isUpright, isUnattended, limit, push })
+        this.hold(delta, { foot, way, kmh, slope, isBraking, isStanding, isAir: isAir || !isUpright, isUnattended, isLet, limit, push })
         const { isWanted } = this
         const isCreeping = isGeared && foot <= 0.02 && !isBraking && !this.isHeld && kmh < 8 && !(isWanted && this.idle > 4)
         if(isCreeping)
@@ -223,9 +231,10 @@ export class Gearbox
      * The automatic brake, not the parking brake of CarKit.js. It takes over from a driver who braked to a stop, from a car that was just
      * placed, and from one nobody looks after: a menu is open or the connection is gone. Gas that is let go and an engine that stalls are no
      * reason. Neutral opens it always. It is only a brake: what the tyres don't hold slides, and a car that slides has it no more.
+     * Who lets out the line at the back wants to go down on it ("isLet"): that opens it too.
      * On a hill it waits until the engine carries the car, then it opens softly
      */
-    hold(delta, { foot, way, kmh, slope, isBraking, isStanding, isAir, isUnattended, limit, push })
+    hold(delta, { foot, way, kmh, slope, isBraking, isStanding, isAir, isUnattended, isLet, limit, push })
     {
         const steep = Math.abs(slope), wasTooSteep = this.isTooSteep, isDeliberate = this.braked >= BRAKED
         // Where the driver braked, as steep as the ground carries. By itself never more than a parked car needs
@@ -235,7 +244,7 @@ export class Gearbox
         this.open = Math.max(0, this.open - delta)
         this.braked = isBraking && !isAir ? this.braked + delta : 0
         // In the air there is nothing to hold, and the landing begins anew
-        if(this.place === 'N' || !this.isWanted || kmh > 4 || isAir)
+        if(this.place === 'N' || !this.isWanted || kmh > 4 || isAir || isLet)
             this.isHeld = false
         else if(foot > 0.02)
         {

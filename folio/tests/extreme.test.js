@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { COURSES, EXTREME_MAPS, getRules, GOAL, isExtreme, judge, PATIENCE, REASONS, review, START } from '../sources/data/extreme.js'
+import whole12 from '../sources/data/japan.json' with { type: 'json' }
+import { COURSES, countPulls, EXTREME_MAPS, getHold, getPace, getPosts, getRows, getRules, getSoaked, GOAL, isExtreme, judge, PATIENCE, REASONS, review, START, sway, wear } from '../sources/data/extreme.js'
 
 const saved = [ 0, 1, 2 ], whole = { metres: 1900, gates: 3, saved }
 
@@ -100,4 +101,55 @@ test('the server counts, and refuses what is not an attempt', async () =>
     finally { globalThis.fetch = old }
     for(const reason of REASONS)
         assert.ok(readFileSync(new URL('../../api/extreme.js', import.meta.url), 'utf8').includes(`'${reason}'`), reason)
+})
+
+test('Japan asks for the winch twelve to eighteen times, all over the way', () =>
+{
+    const { japan } = COURSES, posts = getPosts(japan), soaked = getSoaked(japan), { ways, parts, checks, stages } = whole12
+    assert.ok(countPulls(japan) >= 12 && countPulls(japan) <= 18)
+    for(const [ name, from, to ] of stages)
+        assert.ok([ ...japan.pulls.map(({ at }) => at), ...japan.slides.map(({ from: at }) => at), ...japan.fallen.map(({ metres }) => metres) ].some(at => at > from && at < to), name)
+    for(const { at, post } of japan.pulls)
+    {
+        assert.ok(posts.some(([ metres ]) => metres === post) && post - at > 8 && post - at < 20)
+        assert.ok(ways.every(({ from, to }) => post < from || at - 14 > to), `${at}: nobody drives around it`)
+        assert.ok(checks.every(check => Math.abs(check - at) > 9), `${at}: not under a gate`)
+        assert.ok(parts.every(([ name, from, to ]) => name !== 'Tunnel' || post < from || at > to), `${at}: under the open sky`)
+    }
+    assert.ok(soaked.every(({ from, to }) => to > from && to - from < 30))
+    assert.equal(getRows(japan).length, japan.pulls.length)
+    // The other courses are what they were
+    assert.deepEqual([ 'peak', 'amazon', 'redrock' ].map(map => [ getRows(COURSES[map]).length, getPosts(COURSES[map]).length, getSoaked(COURSES[map]).length, !!COURSES[map].isWorn ]), [ [ 3, 0, 0, false ], [ 4, 0, 0, false ], [ 3, 0, 0, false ] ])
+})
+
+test('a cable wears under load and over rocks, a battery is charged by the engine, and neither leaves anybody stuck', () =>
+{
+    const work = (seconds, state, worn = { cable: 1, cell: 1 }) => { for(let t = 0; t < seconds; t += 0.1) worn = wear(worn, 0.1, state); return worn }
+    const straight = work(300, { load: 0.8, isIn: true, isRunning: true }), rock = work(300, { load: 0.8, isIn: true, isOver: true, isRunning: true }), off = work(60, { load: 0.8, isIn: true })
+    assert.ok(straight.cable < 1 && straight.cable > 0.6 && rock.cable < straight.cable - 0.3)
+    assert.ok(off.cell < work(60, { load: 0.8, isIn: true, isRunning: true }).cell && off.cell < 0.6)
+    assert.deepEqual(work(60, {}), { cable: 1, cell: 1 })
+    assert.ok(work(60, { isRunning: true }, off).cell > off.cell + 0.2)
+    const dead = work(9999, { load: 1, isIn: true, isOver: true })
+    assert.deepEqual([ dead, getHold(dead.cable), getPace(dead.cell) ], [ { cable: 0, cell: 0 }, 0.75, 0.45 ])
+    assert.deepEqual([ getHold(1), getPace(1) ], [ 1, 1 ])
+})
+
+test('a tree turns by the pull across it, and by nothing else', () =>
+{
+    assert.deepEqual([ sway(0, 1), sway(3.9, 1), sway(14, 0), sway(14, - 1) ], [ 0, 0, 0, 0 ])
+    assert.ok(sway(14, 1) > sway(14, 0.6) && sway(14, 0.6) > 0 && sway(14, 1) < 0.6)
+})
+
+test('wherever a car gets stuck before a ledge, the line of 22 metres reaches the post, and it is far enough behind to get all wheels up', () =>
+{
+    const { pulls } = COURSES.japan, soaked = getSoaked({ pulls })
+    pulls.forEach(({ at, post }, i) =>
+    {
+        // The nose of a car is a metre and a half before its middle, and it has to stop before the mud is over
+        assert.ok(post - (soaked[i].from - 1) <= 20.5, `${at}: ${post - soaked[i].from}`)
+        assert.ok(post - at >= 10, `${at}: ${post - at}`)
+        // Where the ground hangs to the side the outer rocks find no place
+        assert.ok(whole12.parts.every(([ name, from, to ]) => name !== 'Side slope' || at < from - 1 || at > to + 1), `${at}: on a side slope`)
+    })
 })

@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.abspath(f'{HERE}/../../world/vehicle/mechanic.glb')
 FAST = '--fast' in sys.argv      # Coarse, to look at a change quickly
-SIZE = 512                       # Of the texture
+SIZE = 1024                      # Of the texture: in the cockpit the own legs are half a metre away
 FPS = 30
 V = lambda *a: np.array(a, float)
 
@@ -65,6 +65,9 @@ for tag in ('r', 'l'):
         f'hipFold_{tag}': ('hips', HIP * s), f'upperLeg_{tag}': ('hips', HIP * s), f'knee_{tag}': (f'upperLeg_{tag}', KNEE * s), f'lowerLeg_{tag}': (f'upperLeg_{tag}', KNEE * s),
         f'foot_{tag}': (f'lowerLeg_{tag}', ANKLE * s), f'toes_{tag}': (f'foot_{tag}', BALL * s)
     }
+# Eyes that look and lids that blink, behind the clear visor
+EYE = V(.0800, 1.6590, .0310); EYE_SIZE = .0125
+for tag, k in (('r', 1), ('l', -1)): BONES |= {f'eye_{tag}': ('head', EYE * V(1, 1, k)), f'lid_{tag}': ('head', EYE * V(1, 1, k))}
 NAMES = list(BONES)
 AT = {name: i for i, name in enumerate(NAMES)}
 REST = np.array([BONES[name][1] for name in NAMES])
@@ -181,7 +184,27 @@ def helmet(p):
     h = h - top * .010 * raised(polygon(x, z, [(.052, .034), (.068, .037), (.068, .046), (.052, .050)]), .003)
     rear = smooth(-x, .05, .09); h = h + rear * .012 * raised(polygon(z, y, [(0, 1.70), (.06, 1.712), (.075, 1.735), (.05, 1.758), (0, 1.765)]), .016)          # Small wing at the back
     h = h + .003 * raised(np.abs(y - 1.553 + .10 * (x - .05)) - .007, .004)                                                          # Rubber edge below
-    return np.maximum(d - h, 1.547 - .10 * (x - .05) - y)
+    solid = np.maximum(d - h, 1.547 - .10 * (x - .05) - y)
+    # Open behind the visor: room for a head, with its padding
+    return np.maximum(solid, -np.minimum(np.maximum(d + .021, 1.59 - y), np.maximum(np.maximum(v + .003, .03 - x), -d - .06)))
+def visor(p):
+    """ A clear pane in the opening, 2 mm thick """
+    p = p + LOWER; d = shell(p) + .0035; return np.maximum(np.maximum(d, -.0024 - d), np.maximum(polygon(around(p), p[..., 1], VISOR) - .0015, .02 - p[..., 0]))
+
+BROW = [(.012, 1.6745), (.030, 1.6815), (.050, 1.6735), (.052, 1.6765), (.030, 1.6865), (.011, 1.6805)]
+OPEN = [(0, 1.6190), (.028, 1.6230), (.056, 1.6380), (.064, 1.6600), (.056, 1.6820), (.030, 1.6930), (0, 1.6940)]      # Of the hood below the helmet
+def face(p):
+    x, y, z = p[..., 0], p[..., 1], np.abs(p[..., 2]); ball = lambda c, size: (np.linalg.norm((np.stack([x, y, z], -1) - V(*c)) / V(*size), axis=-1) - 1) * min(size)
+    d = ball((-.004, 1.672, 0), (.094, .108, .074)); d = join(d, ball((.034, 1.622, 0), (.056, .060, .054)), .03)
+    d = join(d, capsule(p, V(.0840, 1.6720, 0), V(.1040, 1.6330, 0), .0060, .0095), .013); d = join(d, ball((.1000, 1.6290, .0090), (.0085, .0065, .0070)), .006)      # Nose
+    d = join(d, capsule(np.stack([x, y, z], -1), V(.0850, 1.6780, .010), V(.0660, 1.6765, .052), .0065, .0050), .009)                     # Brow
+    d = join(d, ball((.0600, 1.6370, .040), (.020, .013, .018)), .012)                                                                 # Cheek
+    q = np.stack([x, y, z], -1) - EYE; hollow = np.linalg.norm(q / V(1.15, .82, 1.32), axis=-1) - EYE_SIZE * 1.02; d = np.maximum(d, -hollow)
+    hood = np.maximum(d - .0022, -polygon(z, y, OPEN)); return np.maximum(np.minimum(d, hood), 1.565 - y)
+def eye(p): return np.linalg.norm(p - EYE, axis=-1) - EYE_SIZE
+def lid(p):
+    """ The upper lid, open. It turns down over the eye. The lower one belongs to the face """
+    q = p - EYE; r = np.linalg.norm(q, axis=-1) - EYE_SIZE; return np.maximum(np.maximum(r - .0016, .0004 - r), .0052 + .25 * np.maximum(-q[..., 0], 0) - q[..., 1] + .9 * np.abs(q[..., 2]) ** 1.5)
 
 def padded(d, thick, lines, edge):
     """ Protector on a surface: full thickness inside, rounded down toward its edge """
@@ -231,13 +254,18 @@ def glove(p):
 # name: formula, box, cell, triangles of the right half, does it touch the middle, how wide the normals look
 PIECES = {
     'suit': (suit, ((-.17, .30, -.02), (.16, 1.60, .66)), .0052, 2900, True, .007),
-    'helmet': (helmet, ((-.17, 1.49, -.02), (.21, 1.82, .16)), .0030, 1050, True, .0025),
+    'helmet': (helmet, ((-.17, 1.49, -.02), (.21, 1.82, .16)), .0030, 1500, True, .0025),
     'boot': (boot, ((-.13, -.02, .03), (.24, .39, .21)), .0032, 1080, False, .003),
     'glove': (glove, ((-.08, .80, .50), (.09, 1.12, .78)), .0024, 1080, False, .0022),
     'knee': (knee_guard, ((-.03, .33, .0), (.12, .67, .22)), .0034, 330, False, .003),
     'elbow': (elbow_cup, ((-.10, 1.08, .28), (.05, 1.33, .52)), .0032, 170, False, .003),
-    'cup': (shoulder_cup, ((-.12, 1.27, .08), (.12, 1.56, .36)), .0036, 220, False, .003)
+    'cup': (shoulder_cup, ((-.12, 1.27, .08), (.12, 1.56, .36)), .0036, 220, False, .003),
+    'face': (face, ((-.11, 1.55, -.01), (.13, 1.80, .10)), .0022, 620, True, .0016),
+    'eye': (eye, ((.060, 1.640, .010), (.100, 1.678, .052)), .0014, 130, False, .001),
+    'lid': (lid, ((.058, 1.638, .008), (.102, 1.680, .054)), .0008, 90, False, .001),
+    'visor': (visor, ((-.02, 1.58, -.02), (.21, 1.74, .16)), .0011, 220, True, .003)
 }
+INNER = ('face', 'eye', 'lid', 'visor')      # Not worth it from far away
 
 def slope(f, p, e):
     g = np.stack([f(p + e * axis) - f(p - e * axis) for axis in np.eye(3)], -1) / (2 * e)
@@ -283,7 +311,8 @@ def compact(P, T, *more):
 def weights(name, p):
     """ How much each bone moves a point of the right half """
     W = np.zeros((len(p), len(NAMES))); x, y, z = p.T; put = lambda bone, v: W.__setitem__((slice(None), AT[bone]), v)
-    if name == 'helmet': put('head', 1.); return W
+    if name in ('helmet', 'face', 'visor'): put('head', 1.); return W
+    if name in ('eye', 'lid'): put(f'{name}_r', 1.); return W
     if name == 'boot':
         low = smooth(y, .155, .075); toe = smooth(x, .085, .135) * low
         put('lowerLeg_r', 1 - low); put('foot_r', low - toe); put('toes_r', toe); return W
@@ -379,8 +408,17 @@ def paint(name, p, n):
         c[(y < 1.606) & (z < .046) & (x > .1)] = BLACK; c[(y < 1.562 - .10 * (x - .05))] = BLACK * .8
         for vent in (polygon(z, y, [(0, 1.578), (.026, 1.578), (.034, 1.597), (0, 1.597)]), polygon(a, y, [(.052, 1.580), (.098, 1.592), (.102, 1.606), (.055, 1.600)])): c[(vent < .001) & (x > .02)] = BLACK * .35
         c[(y > 1.74) & (polygon(x, z, [(.050, .033), (.070, .037), (.070, .046), (.050, .051)]) < 0)] = BLACK * .3
-        c[(np.abs(v) < .0035) & (x > 0)] = BLACK * .4; sky = smooth(y, 1.655, 1.725)[:, None]; c[glass] = (hexa('#07080b') * (1 - sky) + hexa('#1d232c') * sky)[glass]
+        c[(np.abs(v) < .0035) & (x > 0)] = BLACK * .4; c[glass | (shell(q) < -.012)] = BLACK * .55
         pivot = np.hypot(a - .182, y - 1.686); c[(pivot < .011) & (x > -.06)] = COAL; c[(pivot < .004) & (x > -.06)] = STEEL
+    elif name == 'face':
+        tone = hexa('#b98262'); warm = np.exp(-((y - 1.632) / .012) ** 2) * .35 + np.exp(-(np.hypot(z - .040, y - 1.640) / .014) ** 2) * .3; c[:] = tone * (1 + .03 * noise[:, None]); c = c * (1 - warm[:, None]) + hexa('#b9654c') * warm[:, None]
+        round_ = np.hypot((z - EYE[2]) / 1.45, (y - EYE[1]) / .95); c[round_ < .0152] = tone * .72; c[(np.abs(round_ - .0112) < .0016) & (y > EYE[1])] = hexa('#2a1a14'); b = polygon(z, y, BROW); c[(b < .0006) & (np.sin(z * 2600 + y * 1500) > -.75)] = hexa('#2b1c14')
+        o = polygon(z, y, OPEN); c[o > 0] = BLACK * 1.1; c[(o > .004) & (o < .0052)] = GREY * .7; c[x < .02] = BLACK
+    elif name == 'eye':
+        g = p * V(1, 1, 0) + np.stack([0 * z, 0 * z, z], 1) - EYE; r = np.hypot(g[:, 1], g[:, 2]); c[:] = hexa('#e6dfd6'); c[(r < .0060) & (g[:, 0] > 0)] = hexa('#5b3a22'); c[(np.abs(r - .0058) < .0005) & (g[:, 0] > 0)] = hexa('#2a1a10'); c[(r < .0026) & (g[:, 0] > 0)] = BLACK * .2; c[(np.hypot(g[:, 1] - .0022, g[:, 2] - .0018) < .0009) & (g[:, 0] > 0)] = 1; return c
+    elif name == 'lid':
+        c[:] = hexa('#a87256'); c[y - EYE[1] < .0066] = hexa('#2a1a14')
+    elif name == 'visor': c[:] = hexa('#39434f'); return c
     elif name == 'boot':
         turn = np.arctan2(z - .113, x + .02); plate = polygon(turn, y * 4, [(-.75, .62), (.75, .62), (.85, 1.0), (.62, 1.40), (-.62, 1.40), (-.85, 1.0)]) / 4; high = y > .13
         c[:] = BLACK * 1.15; panel(np.where(high, plate, 9.), RED, True, False); panel(np.where(high, np.maximum(plate + .012, np.abs(turn) - .20), 9.), WHITE, True, False); c[(y > .345)] = COAL
@@ -404,21 +442,22 @@ def paint(name, p, n):
         else:
             s, arc = g @ ARM_DIRECTION, np.arctan2(g[:, 0], g @ ARM_OUTSIDE + .01) * .07; c[:] = COAL; d = polygon(arc, s, [(-.03, -.03), (.03, -.03), (.026, .035), (-.026, .035)]); c[d < 0] = RED; c[np.abs(d) < .002] = BLACK * .5; c[(np.abs(arc) < .010) & (d < -.002)] = WHITE; c[np.abs(s - .052) < .003] = BLACK * .45; c[(np.abs(arc) < .014) & (s > .062) & (s < .09)] = GREY
     # Worn cloth, and a little dust on the boots and the knees
-    plain = 0 if name == 'helmet' else 1; c = c * (1 + plain * .05 * noise[:, None]); dust = plain * (smooth(y, .20, .0) * .30 + smooth(y, .62, .42) * .06) * (.65 + .35 * noise) + (.10 if name == 'knee' else 0)
+    plain = 0 if name in ('helmet', *INNER) else 1; c = c * (1 + plain * .05 * noise[:, None]); dust = plain * (smooth(y, .20, .0) * .30 + smooth(y, .62, .42) * .06) * (.65 + .35 * noise) + (.10 if name == 'knee' else 0)
     return np.clip(c * (1 - dust[:, None]) + hexa('#6b4f38') * dust[:, None], 0, 1)
 
 def everything(p):
     """ Distance to the whole right half, for the shade in corners """
-    q = p.copy(); q[:, 2] = np.abs(q[:, 2]); return np.min([f(q) for f, *_ in PIECES.values()], 0)
+    q = p.copy(); q[:, 2] = np.abs(q[:, 2]); return np.min([f(q) for n, (f, *_) in PIECES.items() if n not in INNER], 0)
 
 # ---------------------------------------------------------------------------------------------------------------- Mesh with its texture
 
-HIDDEN = {'suit': [('boot', .012), ('glove', .010), ('helmet', .012), ('knee', .010), ('elbow', .009), ('cup', .009)], 'knee': [('suit', .0008)], 'elbow': [('suit', .0008)], 'cup': [('suit', .0008)], 'glove': [('suit', .004)], 'boot': [('suit', .010)], 'helmet': []}
+HIDDEN = {'suit': [('boot', .012), ('glove', .010), ('helmet', .012), ('knee', .010), ('elbow', .009), ('cup', .009)], 'knee': [('suit', .0008)], 'elbow': [('suit', .0008)], 'cup': [('suit', .0008)], 'glove': [('suit', .004)], 'boot': [('suit', .010)], 'helmet': [], 'face': [], 'eye': [], 'lid': [], 'visor': []}
 
 def visible(name, p, t):
     """ Leaves out what lies well below other pieces, the side of a protector against the body, and loose crumbs """
     for other, deep in HIDDEN[name]: d = PIECES[other][0](p); t = t[~(d[t] < -deep).all(1)]
     if name in ('knee', 'elbow', 'cup'): n = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]); t = t[(n * slope(skin, p[t].mean(1), .004)).sum(1) > 0]
+    if name == 'visor': n = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]); g = slope(lambda q: shell(q + LOWER), p[t].mean(1), .002); t = t[(n * g).sum(1) > .5 * np.linalg.norm(n, axis=1) * np.linalg.norm(g, axis=1)]       # Only its outer side
     group = np.arange(len(p))
     while True:
         low = group.copy(); np.minimum.at(low, t.reshape(-1), np.repeat(group[t].min(1), 3)); low = low[low]
@@ -459,7 +498,7 @@ def build(work):
         pieces.append(dict(name=name, P=p, N=n, T=t, W=W, chart=chart, first=chart + 10 * len(pieces))); print(name, len(P), 'to', len(p), 'points', len(t), 'triangles of one side')
     unwrap(pieces); texture(pieces, work); return pieces
 
-DETAIL = {'helmet': 1.45, 'glove': 1.15, 'knee': 1.2, 'cup': 1.1, 'boot': 1.0, 'elbow': 1.0, 'suit': 1.0}
+DETAIL = {'face': 2.6, 'eye': 3.2, 'lid': 1.6, 'visor': .3, 'helmet': 1.45, 'glove': 1.15, 'knee': 1.2, 'cup': 1.1, 'boot': 1.0, 'elbow': 1.0, 'suit': 1.0}
 def unwrap(pieces):
     """ The right side, and the left side of the torso: that one has letters on it. All else shows the same paint left and right """
     points, faces, chart, owner, base = [], [], [], [], 0
@@ -499,15 +538,16 @@ def texture(pieces, work):
         dark = np.zeros(len(P))
         for far, k in ((.006, .30), (.018, .35), (.05, .30), (.11, .25)): dark += k * np.clip(1 - everything(half + own * far) / far, 0, 1)
         fine = slope(f, half, .0018); fine /= np.linalg.norm(fine, axis=1, keepdims=True).clip(1e-9); light = (fine - own) @ V(.35, .8, .1)
-        c = c * (1 - .62 * np.clip(dark, 0, 1))[:, None] * np.clip(1 + (.55 if piece['name'] != 'helmet' else .2) * light, .6, 1.4)[:, None]
+        c = c * (1 - (.18 if piece['name'] in INNER else .62) * np.clip(dark, 0, 1))[:, None] * np.clip(1 + (.2 if piece['name'] in ('helmet', *INNER) else .55) * light, .6, 1.4)[:, None]
         colour[at[:, 0], at[:, 1]] = c; done[at[:, 0], at[:, 1]] = True
     small = (colour * done[..., None]).reshape(SIZE, 2, SIZE, 2, 3).sum((1, 3)); count = done.reshape(SIZE, 2, SIZE, 2).sum((1, 3)); image = small / count.clip(1)[..., None]; filled = count > 0
-    for _ in range(10):      # Paint runs over the edges of the islands
+    for _ in range(20):      # Paint runs over the edges of the islands
         total, near = np.zeros_like(image), np.zeros(filled.shape)
         for a, b in ((0, 1), (0, -1), (1, 1), (1, -1)): total += np.roll(image * filled[..., None], b, a); near += np.roll(filled, b, a)
         new = ~filled & (near > 0); image[new] = total[new] / near[new][:, None]; filled |= new
     image[~filled] = image[filled].mean(0); Image.fromarray((np.clip(image, 0, 1)[::-1] * 255 + .5).astype('u1')).save(f'{work}/mechanic.webp', quality=86, method=6)
 
+KIND = {'helmet': 1, 'eye': 1, 'visor': 2}       # Matt cloth, what shines, and glass
 def assemble(pieces):
     """ Both sides, as one list of points """
     out = []; base = 0
@@ -515,8 +555,8 @@ def assemble(pieces):
         for sign, uv in ((1, piece['uv']), (-1, piece['other'])):
             T = piece['T'].reshape(-1); key = np.concatenate([T[:, None], np.round(uv.reshape(-1, 2) * 65535)], 1).astype(int); u, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); v = T[first]; t = back.reshape(-1, 3); W = piece['W'][v]
             if sign < 0: W = W[:, mirror]; t = t[:, [0, 2, 1]]
-            j, w = four(W); out.append((piece['P'][v] * V(1, 1, sign), piece['N'][v] * V(1, 1, sign), uv.reshape(-1, 2)[first], j, w, t + base, np.full(len(t), piece['name'] == 'helmet'))); base += len(v)
-    P, N, U, J, W, T, gloss = (np.concatenate([a[i] for a in out]) for i in range(7)); U = np.stack([U[:, 0], 1 - U[:, 1]], 1); return dict(P=P, N=N, U=U, J=J, W=W, T=T, gloss=gloss)
+            j, w = four(W); out.append((piece['P'][v] * V(1, 1, sign), piece['N'][v] * V(1, 1, sign), uv.reshape(-1, 2)[first], j, w, t + base, np.full(len(t), KIND.get(piece['name'], 0)), np.full(len(t), piece['name'] in INNER))); base += len(v)
+    P, N, U, J, W, T, gloss, inner = (np.concatenate([a[i] for a in out]) for i in range(8)); U = np.stack([U[:, 0], 1 - U[:, 1]], 1); return dict(P=P, N=N, U=U, J=J, W=W, T=T, gloss=gloss, inner=inner)
 
 LITE = """
 import { readFileSync, writeFileSync } from 'fs'
@@ -527,9 +567,9 @@ writeFileSync(`${work}/lite.o`, out); console.log('lite', out.length / 3, 'trian
 """
 def lighter(body, count, work):
     """ The same paint and bones with a quarter of the triangles """
-    body['P'].astype('f4').tofile(f'{work}/lite.p'); np.concatenate([body['N'], body['U']], 1).astype('f4').tofile(f'{work}/lite.a'); body['T'].astype('u4').tofile(f'{work}/lite.t')
+    body['P'].astype('f4').tofile(f'{work}/lite.p'); np.concatenate([body['N'], body['U']], 1).astype('f4').tofile(f'{work}/lite.a'); body['T'][~body['inner']].astype('u4').tofile(f'{work}/lite.t')
     print(subprocess.run(['node', '--input-type=module', '-e', LITE, f'{HERE}/../node_modules/three/examples/jsm/libs/meshopt_simplifier.module.js', work, str(count)], check=True, capture_output=True, text=True).stdout.strip())
-    t = np.fromfile(f'{work}/lite.o', 'u4').reshape(-1, 3); P, T, N, U, J, W = compact(body['P'], t, body['N'], body['U'], body['J'], body['W']); return dict(P=P, N=N, U=U, J=J, W=W, T=T, gloss=np.zeros(len(T), bool))
+    t = np.fromfile(f'{work}/lite.o', 'u4').reshape(-1, 3); P, T, N, U, J, W = compact(body['P'], t, body['N'], body['U'], body['J'], body['W']); return dict(P=P, N=N, U=U, J=J, W=W, T=T, gloss=np.zeros(len(T), int))
 
 # --------------------------------------------------------------------------------------------------------------------------- Movement
 
@@ -597,6 +637,7 @@ def solve(pose, body, ground=()):
             # The lower arm takes half of the twist of the hand
             q = quaternion(b.T @ H); twist = 2 * np.arctan2(q[:3] @ (ARM_DIRECTION * m), q[3]); twist = (twist + np.pi) % (2 * np.pi) - np.pi; b = b @ turn(ARM_DIRECTION * m, twist * .5)
             R[n('upperArm')], R[n('lowerArm')] = a, b; R[n('shoulderFold')], R[n('elbow')] = part_way(R[n('shoulder')], a, .5), part_way(a, b, .5); [place(n(name)) for name in ('elbow', 'lowerArm', 'hand')]
+            for name in ('eye', 'lid'): R[n(name)] = R['head']; place(n(name))
             c = np.radians(pose[n('curl')]); R[n('fingers')] = H @ turn((k, 0, 0), c[0]); R[n('fingertips')] = R[n('fingers')] @ turn((k, 0, 0), c[1]); R[n('thumb')] = H @ turn(np.cross(ARM_DIRECTION * m, -V(1, 0, 0)) * k + V(k, 0, 0) * .4, c[2]); [place(n(name)) for name in ('fingers', 'fingertips', 'thumb')]
         if body is None: break
         # Settled on the ground with the points of the mesh: what should touch it does, nothing goes below it
@@ -708,7 +749,7 @@ def write(path, body, lite, clips, picture):
     meshes = []
     for name, m in (('mechanic', body), ('mechanic_lite', lite)):
         shapes = []
-        for gloss in (False, True):
+        for gloss in range(3):
             t = m['T'][m['gloss'] == gloss]
             if not len(t): continue
             P, T, N, U, J, W = compact(m['P'], t, m['N'], m['U'], m['J'], m['W']); at = dict(POSITION=add(P.astype('f4'), 'VEC3', 5126, 34962, True), NORMAL=add(N.astype('f4'), 'VEC3', 5126, 34962), TEXCOORD_0=add(U.astype('f4'), 'VEC2', 5126, 34962), JOINTS_0=add(J.astype('u1'), 'VEC4', 5121, 34962), WEIGHTS_0=add(W.astype('u1'), 'VEC4', 5121, 34962, normalized=True)); shapes.append(dict(attributes=at, indices=add(T.reshape(-1).astype('u2'), 'SCALAR', 5123, 34963), material=int(gloss)))
@@ -726,7 +767,7 @@ def write(path, body, lite, clips, picture):
         for i, n in enumerate(NAMES[1:], 1): q = np.round(Q[:, i] * 32767).astype('i2'); track(i + 1, 'rotation', bool((np.abs(q - q[0]) < 8).all()), lambda n: add(q[:n], 'VEC4', 5122, normalized=True))
         animations.append(dict(name=name, samplers=samplers, channels=channels))
     image = view(open(picture, 'rb').read()); look = lambda name, rough: dict(name=name, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0, roughnessFactor=rough))
-    g = dict(asset=dict(version='2.0'), extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp'], scene=0, scenes=[dict(nodes=[0])], nodes=nodes, meshes=meshes, skins=[skin], animations=animations, materials=[look('suit', .78), look('gloss', .14)], textures=[dict(sampler=0, extensions=dict(EXT_texture_webp=dict(source=0)))], images=[dict(mimeType='image/webp', bufferView=image)],
+    g = dict(asset=dict(version='2.0'), extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp'], scene=0, scenes=[dict(nodes=[0])], nodes=nodes, meshes=meshes, skins=[skin], animations=animations, materials=[look('suit', .78), look('gloss', .14), look('glass', .08) | dict(alphaMode='BLEND')], textures=[dict(sampler=0, extensions=dict(EXT_texture_webp=dict(source=0)))], images=[dict(mimeType='image/webp', bufferView=image)],
              samplers=[dict(magFilter=9729, minFilter=9987, wrapS=33071, wrapT=33071)], accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(blob))])
     j = json.dumps(g, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); open(path, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(blob)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
 

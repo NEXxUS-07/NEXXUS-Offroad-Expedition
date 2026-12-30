@@ -33,7 +33,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        words: [ 'landing documents menu map places result boxes full lock quick', 'worlds games recovery convoy worker dashboard memory winch steady', 'peak amazon safari redrock', 'extreme bank', 'cars contacts grades slopes', 'reverse', 'cabin', 'switches', 'cockpit', 'panels turning faults', 'screen', 'welcome practice sharpness mouse', 'standing', 'start', 'ways points', 'friends' ]
+        # The lists are in folio/tests/e2e/shards.mjs, and a unit test compares these names with them
+        shard: [ trails, nature, looks, ground, driving, recovery, cabin, mirrors, cockpit, screens, garage, home, pages, games, engine, japan, cable, friends ]
     defaults: { run: { working-directory: folio } }
     steps:
       - uses: actions/checkout@v4
@@ -44,9 +45,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # Rooms for two players, on this machine only
       - run: sudo apt-get install -y redis-server
-      - run: npm run test:game -- ${{ matrix.words }} 2>&1 | tee game.txt
+      - run: npm run test:game -- --shard '${{ matrix.shard }}' 2>&1 | tee game.txt
         shell: bash
         env: { TRACE: failures }
       - uses: actions/upload-artifact@v4
-        if: failure()
-        with: { name: 'game ${{ strategy.job-index }}', path: "folio/game.txt\nfolio/failures", if-no-files-found: ignore }
+        # Also when the time was up. Per failed section one JSON with everything that is known, and what the browser did
+        if: failure() || cancelled()
+        with: { name: 'game ${{ matrix.shard }}', path: "folio/game.txt\nfolio/failures", if-no-files-found: ignore }

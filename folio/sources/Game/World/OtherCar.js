@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { getGlow, getGlowMaterial, getHazards, setBlink } from './Lamps.js'
 import { CarName } from './CarName.js'
+import { Passenger } from './Driver.js'
 import { takeCalipers } from './CarBody.js'
 import { buildParts, getCarMaterial, getWheels, RADIUS, SIZE } from './Cars.js'
 import { clamp } from '../utilities/maths.js'
@@ -52,6 +53,13 @@ export class OtherCar
         this.sign = new CarName(this.body)
         this.setName = (value) => { this.sign.set(value, parts.body, name, tint) }
         this.setName(text)
+    }
+
+    // Somebody sits in it. A car that is only parked stays empty
+    setDriver()
+    {
+        this.driver ??= new Passenger(this)
+        return this
     }
 
     // Two in front, two behind and the bar on the roof, each pair in one piece. The same for all cars
@@ -159,6 +167,7 @@ export class OtherCar
         }
         this.lean += (clamp(this.speed * turn * 0.006, - 0.07, 0.07) - this.lean) * Math.min(1, delta * 6)
         this.dive += (clamp(push * 0.006, - 0.06, 0.06) - this.dive) * Math.min(1, delta * 5)
+        this.driver?.update(delta, away, push, turn)
         const shake = this.isOff ? 0 : Math.sin(this.game.ticker.elapsed * 50 + this.long * 9) * (0.0025 + Math.min(0.006, Math.abs(this.speed) * 0.0005))
         // The body follows its wheels slowly: on a bump they go up into it
         this.middle = isMoved || !this.middle ? middle : this.middle + (middle - this.middle) * Math.min(1, delta * 2.6)
@@ -197,6 +206,7 @@ export class OtherCar
 
     dispose()
     {
+        this.driver?.dispose()
         this.group.removeFromParent()
         this.sign.dispose()
         for(const name of [ 'body', 'wheel', 'mirrored' ])

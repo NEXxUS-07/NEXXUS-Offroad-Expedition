@@ -15,6 +15,7 @@ export class Culling
         this.matrix = new THREE.Matrix4()
         this.room = 5
         this.spare = 9          // More room when the list is made anew, so that isn't needed for every image
+        this.reserve = 12       // Metres: so far the camera goes until the ones that can come into sight are looked for anew
         this.owners = new Map() // List of matrices to its mesh
         this.minSize = 0        // Size over distance. What is smaller is not drawn
 
@@ -65,12 +66,14 @@ export class Culling
             }
             item.isAway = false
             item.share = item.isPlant ? plants : 1
-            const { visible, count } = item
+            const { visible } = item
             if(item.isDirty || !item.places)
                 this.setPlaces(item)
             let isChanged = item.isDirty, isLess = false, isAny = false
-            for(let i = 0; i < count; i++)
+            const near = this.getNear(item), { nears } = item
+            for(let n = 0; n < nears; n++)
             {
+                const i = near[n]
                 if(this.isSeen(item, i, this.room))
                 {
                     isAny = true
@@ -84,8 +87,9 @@ export class Culling
             {
                 item.time = this.time
                 let isOther = item.isDirty
-                for(let i = 0; i < count; i++)
+                for(let n = 0; n < nears; n++)
                 {
+                    const i = near[n]
                     const isVisible = isAny && this.isSeen(item, i, this.room + this.spare) ? 1 : 0
                     if(isVisible !== visible[i])
                     {
@@ -136,7 +140,36 @@ export class Culling
         }
     }
 
-    isSeen({ places, share }, i, room)
+    // Most are far behind the fog and stay there: only the ones that a few metres of the way could bring into sight, and what is shown now
+    getNear(item)
+    {
+        const { eye, reserve } = this, { places, count, visible, kept: from } = item
+        if(from && !item.isDirty && (eye.x - from.x) ** 2 + (eye.y - from.y) ** 2 + (eye.z - from.z) ** 2 <= reserve ** 2 && (eye.fx - from.fx) ** 2 + (eye.fz - from.fz) ** 2 <= reserve ** 2 && eye.far <= from.far && eye.area <= from.area)
+            return item.near
+        const near = item.near ??= new Uint32Array(count), kept = item.kept ??= {}
+        kept.x = eye.x
+        kept.y = eye.y
+        kept.z = eye.z
+        kept.fx = eye.fx
+        kept.fz = eye.fz
+        kept.far = eye.far * 1.02 + 1
+        kept.area = eye.area * 1.02
+        const most = kept.far + this.room + this.spare + reserve, area = (Math.sqrt(kept.area) + reserve) ** 2
+        let nears = 0
+        for(let i = 0; i < count; i++)
+        {
+            const at = i * 4, x = places[at], z = places[at + 2], reach = most + places[at + 3]
+            // Written this way round one without a place is looked at too, as before
+            if(visible[i] === 0 && (x - eye.x) ** 2 + (places[at + 1] - eye.y) ** 2 + (z - eye.z) ** 2 >= reach * reach && (x - eye.fx) ** 2 + (z - eye.fz) ** 2 >= area)
+                continue
+            near[nears++] = i
+        }
+        item.nears = nears
+        return near
+    }
+
+    // "from" and "to": only between so many metres, for shapes of the same thing for close by and for far away. They change with little overlap
+    isSeen({ places, share, from = 0, to = 0 }, i, room)
     {
         // Always the same ones, spread evenly
         if(share < 1 && i * 0.618034 % 1 >= share)
@@ -144,6 +177,8 @@ export class Culling
         const { eye, small } = this, at = i * 4, x = places[at], y = places[at + 1], z = places[at + 2], radius = places[at + 3], reach = radius + room
         const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, away = dx * dx + dy * dy + dz * dz, most = eye.far + reach
         if(away >= most * most && (x - eye.fx) ** 2 + (z - eye.fz) ** 2 >= eye.area)
+            return false
+        if(to !== 0 && away > (to + (room > this.room ? 3 : 0)) ** 2 || from !== 0 && away < (from - (room > this.room ? 3 : 0)) ** 2)
             return false
         if(small !== 0 && radius * radius <= small * small * away)
             return false

@@ -10,7 +10,8 @@ from mathutils.noise import fractal, noise
 
 OUT = f'{os.path.dirname(os.path.abspath(__file__))}/../../world/terrain/trees.bin'
 CELL = {'sprig': (0, 0), 'palm': (1, 0), 'fern': (0, 1), 'pine': (1, 1)}
-EDGE = 8 / 1024
+EDGE = 8 / 1024; COLS = ROWS = 2
+if 'japan' in sys.argv: CELL, EDGE, COLS, ROWS = {'palm': (0, 0), 'maple': (1, 0), 'pine': (2, 0), 'sprig': (3, 0), 'fern': (0, 1), 'ivy': (1, 1), 'plume': (2, 1), 'sedge': (3, 1)}, 8 / 512, 4, 2          # scripts/japanleaves.py
 V = lambda *a: np.array(a, float)
 unit = lambda v: v / (np.linalg.norm(v) + 1e-9)
 smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
@@ -45,10 +46,11 @@ class Tree:
             pts.append([*p, r0 + (r1 - r0) * t ** .8])
         return self.branch(pts, sides, rings, colours, **more)
 
-    def card(self, at, out, size, colour, middle, cell='sprig', sway=.3, face=.65, flat=False):
+    def card(self, at, out, size, colour, middle, cell='sprig', sway=.3, face=.65, flat=False, lay=0):
         """One picture of leaves at a place, that looks along out"""
         r = self.r; n = unit(unit(out) * face + r.normal(0, .55, 3) * (1 - face) + V(0, .3, 0))
         if flat: n = unit(V(out[0] * .45, 1, out[2] * .45) + r.normal(0, .2, 3))
+        if lay: n = unit(V(out[0] * lay, 1, out[2] * lay) + r.normal(0, .1, 3))
         x = unit(np.cross(n, unit(r.normal(size=3)))); y = np.cross(n, x)
         self.cards.append(dict(at=V(*at), x=x * size / 2, y=y * size / 2, colour=colour, middle=V(*middle), cell=cell, sway=sway))
 
@@ -107,7 +109,7 @@ class Tree:
 
     def leaf_shapes(self):
         P, N, UV, C, S, I, M = [], [], [], [], [], [], []
-        def place(cell, u, v): cu, cv = CELL[cell]; return ((cu + EDGE + u * (1 - 2 * EDGE)) / 2, (cv + EDGE + v * (1 - 2 * EDGE)) / 2)
+        def place(cell, u, v): cu, cv = CELL[cell]; return ((cu + EDGE + u * (1 - 2 * EDGE)) / COLS, (cv + EDGE + v * (1 - 2 * EDGE)) / ROWS)
         for c in self.cards:
             n = len(P)
             for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
@@ -333,11 +335,95 @@ def cactus(t):
             q = pad(p, a + k * 1.2, .55, .78)
             if (i + k) % 2: e = q; t.branch([[*e, .02], [*(e + V(0, .06, 0)), .035], [*(e + V(0, .11, 0)), .01]], 4, 1, ['#b0305a', '#d8486a'], 0)
     return dict(voxel=.02, relief=.015)
-RED = dict(juniper=430, pinyon=460, sage=110, yucca=130, cactus=700)
+REDROCK = dict(juniper=430, pinyon=460, sage=110, yucca=130, cactus=700)
+
+# Japan, a file of its own too: trees.py japan. Autumn: the maples stand like fires between dark cedars
+# Each has two shapes, near and far: "fine" is one or zero. The same numbers come first, so that they stand alike
+CEDAR, SMOOTH, OLD = ['#4a3024', '#8a6048'], ['#4a443c', '#8f867a'], ['#4a3830', '#80675a']; MOSS = '#5d7a2c'
+def cedar(t, fine=1, high=17.5, wide=2.5, first=6.2, lean=0):
+    # Straight and high, no green as far up as a car reaches, only the dead ends of old boughs
+    t.branch([[0, -.6, 0, .72], [.02, .7, 0, .46], [.06 + lean, high * .4, .03, .35], [lean * 1.4, high * .72, 0, .2], [lean, high, 0, .02]], 11 if fine else 5, 10 if fine else 3, CEDAR, flare=roots(5, 6, .6), moss=MOSS)
+    if fine:
+        for k in range(9): a, y, l = k * 2.4, 2.6 + k * .5, t.r.uniform(.35, 1.1); t.branch([[0, y, 0, .055], [np.cos(a) * l, y - .16 * l, np.sin(a) * l, .01]], 3, 1, CEDAR)
+    n = 118 if fine else 44
+    for i in range(n):
+        k = (i + .5) / n; y = first + (high - first - .5) * (1 - (1 - k) ** .82) + t.r.uniform(-.25, .25); long = wide * (1 - max(0, y - first) / (high - first + .6)) ** .75 * (t.r.uniform(.6, 1.2) if fine else 1.05) + .45
+        # Whole pieces of the crown are open: no tree is a cone
+        if np.sin(y * 1.9 + lean * 9) * .5 + np.sin(i * 2.39996 * 1 + y) * .5 > .72: continue
+        t.frond((lean * min(1.4, y / high * 1.6), y + .1, 0), i * 2.39996 + t.r.uniform(-.35, .35), long, long * .62 + .55, .22 + k * .62 + t.r.uniform(-.18, .18), 1.05 if fine else .8, rgb(['#3d5c34', '#4d6e3a', '#31502e', '#5d7a40'][i % 4]) * t.r.uniform(.8, 1.2), 'pine', 2 if fine else 1, .14, fold=t.r.uniform(.2, .36), curl=t.r.uniform(-.1, .1))
+    return dict(voxel=.07, relief=.12, thick=1.1, bright=1.05)
+def cedar2(t, fine=1): return cedar(t, fine, 13.4, 2.9, 4.4, .55)
+RED = ['#a8241a', '#c8382a', '#d8542a', '#b52c1c']; GOLD = ['#d2702a', '#dc9a34', '#c8502a', '#c9a13a']
+def maple(t, fine=1, tones=RED, high=1., side=1):
+    # Wide and low, the leaves lie in flat layers one over the other with light between them
+    trunk = t.branch([[0, -.3, 0, .34], [.08 * side, .5, 0, .22], [-.22 * side, 1.5 * high, .1, .17], [.2 * side, 2.7 * high, -.05, .11], [.1, 4.1 * high, 0, .03]], 9 if fine else 4, 8 if fine else 3, SMOOTH, flare=roots(4, 5, .7), moss=MOSS)
+    ends = [(2.3 * side, 2.95 * high, .4), (-2.1 * side, 3.25 * high, -.8), (-.4, 2.75 * high, 2.3), (.6, 3.6 * high, -2.2), (-1.5, 4.2 * high, 1.2), (1.5, 4.4 * high, -.7)]; tips = broad(t, trunk, ends, (1.0, 2.7 * high), SMOOTH, .11, 5 if fine else 3, 4 if fine else 1, 3 if fine else 1, moss=MOSS if fine else None) + [V(.1, 4.7 * high, 0)]
+    for i, e in enumerate(tips):
+        for layer in range(2 if fine else 1): t.tuft(V(*e) + V(0, layer * -.34, 0), 1.0 if fine else 1.25, 9 if fine else 6, 1.12 if fine else 1.9, tones, (0, 2.6 * high, 0), .16, sway=.32, cell='maple', lay=.42)
+    return dict(voxel=.035, relief=.06, bright=1.2)
+def maple2(t, fine=1): return maple(t, fine, GOLD, .82, -1)
+def broadleaf(t, fine=1):
+    trunk = t.branch([[0, -.4, 0, .46], [.04, .7, 0, .3], [.22, 2.6, .06, .24], [-.12, 4.6, 0, .16], [0, 7, 0, .04]], 9 if fine else 4, 8 if fine else 3, OLD, flare=roots(4, 5, .8), moss=MOSS)
+    ends = [(2.3, 5.4, .5), (-2.2, 5.8, -1.0), (-.5, 5.0, 2.4), (.9, 6.1, -2.3), (-1.9, 6.8, 1.3), (1.4, 7.3, 1.1)]; tips = broad(t, trunk, ends, (2.6, 4.9), OLD, .14, 5 if fine else 3, 3 if fine else 1, 2 if fine else 1, moss=MOSS if fine else None) + [V(0, 7.9, 0)]
+    for i, e in enumerate(tips): t.tuft(e, 1.35, 21 if fine else 8, 1.25 if fine else 2.1, ['#6f8a34', '#8c9a3c', '#557a30', '#a89838'], (0, 5, 0), .62)
+    return dict(voxel=.05, relief=.1, bright=1.12)
+def lowpine(t, fine=1):
+    # Bent by the wind of the ridge, its needles lie in flat clouds
+    bark = ['#57372b', '#a0664a']; trunk = t.branch([[0, -.3, 0, .34], [.3, .6, .05, .24], [-.2, 1.5, .1, .19], [.55, 2.5, -.1, .13], [.4, 3.6, 0, .04]], 9 if fine else 4, 8 if fine else 3, bark, flare=roots(4, 5, .6))
+    ends = [(2.0, 1.95, .5), (-1.75, 2.05, -.4), (-.2, 2.6, 1.6), (1.4, 2.95, -1.25), (-.9, 3.3, -.8)]; tips = broad(t, trunk, ends, (1.1, 2.5), bark, .11, 4 if fine else 3, 3 if fine else 1, 2 if fine else 1) + [V(.45, 3.8, 0)]
+    for i, e in enumerate(tips):
+        for k in range(17 if fine else 6): a = k * 2.39996; f = np.sqrt((k + .5) / (17 if fine else 6)) * .45; t.frond(V(*e) + V(np.cos(a) * f, .02 - f * .2, np.sin(a) * f), a + t.r.uniform(-.3, .3), t.r.uniform(.95, 1.3) * (1 if fine else 1.35), 1.0 if fine else 1.3, .5 - f * .9 + t.r.uniform(-.1, .1), .5, rgb(['#4d6e3c', '#5f8044', '#3f5e36'][k % 3]) * t.r.uniform(.85, 1.15), 'pine', 1, .1, ribs=2)
+    return dict(voxel=.035, relief=.08, bright=1.1)
+def grove(t, fine=1, count=9, high=11.5, young=0):
+    # Stems as high as a house: many of them are a hall. The leaves begin above the road, a few young shoots stand below
+    for a, i in around(count):
+        q = .3 + (i * .618 % 1) * 1.15; c, s = np.cos(a + i * .3), np.sin(a + i * .3); h = high * (.78 + (i * .37 % 1) * .34); lean = .25 + (i * .53 % 1) * 1.5; thick = .062 + (i * .73 % 1) * .046; B = [['#4f8038', '#82aa50'], ['#3f7238', '#6f9c4a'], ['#7f9040', '#a8ac58'], ['#386a3a', '#639650']][i % 4]; turn = t.r.uniform(-.5, .5)
+        if not fine and i % 3 == 2: continue
+        p0 = [[c * q, -.4, s * q, thick * 1.05], [c * (q + lean * .05), h * .38, s * (q + lean * .05), thick], [c * (q + lean * .32), h * .76, s * (q + lean * .32), thick * .68], [c * (q + lean), h, s * (q + lean), .01]]
+        b = t.branch(p0, 8 if fine else 3, 6 if fine else 2, B, 0); p = curve(b, 40); n = 22 if fine else 9
+        for k in range(n):
+            u = (k + .5) / n; v = p[int(15 + u * 23.9)]; long = t.r.uniform(.85, 1.35) * (1.12 - u * .35) * (1 if fine else 1.7)
+            t.frond(v[:3], a + turn + k * 2.39996 + t.r.uniform(-.4, .4), long, long * .78, t.r.uniform(.05, .75), 1.25, rgb(['#5f9438', '#468034', '#86ac42', '#3d7440'][(i + k) % 4]) * t.r.uniform(.88, 1.12), 'palm', 2 if fine else 1, .34, ribs=2, roll=t.r.uniform(-.6, .6))
+        if fine and i % 2 == 0:
+            for k in range(3): v = p[3 + k * 3]; t.frond(v[:3], a + k * 2.1, t.r.uniform(.6, .95), .6, t.r.uniform(.1, .5), 1.0, rgb('#55883a') * t.r.uniform(.8, 1.1), 'palm', 1, .3, ribs=2, roll=t.r.uniform(-.6, .6))
+    return dict(voxel=.05, relief=.03, bright=1.16)
+def grove2(t, fine=1): return grove(t, fine, 6, 8.6)
+def azalea(t, fine=1):
+    for a, i in around(4, .4): t.branch([[0, -.08, 0, .035], [np.cos(a) * .3, .36, np.sin(a) * .3, .008]], 3, 1, ['#4e3a2c', '#8a6f58'])
+    for e, n, s in (((0, .52, 0), 22, .56), ((.52, .34, .2), 14, .44), ((-.45, .36, -.34), 14, .44), ((-.1, .3, .56), 12, .4)): t.tuft(e, s, n if fine else n // 3, .52 if fine else .85, ['#4f7a30', '#688c38', '#3f662c', '#7a8c3a'], (0, 0, 0), .72, sway=.1)
+    return dict(voxel=.02, relief=.02, bright=1.1)
+def bracken(t, fine=1):
+    # A ring of fronds that rise, arch over and hang
+    t.branch([[0, -.1, 0, .04], [.02, .12, 0, .01]], 3, 1, ['#4a3a28', '#7a6040'], 0); n = 13 if fine else 6
+    for i in range(n): k = i / n; t.frond((0, .02, 0), i * 2.39996 + t.r.uniform(-.2, .2), t.r.uniform(.85, 1.2) * (1.1 - k * .3), .46 if fine else .6, .5 + k * .75, 1.35, rgb(['#5f8f38', '#4c7a30', '#7a9a3e', '#8a8a3a'][i % 4]) * t.r.uniform(.85, 1.15), 'fern', 3 if fine else 1, .2, ribs=2, roll=t.r.uniform(-.2, .2))
+    return dict(voxel=.02, relief=.02, bright=1.12)
+def sasa(t, fine=1):
+    # Bamboo as high as a knee, that covers the ground below the trees
+    n = 11 if fine else 5
+    t.branch([[0, -.1, 0, .02], [.02, .2, 0, .006]], 3, 1, ['#6b7a34', '#8f9a4c'], 0)
+    for i in range(n):
+        a = i * 2.39996; f = np.sqrt((i + .3) / n) * .85; x, z = np.cos(a) * f, np.sin(a) * f; h = t.r.uniform(.25, .7)
+        for k in range(2 if fine else 1): t.frond((x, h * (.35 + k * .5), z), a + k * 2.2 + t.r.uniform(-.6, .6), t.r.uniform(.6, .95) * (1 if fine else 1.35), .66, t.r.uniform(.25, .8), 1.0, rgb(['#4f8434', '#3d7030', '#729c42', '#5f8438'][(i + k) % 4]) * t.r.uniform(.85, 1.15), 'palm', 1, .2, ribs=2, roll=t.r.uniform(-.4, .4))
+        if fine and i % 2 == 0: t.branch([[x, -.1, z, .012], [x * 1.05, h * .8, z * 1.05, .005]], 3, 1, ['#6b7a34', '#8f9a4c'], 0)
+    return dict(voxel=.02, relief=.02, bright=1.1)
+def sedge(t, fine=1):
+    t.branch([[0, -.1, 0, .03], [.02, .1, 0, .01]], 3, 1, ['#8a7a4c', '#b5a068'], 0); n = 8 if fine else 4
+    for i in range(n): t.frond((t.r.uniform(-.1, .1), -.03, t.r.uniform(-.1, .1)), i * 2.39996, t.r.uniform(.75, 1.05), .85, t.r.uniform(.95, 1.35), .7, rgb(['#7f9a3c', '#a09a4c', '#66862f'][i % 3]) * t.r.uniform(.85, 1.15), 'sedge', 2 if fine else 1, .3, ribs=2)
+    return dict(voxel=.02, relief=.02, bright=1.1)
+def pampas(t, fine=1):
+    t.branch([[0, -.1, 0, .03], [.02, .2, 0, .01]], 3, 1, ['#8a7a4c', '#b5a068'], 0); n = 9 if fine else 4
+    for i in range(n): t.frond((0, -.03, 0), i * 2.39996, 1.25 + t.r.uniform(-.2, .2), 1.05, .95 + t.r.uniform(-.2, .35), .95, ['#b19a58', '#9aa050', '#c4ad6c'][i % 3], 'sedge', 2 if fine else 1, .22, ribs=2)
+    for i in range(9 if fine else 5): a = i * 2.39996; t.frond((np.cos(a) * .08, .1, np.sin(a) * .08), a, 1.95 + t.r.uniform(-.3, .3), 1.0, 1.28 + t.r.uniform(-.14, .14), .6, ['#cdb894', '#bda67e'][i % 2], 'plume', 2 if fine else 1, .4, ribs=2, roll=t.r.uniform(-.7, .7))
+    return dict(voxel=.02, relief=.02, bright=1.12)
+JAPAN = dict(cedar=1400, cedar2=1400, maple=1900, maple2=1900, broadleaf=1700, lowpine=1500, grove=3000, grove2=2100, azalea=170, bracken=130, sasa=90, sedge=60, pampas=110)
+if 'japan' in sys.argv:
+    JAPAN |= {f'{k}_far': dict(cedar=290, cedar2=290, maple=330, maple2=330, broadleaf=290, lowpine=290, grove=290, grove2=200).get(k, 60) for k in list(JAPAN)}
+    for k in [k for k in JAPAN if not k.endswith('_far')]: globals()[f'{k}_far'] = lambda t, make=globals()[k]: make(t, 0)
 
 # Triangles of the plants that stood there before: no more than those
 MOST = dict(fir=416, gum=192, pine=288, snag=128, kapok=1178, jungle=386, acai=1122, bamboo=684, bush=114, liana=956, baobab=1260, acacia=590, doum=946, euphorbia=592, deadtree=218, thorn=142)
-if 'redrock' in sys.argv: MOST, OUT = RED, OUT.replace('terrain/trees', 'redrock/plants')
+if 'redrock' in sys.argv: MOST, OUT = REDROCK, OUT.replace('terrain/trees', 'redrock/plants')
+if 'japan' in sys.argv: MOST, OUT = JAPAN, OUT.replace('terrain/trees', 'japan/plants')
 only = sys.argv[1:]; head, body = {}, b''; bpy.ops.wm.read_factory_settings(use_empty=True)
 def pack(a, kind):
     global body
@@ -345,7 +431,7 @@ def pack(a, kind):
     at = len(body); body += np.ascontiguousarray(a).astype(kind).tobytes(); return at
 bad = 0
 for i, (name, most) in enumerate(MOST.items()):
-    tree = Tree(100 + i); more = globals()[name](tree); wood, leaves = tree.build(**more); entry = {}
+    tree = Tree(100 + i % (len(MOST) // 2) if 'japan' in sys.argv else 100 + i); more = globals()[name](tree); wood, leaves = tree.build(**more); entry = {}
     for key, g in (('wood', wood), ('leaves', leaves)):
         if g is None: continue
         scale = float(abs(g['position']).max()); n = len(g['position'])

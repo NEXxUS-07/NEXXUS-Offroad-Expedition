@@ -4,7 +4,7 @@ mesh, reduced to a few thousand triangles (more in the face), then coloured, wit
     python3 -m venv v && v/bin/pip install bpy scikit-image
     v/bin/python folio/scripts/animals.py [--look folder] [names ...]
 
-Writes world/terrain/animals-safari.bin and animals-amazon.bin, read by sources/Game/Worlds/bodies.js. +x is forward, +y up, the feet stand on 0.
+Writes world/terrain/animals-<land>.bin, read by sources/Game/Worlds/bodies.js. +x is forward, +y up, the feet stand on 0.
 Movement is in "joint", see World/Animals.js: legs have two and more, with the sign of their step
 """
 import json, os, sys
@@ -12,7 +12,7 @@ import numpy as np, bpy
 from skimage.measure import marching_cubes
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../world/terrain/animals-%s.bin')
 AMAZON = 'jaguar capybara caiman dolphin monkey sloth toucan frog snake viper'.split()
-REDROCK = 'ram coyote lizard'.split(); LAND = lambda n: 'amazon' if n in AMAZON else 'redrock' if n in REDROCK else 'safari'
+REDROCK = 'ram coyote lizard'.split(); JAPAN = 'macaque sika heron wagtail fox tanuki boar bear owl pondfrog koi goldkoi butterfly'.split(); LAND = lambda n: 'japan' if n in JAPAN else 'amazon' if n in AMAZON else 'redrock' if n in REDROCK else 'safari'
 V = lambda *a: np.array(a, float)
 lin = lambda h: (lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4))(np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255)
 step = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))

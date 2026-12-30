@@ -159,6 +159,9 @@ export const mouseGears = async () =>
         await page.keyboard.up('Shift')
         return seen
     }
+    // The first click of a visitor fills the screen, and what the picture jumps then is none of the hand: that is over before the lever is held
+    await page.mouse.click(x, y)
+    await page.waitForTimeout(800)
     await run(() => { game.world.trail.setGear('A') })
     assert.deepEqual(await pull([ 0, 32 ], [ 0, 32 ], [ 0, - 32 ], [ - 50, 0 ], [ 0, - 32 ], [ 50, 0 ]), [ 'N', 'R', 'N', 'L', 'L+', 'A' ])
     // Let go: moving does nothing any more, and neither does a move without Shift

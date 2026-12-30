@@ -1,14 +1,17 @@
 import { Game } from './Game.js'
+import { getJapanDistance, JAPAN } from '../data/lands.js'
 import { HELMET } from './Map.js'
+import { MapBar } from './MapBar.js'
 
-const TEXTURE = 'ui/map/whole-day.webp?cb=2'
+const TEXTURE = 'ui/map/whole-day.webp?cb=2', JAPAN_TEXTURE = 'ui/map/japan-day.webp?cb=3'
 const THEMES = {
-    home: { title: 'Home', accent: '#ffb98f' },
-    desert: { title: 'Fire canyon', accent: '#ff7a3c' },
-    peak: { title: 'NEXX Peak', accent: '#b9d8ff' },
-    amazon: { title: 'Amazon', accent: '#8fe35a' },
-    safari: { title: 'Safari', accent: '#ffb347' },
-    redrock: { title: 'Red Rock', accent: '#ff7a3c' }
+    home: { title: 'Home' },
+    desert: { title: 'Fire canyon' },
+    peak: { title: 'NEXX Peak' },
+    amazon: { title: 'Amazon' },
+    safari: { title: 'Safari' },
+    redrock: { title: 'Red Rock' },
+    japan: { title: 'Japan Expedition' }
 }
 
 /**
@@ -31,7 +34,6 @@ export class MiniMap
         this.finderText = this.finder.querySelector('span')
         this.lastDraw = 0
         this.metres = 44
-        this.theme = null
 
         this.image = new Image()
         this.image.decoding = 'async'
@@ -54,6 +56,8 @@ export class MiniMap
         this.axles = this.element.querySelector('.js-axles-toggle')
         this.axles.addEventListener('click', () => { this.axles.blur(); this.game.view.chase.visit('underbody') })
 
+        this.bar = new MapBar(this.element)
+
         // Keys stay with the bike
         for(const button of [ this.trigger, this.camera, this.drone, this.seat, this.axles ])
             button.addEventListener('keydown', (event) => { event.preventDefault() })
@@ -70,7 +74,6 @@ export class MiniMap
 
         const { chase } = this.game.view
         const isBehind = chase.active && !chase.isDrone
-        this.camera.classList.toggle('is-active', isBehind)
         this.camera.setAttribute('aria-pressed', isBehind)
         this.drone.classList.toggle('is-active', chase.isDrone)
         const isTruck = !!this.game.physicalVehicle.isTruck, isSeated = isBehind && chase.carView === 'interior'
@@ -81,6 +84,8 @@ export class MiniMap
         this.axles.hidden = !isTruck
         this.axles.classList.toggle('is-active', isBelow)
         this.axles.setAttribute('aria-pressed', isBelow)
+        // One is orange: the view one has
+        this.camera.classList.toggle('is-active', isBehind && !isSeated && !isBelow)
         this.drone.setAttribute('aria-pressed', chase.isDrone)
         this.finder.classList.toggle('is-visible', chase.isDrone)
         if(chase.isDrone)
@@ -95,11 +100,6 @@ export class MiniMap
     {
         const biome = this.game.terrain.getBiome(player.x, player.z)
         const name = this.game.worlds.getRing(player.x, player.z) ?? (biome.peak > 0.5 ? 'peak' : biome.desert > 0.5 ? 'desert' : 'home')
-        if(this.theme !== name)
-        {
-            this.theme = name
-            this.element.style.setProperty('--accent', THEMES[name].accent)
-        }
 
         // Closest known place
         let title = THEMES[name].title, best = 16
@@ -164,6 +164,17 @@ export class MiniMap
             context.translate(half, half)
             context.rotate(theta)
             context.drawImage(this.picture, (terrain.center.x - terrain.whole.size / 2 - player.x) * scale, (terrain.center.z - terrain.whole.size / 2 - player.z) * scale, extent, extent)
+            // Japan has a picture of its own, read when somebody comes near
+            if(getJapanDistance(player.x, player.z) < 200)
+            {
+                if(!this.japan)
+                {
+                    this.japan = new Image()
+                    this.japan.src = JAPAN_TEXTURE
+                }
+                const wide = JAPAN.picture * scale
+                this.japan.complete && this.japan.naturalWidth && context.drawImage(this.japan, (JAPAN.x - JAPAN.picture / 2 - player.x) * scale, (JAPAN.z - JAPAN.picture / 2 - player.z) * scale, wide, wide)
+            }
             context.restore()
 
             // Softer at night, still easy to read
@@ -334,13 +345,27 @@ export class MiniMap
 
         // North
         const ring = half - 10 * unit
+        const north = this.getNorth(unit), middle = north.width / 2
+        context.drawImage(north, half + sin * ring - middle, half - cos * ring - middle)
+    }
+
+    // The letter is a picture: to set a font each time costs more than the rest of the map
+    getNorth(unit)
+    {
+        const isReady = this.north?.isReady || (document.fonts?.check('800 12px Nunito') ?? true)
+        if(this.north?.unit === unit && this.north.isReady === isReady)
+            return this.north.canvas
+        const canvas = document.createElement('canvas'), context = canvas.getContext('2d'), middle = Math.ceil(12 * unit)
+        canvas.width = canvas.height = middle * 2
         context.font = `800 ${12 * unit}px Nunito, sans-serif`
         context.textAlign = 'center'
         context.textBaseline = 'middle'
         context.lineWidth = 3 * unit
         context.strokeStyle = '#1d1721'
-        context.strokeText('N', half + sin * ring, half - cos * ring)
+        context.strokeText('N', middle, middle)
         context.fillStyle = '#ffffff'
-        context.fillText('N', half + sin * ring, half - cos * ring)
+        context.fillText('N', middle, middle)
+        this.north = { unit, isReady, canvas }
+        return canvas
     }
 }

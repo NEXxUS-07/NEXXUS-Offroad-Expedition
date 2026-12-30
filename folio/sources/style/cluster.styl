@@ -1,0 +1,669 @@
+// The instruments of a car on a computer: health and fuel, rev counter, gears, and the switches below. World/Cockpit.js, World/Tacho.js
+// All sizes in --u, see cockpit.styl. No blur and no filter on what moves
+u(n)
+    unquote('calc(var(--u) * ' + n + ')')
+
+.trail,
+.cockpit,
+.car-kit,
+.crew
+    --on #ff8500
+    --bright #ff9500
+    --off #ffffff
+    --gone #777777
+    --danger #ff3b30
+    --gauge #d62832
+    --soft #b8b8b8
+    --metal #bfc3c7
+    --dark rgba(18, 19, 22, 0.78)
+    --darker rgba(28, 29, 32, 0.72)
+
+metal()
+    background var(--dark)
+    box-shadow inset 0 0 0 1px #bfc3c78c, inset 0 1px 0 #ffffff40, 0 u(2) u(6) #00000059
+
+.cockpit .cluster
+    position absolute
+    right calc(16px + env(safe-area-inset-right))
+    bottom calc(14px + env(safe-area-inset-bottom))
+    width u(424)
+    display grid
+    grid-template-columns u(124) u(176) u(124)
+    align-items center
+    z-index 1
+    font-family "Barlow Condensed", "Nunito", sans-serif
+    font-weight 600
+    color var(--off)
+    pointer-events auto
+
+    small
+        font-size u(12)
+        font-weight 600
+        color var(--off)
+
+    > .tanks, > .shifter
+        height u(134)
+        box-sizing border-box
+        border-radius u(9)
+        metal()
+
+    > .tanks
+        margin-right u(-88)
+        padding u(9) u(101) 0 u(11)
+
+        > div
+            position relative
+            display flex
+            align-items center
+            gap u(5)
+            flex-wrap wrap
+            margin-top u(9)
+
+        svg
+            width u(17)
+            height u(17)
+            flex none
+
+        small
+            flex 1
+            letter-spacing 0.05em
+            text-transform uppercase
+            font-size u(14)
+
+        b
+            font-size u(15)
+            font-weight 600
+            white-space nowrap
+
+            small
+                font-size u(12)
+                text-transform none
+
+    .tows
+        display flex
+        align-items baseline
+        justify-content space-between
+        padding-bottom u(6)
+        border-bottom 1px solid #bfc3c766
+        font-size u(15)
+        letter-spacing 0.16em
+        line-height 1
+        text-transform uppercase
+        white-space nowrap
+
+        small
+            letter-spacing 0.02em
+            color var(--soft)
+
+    .tube
+        flex 0 0 100%
+        height u(7)
+        border-radius u(4)
+        overflow hidden
+        background #ffffff38
+
+        i
+            display block
+            height 100%
+            border-radius u(4)
+            background #ffb021
+            transform-origin 0 50%
+            transition transform 0.2s
+
+            &[data-state=good]
+                background #6fcf3f
+
+            &[data-state=fair]
+                background #ffb021
+
+            &.is-low, &[data-state=low]
+                background var(--danger)
+                animation cockpit-low 0.8s ease-in-out infinite
+
+    // The parts that were hit, beside the word
+    .tanks svg[data-state]
+        width u(13)
+        height u(13)
+
+    .tanks svg.part
+        display none
+
+        &[data-state='worn'], &[data-state='bent'], &[data-state='gone']
+            display block
+
+        &[data-state='bent']
+            color var(--on)
+
+        &[data-state='gone']
+            color var(--danger)
+
+    .tanks .is-low
+        svg:first-child, > b
+            color var(--danger)
+
+    // The rev counter
+    .speedo
+        position relative
+        z-index 1
+        width u(176)
+        height u(176)
+
+        svg
+            position absolute
+            inset 0
+            width 100%
+            height 100%
+
+        .track
+            fill none
+            stroke #2a2b2e
+            stroke-width 15
+
+        .end
+            fill none
+            stroke #6d1a20
+            stroke-width 15
+
+        .inner
+            fill none
+            stroke #d6283299
+            stroke-width 0.8
+
+        // A layer of its own: what moves paints nothing else anew
+        .sweeps
+            will-change transform
+
+        .scale
+            will-change transform
+
+        .whole, .half, .part
+            stroke #ffffff
+            stroke-width 3
+
+            &.is-red
+                stroke #ff4a4a
+
+        .half
+            stroke-width 1.8
+
+        .part
+            stroke-width 1
+            opacity 0.7
+
+        text
+            fill #c9ccd0
+            font-size 15px
+            font-weight 700
+            font-style oblique 8deg
+            text-anchor middle
+
+            &.is-red
+                fill #ff4a4a
+
+        .unit
+            font-size 7.5px
+            font-weight 600
+            font-style normal
+            fill var(--soft)
+
+        [data-heat] path
+            fill none
+            stroke #ffffff26
+            stroke-width 5
+
+            &.is-hot
+                stroke #ff3b3040
+
+            &.is-lit
+                stroke #ffffff
+
+            &.is-lit.is-hot
+                stroke var(--danger)
+
+        p
+            position absolute
+            left 0
+            right 0
+            top u(47)
+            margin 0
+            text-align center
+            line-height 1
+
+            > small
+                display block
+                margin-top u(-1)
+                color var(--soft)
+                font-size u(11)
+                letter-spacing 0.1em
+                text-transform uppercase
+
+        .now
+            position relative
+            display inline-block
+
+            b
+                font-size u(46)
+                font-weight 700
+                font-style oblique 8deg
+                line-height u(42)
+
+            small
+                position absolute
+                left calc(100% + var(--u) * 3)
+                top u(16)
+                color #9a9da1
+                font-size u(15)
+                font-style oblique 8deg
+
+        .kmh
+            display block
+            font-size u(27)
+            font-weight 700
+            line-height u(26)
+
+        .heat
+            position absolute
+            top u(131)
+            display flex
+            align-items center
+            gap u(2)
+            font-size u(11.5)
+
+            svg
+                position static
+                width u(12)
+                height u(12)
+
+            b
+                font-weight 600
+
+            &[hidden]
+                display none
+
+            &.is-coolant
+                right u(91)
+
+            &.is-fluid
+                left u(91)
+                flex-direction row-reverse
+
+            &.is-hot
+                color var(--danger)
+
+        &.is-over .now b
+            color #ff4a4a
+
+    .sweep
+        fill none
+        stroke #93202a
+        stroke-width 15
+        stroke-dasharray 1000
+        stroke-dashoffset 1000
+
+    .needle
+        position absolute
+        left 50%
+        top 50%
+        width 0
+        height 0
+        will-change transform
+
+        &::after
+            content ''
+            position absolute
+            left u(-1.4)
+            bottom u(44)
+            width u(2.8)
+            height u(32)
+            border-radius u(1)
+            background linear-gradient(#ff3a3a, #e01f2c)
+            box-shadow 0 0 u(3) #ff2a2a80
+
+    // The gears: a plate of brushed metal, the way of the lever cut into it
+    > .shifter
+        position relative
+        margin-left u(-88)
+        padding u(7) u(8) 0 u(96)
+        text-align center
+
+        > small
+            display flex
+            align-items center
+            justify-content center
+            gap u(6)
+            font-size u(14)
+            letter-spacing 0.2em
+            line-height 1
+            text-transform uppercase
+
+            &::before, &::after
+                content ''
+                flex 1
+                height 1px
+                background #bfc3c766
+
+    .state, .how
+        display block
+        height u(13)
+        font-size u(11)
+        font-weight 600
+        letter-spacing 0.04em
+        line-height u(13)
+        color var(--soft)
+        white-space nowrap
+
+    // What the car says in words stands in place of the hint for the mouse
+    .state:not([data-note])
+        display none
+
+    .state[data-note]
+        color var(--bright)
+
+        & + .how
+            display none
+
+        &[data-note=danger]
+            color #ff6a60
+
+    .more, .main
+        grid-column 1 / -1
+        display grid
+        background var(--dark)
+
+        button
+            position relative
+            display flex
+            align-items center
+            justify-content center
+            padding 0
+            transition background-color 0.12s
+
+            html:not(.is-mode-touch) &:hover
+                background-color #ffffff14
+
+            &:active
+                background-color #ffffff29
+
+            &.is-needed
+                animation cockpit-blink 0.9s ease-in-out infinite
+
+        // A thin line to the one before. No ::before: that is the sign of the brake and the dot of the radio
+        > * + *
+            background-image linear-gradient(#bfc3c76b, #bfc3c76b)
+            background-size 1px 60%
+            background-position 0 50%
+            background-repeat no-repeat
+
+        svg
+            width u(20)
+            height u(20)
+            flex none
+            pointer-events none
+
+    .main
+        grid-template-columns repeat(4, 1fr)
+        margin-top u(5)
+        border-radius u(9) u(9) 0 0
+        box-shadow inset 0 0 0 1px #bfc3c78c
+
+        button
+            gap u(7)
+            height u(36)
+            font-size u(15)
+            font-weight 600
+            letter-spacing 0.05em
+            text-transform uppercase
+
+        kbd
+            display none
+
+        // What the winch has left
+        .is-winch::after
+            content ''
+            position absolute
+            left 18%
+            right 18%
+            bottom u(3)
+            height u(2)
+            border-radius 1px
+            background linear-gradient(var(--metal), var(--metal)) no-repeat #ffffff26
+            background-size calc(var(--charge, 1) * 100%) 100%
+
+    .more
+        grid-template-columns repeat(6, 1fr)
+        margin-top -1px
+        border-radius 0 0 u(9) u(9)
+        box-shadow inset 0 0 0 1px #bfc3c78c
+
+        button
+            gap u(6)
+            height u(33)
+
+        .radio
+            position relative
+
+    kbd
+        min-width u(18)
+        height u(18)
+        box-sizing border-box
+        padding 0 u(4)
+        border-radius u(4)
+        border 1px solid #ffffffb3
+        background none
+        color var(--off)
+        font-family inherit
+        font-size u(13)
+        font-weight 600
+        line-height calc(var(--u) * 18 - 2px)
+        text-align center
+        text-shadow none
+
+    // Only the sign has the colour, never the word or the key
+    button
+        color var(--off)
+        font-family inherit
+
+        > svg
+            color var(--off)
+
+        &.is-on > svg
+            color var(--on)
+
+        &.is-out > svg
+            color var(--gone)
+
+        &.is-critical > svg
+            color var(--danger)
+
+        // Blinks with the lamps outside, see blink in World/Lamps.js
+        &[data-act=hazard].is-on:not(.is-lit) > svg
+            color var(--off)
+
+        .is-map
+            display none
+
+        &.is-trail
+            .is-map
+                display block
+
+            .is-camera
+                display none
+
+    // Which differentials are locked
+    [data-locks]:not([data-locks=''])::after
+        content attr(data-locks)
+        position absolute
+        left calc(50% - var(--u) * 6)
+        top u(1)
+        padding 0 u(3)
+        border-radius u(3)
+        background #111214
+        color var(--off)
+        font-size u(9)
+        line-height u(10)
+
+    // In the cabin the dashboard itself has the dials and switches: see World/Cabin.js
+    html.is-in-cabin:not(.is-mode-touch) &
+        display none
+
+// The plate itself: also on a phone, where it is larger
+.cockpit .gate
+    position relative
+    width u(112)
+    height u(98)
+    border-radius u(8)
+    font-family "Barlow Condensed", "Nunito", sans-serif
+    pointer-events auto
+    touch-action none
+    cursor pointer
+
+    // The metal is a layer of its own: on a phone one looks through it, never through the letters and the lever
+    &::before
+        content ''
+        position absolute
+        inset 0
+        border-radius inherit
+        background-color #45484c
+        background-image radial-gradient(circle, #d9dcdf 0 14%, #33363a 15% 34%, transparent 36%), radial-gradient(circle, #d9dcdf 0 14%, #33363a 15% 34%, transparent 36%), radial-gradient(circle, #d9dcdf 0 14%, #33363a 15% 34%, transparent 36%), radial-gradient(circle, #d9dcdf 0 14%, #33363a 15% 34%, transparent 36%), repeating-linear-gradient(172deg, #ffffff0a 0 1px, transparent 1px 2px, #0000000f 2px 3px, transparent 3px 5px), linear-gradient(150deg, #64676b, #45484c 38%, #35383b 60%, #54575b)
+        background-size u(9) u(9), u(9) u(9), u(9) u(9), u(9) u(9), auto, auto
+        background-position left u(3) top u(3), right u(3) top u(3), left u(3) bottom u(3), right u(3) bottom u(3), 0 0, 0 0
+        background-repeat no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat
+        box-shadow inset 0 0 0 1px #8d9195, inset 0 1px 0 1px #ffffff40, 0 u(2) u(5) #000000a6
+
+        html.is-mode-touch &
+            opacity 0.5
+
+    html.is-mode-touch & > svg
+        opacity 0.6
+
+    &:focus-visible
+        outline 2px solid #ffceca
+
+    &.is-held::before
+        box-shadow inset 0 0 0 1px var(--on), 0 u(2) u(5) #000000a6
+
+    > svg
+        position absolute
+        inset 0
+        width 100%
+        height 100%
+        pointer-events none
+
+    .slot
+        fill #0b0c0d
+        stroke #1b1d1f
+        stroke-width 1.5
+
+    .edge
+        fill none
+        stroke #a3a7ab
+        stroke-width 1
+
+    b
+        position absolute
+        width 24%
+        font-size u(15)
+        font-weight 700
+        line-height u(18)
+        margin-top u(-9)
+        color var(--off)
+        text-align center
+        text-shadow 0 1px 2px #000000, 0 0 3px #000000a6
+        transition color 0.15s
+
+        &.is-on
+            color var(--on)
+
+        &.at-lt, &.at-rt
+            top 20%
+
+        &.at-lm, &.at-rm
+            top 50%
+
+        &.at-lb, &.at-rb
+            top 80%
+
+        &.at-lt, &.at-lm, &.at-lb
+            left 3%
+
+        &.at-rt, &.at-rm, &.at-rb
+            right 3%
+
+    .track
+        position absolute
+        left 34%
+        top 20%
+        width 32%
+        height 60%
+
+        i
+            position absolute
+            left 100%
+            top 0
+            width u(26)
+            height u(26)
+            margin u(-13)
+            border-radius 50%
+            background conic-gradient(from 20deg, #f4f5f6, #85898d 12%, #e6e8ea 25%, #777b7f 40%, #f1f2f3 52%, #8b8f93 65%, #dfe1e3 78%, #74787c 90%, #f4f5f6)
+            box-shadow inset 0 0 0 u(1) #ffffff80, 0 0 0 u(2.5) #5c6063, 0 0 0 u(3.2) #26282a, 0 u(5) u(6) u(1) #000000b3
+            transition left 0.12s, top 0.12s
+
+            // The stick below it
+            &::after
+                content ''
+                position absolute
+                left 36%
+                top 100%
+                width 28%
+                height u(8)
+                margin-top u(2)
+                border-radius 0 0 u(3) u(3)
+                background linear-gradient(90deg, #55595d, #d9dcdf 40%, #4b4f53)
+                opacity 0.8
+
+// Phones: the same letters and the same dark plates, smaller and without the names of the keys
+html.is-mode-touch .trail.is-car
+    .way, .gauges, .quest, .strip
+        font-family "Barlow Condensed", "Nunito", sans-serif
+        font-weight 600
+
+    .way, .gauges, .quest
+        metal()
+
+    .row
+        font-size 15px
+
+        b
+            font-size 17px
+
+    .gauges
+        b
+            font-size 18px
+            font-weight 700
+
+        small
+            font-size 11px
+
+    .quest
+        b
+            font-size 12.5px
+            font-weight 600
+
+        small
+            font-size 9.5px
+
+        span, time
+            font-size 12.5px
+
+    .strip .window
+        font-size 12px
+
+    .ring b
+        font-size 20px
+
+// Each switch is as large as a finger, also between two of them
+html.is-mode-touch .car-kit button::before
+    content ''
+    position absolute
+    inset -3px
+    border-radius 50%

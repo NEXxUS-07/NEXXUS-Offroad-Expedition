@@ -6,10 +6,10 @@ const state = (run) => run(() =>
     const card = document.querySelector('.info-card'), { welcome, view, world } = game
     return { isOpen: card.classList.contains('is-visible'), title: card.querySelector('h2').textContent, text: card.querySelector('p').textContent, acts: [ ...card.querySelectorAll('.acts button') ].map(button => button.textContent), state: welcome.state, film: !!view.flight.reel, step: welcome.school.isOn ? welcome.school.index : null, run: world.trail.run && { map: world.trail.run.map, state: world.trail.run.state } }
 })
-const until = (page, name, what, value, timeout = 45000) => page.waitForFunction(what, value, { timeout, polling: 50 }).catch(async () => { throw new Error(`${name}: ${JSON.stringify(await state((what) => page.evaluate(what)))}`) })
-const isShown = (title) => document.querySelector('.info-card.is-visible h2')?.textContent === title
+export const until = (page, name, what, value, timeout = 45000) => page.waitForFunction(what, value, { timeout, polling: 50 }).catch(async () => { throw new Error(`${name}: ${JSON.stringify(await state((what) => page.evaluate(what)))}`) })
+export const isShown = (title) => document.querySelector('.info-card.is-visible h2')?.textContent === title
 // The page again, as the next visit
-const come = async ({ page, run }) =>
+export const come = async ({ page, run }) =>
 {
     await page.reload()
     // The rest of the island is prepared in small steps for a visitor who drives. Nobody does here: at once, as in kit.mjs

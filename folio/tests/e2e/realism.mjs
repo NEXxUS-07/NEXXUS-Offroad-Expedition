@@ -78,7 +78,7 @@ export const settings = (isPhone) => async () =>
     await page.waitForFunction(() => game.menu.state === game.menu.constructor.OPEN)
     await run(() => Promise.all(document.querySelector('.menu').getAnimations({ subtree: true }).map(({ finished }) => finished.catch(() => {}))))
     // 125 and 200 % of a laptop are fewer pixels for the page
-    const sizes = isPhone ? [ [ 320, 568 ], [ 390, 844 ], [ 568, 320 ], [ 640, 360 ], [ 844, 390 ] ] : [ [ 953, 600 ], [ 1366, 768 ], [ 1920, 1080 ], [ 1093, 614 ], [ 683, 384 ], [ 640, 360 ] ]
+    const sizes = isPhone ? [ [ 932, 430 ], [ 740, 360 ], [ 568, 320 ], [ 640, 360 ], [ 844, 390 ] ] : [ [ 953, 600 ], [ 1366, 768 ], [ 1920, 1080 ], [ 1093, 614 ], [ 683, 384 ], [ 640, 360 ] ]
     for(const isBig of [ false, true ])
     {
         // Words a third bigger, long names and the message of a taken key

@@ -158,23 +158,15 @@ html:has(.offroad-panel.is-open) .alerts
 
 // On a computer every icon is two pixels smaller
 html:not(.is-mode-touch)
-    .menu-trigger, .map-trigger, .party-trigger, .screen-trigger
+    .menu-trigger, .party-trigger, .screen-trigger
         width 38px
         height 38px
 
-    .menu-trigger .icon-container, .map-trigger .icon-container, .party-trigger svg
+    .menu-trigger .icon-container, .party-trigger svg
         scale 0.92
 
     .cockpit button svg
         scale 0.875
-
-html.is-in-car:not(.is-mode-touch) .minimap
-    .camera, .fps
-        width 36px
-        height 36px
-
-        svg
-            scale 0.92
 
 // Phones: the list of the room is only as high as what is in it
 @media (max-height: 500px), (max-width: 520px)

@@ -41,7 +41,7 @@ export const SOLID = {
  */
 export const POINTS = [
     [ 'garage', 0, 3.4, 'Garage', 'garage' ],
-    [ 'trails', - 3.3, 2.2, 'NEXX Peak', 'peak' ], [ 'trails', - 1.1, 2.2, 'Amazon', 'amazon' ], [ 'trails', 1.1, 2.2, 'Safari', 'safari' ], [ 'trails', 3.3, 2.2, 'Red Rock', 'redrock' ],
+    [ 'trails', - 3.3, 2.2, 'NEXX Peak', 'peak' ], [ 'trails', - 1.1, 2.2, 'Amazon', 'amazon' ], [ 'trails', 1.1, 2.2, 'Safari', 'safari' ], [ 'trails', 3.3, 2.2, 'Red Rock', 'redrock' ], [ 'trails', 5.5, 2.2, 'Japan Expedition', 'japan' ],
     [ 'convoy', 0, 4.6, 'Ride together', 'convoy' ],
     [ 'studio', 0, 3.3, 'Portfolio', 'studio' ],
     [ 'records', 0, 3.2, 'My records', 'records' ],

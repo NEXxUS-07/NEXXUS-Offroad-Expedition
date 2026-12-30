@@ -15,14 +15,18 @@ export const mirrors = async (car) =>
         test.pads = {}
         game.world.trail.hazards.update = () => {}
         game.view.chase.visit('interior')
+        // On the way into the seat nobody looks at the big image, and it takes more than sixty of them: the game counts a step as a
+        // thirtieth of a second at most, however long it is. The mirrors draw their own ones all the time
+        game.rendering.render = () => {}
     })
-    // Every step is drawn here, so longer ones
     await page.waitForFunction(() => { test.go(0.1, null, 10); const { cabin } = game.world.trail.kit; return cabin.isShown && cabin.board.amount === 1 })
     // On from the start on a computer. Who chooses the plain ones gets no second picture at all
     assert.ok(await run(() => { const { mirrors } = game.world.trail.kit.cabin; test.go(0.5); return mirrors.isLive && mirrors.count > 0 && mirrors.amount.value === 1 }), 'On from the start')
     assert.deepEqual(await run(() => { const { mirrors } = game.world.trail.kit.cabin; mirrors.setLive(false); mirrors.count = 0; test.go(0.5); return [ mirrors.count, mirrors.amount.value, mirrors.items.filter(({ target }) => target).length ] }), [ 0, 0, 0 ], 'Nothing without the choice')
+    // From here on everything is drawn
     await run(() =>
     {
+        delete game.rendering.render
         const { cabin } = game.world.trail.kit, { dash: glass } = cabin.item, { position, forward } = game.physicalVehicle, length = Math.hypot(forward.x, forward.z), f = { x: forward.x / length, z: forward.z / length }
         // To the right of forward, seen from above with y up
         const right = { x: - f.z, z: f.x }, Mesh = glass.constructor, Geometry = glass.geometry.constructor, Attribute = glass.geometry.attributes.uv.constructor, Material = glass.material.constructor

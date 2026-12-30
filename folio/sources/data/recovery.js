@@ -22,6 +22,11 @@ export const POINTS = {
         name: 'Slot steps', at: 2990, words: 'Two ledges on the right, a longer way round them on the left. It is damp there. The orange post is for the winch',
         posts: [ [ 3021, 2.9 ] ], line: { from: 2998, to: 3014, side: - 1.4, half: 1.4, kind: 'slickrock', isWet: true, colours: [ '#6e4030', '#7f4b37' ] },
         rows: [ { kind: 'step', metres: 3003, high: 0.2, sides: [ 0.75, 1.55, 2.35 ] }, { kind: 'step', metres: 3010, high: 0.24, sides: [ 0.75, 1.55, 2.35 ] } ]
+    },
+    // Behind the hollow the bank is wet and no tree stands ahead of it
+    japan: {
+        name: 'Bamboo hollow', at: 2004, words: 'A deep hole of wet clay. Gravel is laid on the left, it is slower and holds. The orange post is for the winch',
+        posts: [ [ 2057, 2.95 ] ], line: { from: 2013, to: 2053, side: - 1.4, half: 1.4, kind: 'gravel', colours: [ '#7a7468', '#948d7f' ] }
     }
 }
 

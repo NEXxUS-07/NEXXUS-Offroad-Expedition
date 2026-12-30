@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 
+import { getJapanDistance, getJapanShore, isInJapan, isOnStrait, JAPAN, STRAIT } from '../sources/data/lands.js'
+
 const root = new URL('../../', import.meta.url), read = (path) => readFileSync(new URL(path, root), 'utf8'), source = (path) => read(`folio/sources/${path}`)
-const NAMES = [ 'peak', 'amazon', 'safari', 'redrock' ], red = JSON.parse(source('data/redrock.json')), offroad = source('data/offroad.js')
+const NAMES = [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ], red = JSON.parse(source('data/redrock.json')), offroad = source('data/offroad.js')
 
 test('every map has its pictures and its film', () =>
 {
@@ -76,4 +78,65 @@ test('Red Rock: stages follow each other, with camps, checkpoints, dares and som
         assert.ok(holds[i] - holds[i - 1] < (i === holds.length - 1 ? 50 : 40), `nothing to hook on to after metre ${holds[i - 1]}`)
     for(let i = 1; i < red.checks.length; i++)
         assert.ok(red.checks[i] - red.checks[i - 1] < 720)
+})
+
+// The heights of a land as the game reads them: metres over its origin, at a place of the world
+const LANDS = { redrock: { rows: 1191, half: 892.5 }, japan: { rows: 1291, half: 1290 } }
+const files = Object.fromEntries(Object.keys(LANDS).map(name => [ name, readFileSync(new URL(`world/${name}/heights.bin`, root)) ]))
+const getGround = (name, x, z) =>
+{
+    const { rows, half } = LANDS[name], at = (value) => Math.round((value + half) / (half * 2) * (rows - 1)), i = at(120 - x), j = at(- z)
+    return i < 0 || j < 0 || i >= rows || j >= rows ? - 10 : files[name].readUInt16LE((j * rows + i) * 2) / 500 - 10
+}
+
+test('Japan is the next ring of the same map: around Red Rock, with water between them and no rock of one inside of the other', () =>
+{
+    assert.deepEqual([ JAPAN.x, JAPAN.z ], [ 120, 0 ])
+    for(let x = - 1170; x <= 1410; x += 3)
+        for(let z = - 1290; z <= 1290; z += 3)
+        {
+            const land = Math.hypot(x - 120, z) < 541 ? null : isInJapan(x, z) ? 'redrock' : 'japan'
+            // The border is as fine as five degrees: some metres of the beach may lie on its other side
+            assert.ok(!land || land === 'japan' && getJapanDistance(x, z) < 12 || getGround(land, x, z) < 3.05, `${land} at ${x} ${z}: ${land && getGround(land, x, z)}`)
+        }
+    for(const [ x, z ] of red.points)
+        assert.ok(!isInJapan(120 - x, - z) && getJapanDistance(120 - x, - z) > 20)
+    for(const [ x, z ] of JSON.parse(source('data/japan.json')).points)
+        assert.ok(isInJapan(120 - x, - z) && getJapanDistance(120 - x, - z) === 0 && getJapanShore(120 - x, - z) > 30)
+})
+
+test('the bridge begins beside the trail of Red Rock and ends on the road into Japan', () =>
+{
+    const japan = JSON.parse(source('data/japan.json')), [ first ] = japan.link, last = japan.link.at(- 1), { from, lip, to } = STRAIT
+    assert.ok(red.points.some(([ x, z, y ]) => Math.hypot(120 - x - from[0], - z - from[1]) < 6 && Math.abs(y - 3.3 - from[2]) < 0.6), 'not beside the trail')
+    for(const [ name, [ x, z, y ] ] of [ [ 'redrock', from ], [ 'japan', to ] ])
+        assert.ok(Math.abs(getGround(name, x, z) - 3.3 - y) < 0.6, `${name}: ${getGround(name, x, z) - 3.3} instead of ${y}`)
+    // Over the edge of the cliff, not into it
+    for(let z = from[1]; z < lip[1] + 8; z += 1.5)
+        for(const side of [ - 2, 0, 2 ])
+            assert.ok(getGround('redrock', from[0] + side, z) - 3.3 < (z < lip[1] ? from[2] + (lip[2] - from[2]) * (z - from[1]) / (lip[1] - from[1]) : lip[2]) + 0.45, `rock over the deck at ${side} ${z}`)
+    assert.ok(Math.hypot(JAPAN.x - first[0] - to[0], JAPAN.z - first[1] - to[1]) < 1)
+    assert.ok(japan.points.some(([ x, z, y ]) => Math.hypot(x - last[0], z - last[1]) < 3 && Math.abs(y - last[2]) < 0.5), 'the road does not reach the first stage')
+    assert.ok(isOnStrait(from[0], from[1]) && isOnStrait(to[0], to[1]) && !isOnStrait(from[0] + 8, from[1]))
+})
+
+test('Japan: twelve kilometres in six stages, without a hole, a step or a wall in the way', () =>
+{
+    const { points, ways, stages, length } = JSON.parse(source('data/japan.json'))
+    assert.ok(Math.abs(length - 12000) < 5)
+    assert.deepEqual(stages.map(([ , from, to ]) => [ from, to ]).flat().filter((metres, i, all) => i % 2 ? metres !== (all[i + 1] ?? metres) : false), [])
+    assert.equal(stages.length, 6)
+    for(const list of [ points, ...ways.map(way => way.points) ])
+        for(let i = 1; i < list.length; i++)
+        {
+            const [ x, z, y ] = list[i], [ ax, az, ay ] = list[i - 1], flat = Math.hypot(x - ax, z - az)
+            assert.ok(list[i].every(Number.isFinite) && flat > (list === points ? 2 : 1.2) && flat < (list === points ? 3.6 : 6), `${i * 3}: ${flat}`)
+            assert.ok(Math.abs(y - ay) / flat < 0.7, `${i * 3}: too steep`)
+        }
+    // Another road begins and ends on the direct one, and has as many points
+    for(const { from, to, points: list } of ways)
+    {
+        assert.equal(list.length, (to - from) / 3 + 1)
+        assert.ok(Math.hypot(points[from / 3][0] - list[0][0], points[from / 3][1] - list[0][1]) < 1 && Math.hypot(points[to / 3][0] - list.at(- 1)[0], points[to / 3][1] - list.at(- 1)[1]) < 1)
+    }
 })

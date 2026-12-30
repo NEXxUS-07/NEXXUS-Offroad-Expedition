@@ -4,7 +4,8 @@ import { open } from './kit.mjs'
 
 /**
  * What is seen of the winch, in real pictures of one moment with and without the line: from outside, from the seat, below the car. What
- * stands in front of the line keeps its colours, and where nothing does the line is there. SHOTS=folder keeps the pictures
+ * stands in front of the line keeps its colours, and where nothing does the line is there. SHOTS=folder keeps the pictures.
+ * Which pixels are the line is asked with a white and a black one, so it does not matter what colour is behind it
  */
 export const seen = async (car, map, isPhone = false) =>
 {
@@ -28,14 +29,33 @@ export const seen = async (car, map, isPhone = false) =>
         {
             const { canvasElement: canvas } = game, copy = window.copies?.[name] ?? Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height }), context = copy.getContext('2d', { willReadFrequently: true })
             ;(window.copies ??= {})[name] = copy
-            // A new picture for the passes too: they draw once for each
-            game.rendering.renderer._nodes.nodeFrame.update()
+            // A new picture for the passes too: they draw once for each. Of the same moment: the clock of the shaders stands
+            const { nodeFrame } = game.rendering.renderer._nodes, { time } = nodeFrame
+            nodeFrame.update()
+            nodeFrame.time = time
+            nodeFrame.deltaTime = 0
             game.rendering.render()
+            // On black: some leaves let a little through, and what lay in this copy before would shine through them
+            context.globalCompositeOperation = 'copy'
+            context.fillRect(0, 0, copy.width, copy.height)
+            context.globalCompositeOperation = 'source-over'
             context.drawImage(canvas, 0, 0)
             return context.getImageData(0, 0, copy.width, copy.height).data
         }
         window.differ = (a, b) => { const out = new Uint8Array(a.length / 4); for(let i = 0; i < out.length; i++) out[i] = Math.abs(a[i * 4] - b[i * 4]) + Math.abs(a[i * 4 + 1] - b[i * 4 + 1]) + Math.abs(a[i * 4 + 2] - b[i * 4 + 2]) > 12 ? 1 : 0; return out }
         window.sum = (list) => list.reduce((all, one) => all + one, 0)
+        // The pixels of the line, each one or none: the picture of the scene alone, without the glow, the smooth edges and the blur, which mix a line with what is beside it
+        window.mask = (mesh, isThrough = false) =>
+        {
+            const { postProcessing: last, bloomPass } = game.rendering, { outputNode, outputColorTransform } = last, own = mesh.material
+            // As the line itself is drawn. "isThrough": last, and without a look at what is nearer
+            const marks = (window.marks ??= {})[isThrough] ??= [ 1, 0 ].map(value => new own.constructor({ transparent: isThrough || own.transparent, depthTest: !isThrough && own.depthTest, depthWrite: !isThrough && own.depthWrite, side: own.side, colorNode: own._colorNode.mul(0).add(value), hasWater: false, hasCoreShadows: false, hasDropShadows: false, hasLightBounce: false, hasFog: false }))
+            Object.assign(last, { outputNode: bloomPass.inputNode, outputColorTransform: true, needsUpdate: true })
+            const pictures = marks.map((mark) => { mesh.material = mark; return grab('mark') })
+            mesh.material = own
+            Object.assign(last, { outputNode, outputColorTransform, needsUpdate: true })
+            return differ(...pictures)
+        }
         return [ trail.first.hook({ ...place(15, 2.6), y: place(15, 2.6).y + 2.4, isGround: false }, false) || trail.first.refusal, trail.second.hook(place(- 9, - 1.2), true) || trail.second.refusal ]
     })
     assert.deepEqual(hooked, [ true, true ])
@@ -70,25 +90,30 @@ export const seen = async (car, map, isPhone = false) =>
             mesh.visible = false
             const none = grab(`${view}-without`)
             mesh.visible = true
-            const shown = change(line, none)
-            // Everything of the car away: the whole line
-            const own = view === 'interior' ? [ body, cabin.item.group ] : [ body, trail.truck.group ], was = own.map(({ visible }) => visible)
+            const seen = change(line, none), shown = mask(mesh)
+            // Everything of the car away: the whole line. Each part of it, for Batches.js draws from a list of them and does not ask their group
+            const own = []
+            for(const group of view === 'interior' ? [ body, cabin.item.group ] : [ trail.truck.group ])
+                group.traverse((item) => { own.push(item) })
+            const was = own.map(({ visible }) => visible)
             own.forEach((item) => { item.visible = false })
-            const all = grab('bare')
+            const whole = mask(mesh)
             mesh.visible = false
-            const whole = change(all, grab('empty'))
+            const empty = grab('empty')
             mesh.visible = true
             own.forEach((item, i) => { item.visible = was[i] })
             // What the car covers here: where the picture changes without it
-            const carried = change(none, copies.empty.getContext('2d').getImageData(0, 0, copies.empty.width, copies.empty.height).data)
+            const carried = change(none, empty)
             // Lower than the edge of the dashboard, the instruments
             const { width, height } = game.canvasElement
             let dash = 0
             for(let i = Math.floor(height * 0.72) * width; i < shown.length; i++)
-                dash += shown[i]
-            let behind = 0
-            whole.forEach((isLine, i) => { behind += isLine && carried[i] && !shown[i] ? 1 : 0 })
-            return { still: still / shown.length, shown: sum(shown), whole: sum(whole), behind, dash }
+                dash += shown[i] || seen[i] ? 1 : 0
+            let behind = 0, extra = 0
+            whole.forEach((isLine, i) => { behind += isLine && carried[i] && !shown[i] ? 1 : 0; extra += shown[i] && !isLine ? 1 : 0 })
+            // A line that is drawn over everything, as it must not be: these pictures have to tell
+            const through = isBody ? null : sum(mask(mesh, true))
+            return { still: still / shown.length, seen: sum(seen), shown: sum(shown), whole: sum(whole), behind, extra, dash, through }
         }, [ view, isBody ])
         if(process.env.SHOTS)
         {
@@ -99,7 +124,9 @@ export const seen = async (car, map, isPhone = false) =>
         assert.ok(o.still < 0.03, `Pictures of one moment are the same: ${view} ${o.still}`)
         // Nothing of the line on what is in front of it: the dashboard, the instruments and the wheel, the axles
         assert.ok(view !== 'interior' || o.dash === 0, `On the instruments: ${JSON.stringify(o)}`)
-        assert.ok(view === 'interior' ? o.behind > 0 && o.shown > 5 && o.shown < o.whole : view === 'underbody' ? o.shown <= o.whole : o.shown > 200, `${view}: ${JSON.stringify(o)}`)
+        assert.ok(view === 'interior' ? o.behind > 0 && o.shown > 5 && o.seen > 5 && o.shown < o.whole : view === 'underbody' ? o.shown <= o.whole : o.shown > 200 && o.seen > 200, `${view}: ${JSON.stringify(o)}`)
+        // Pixel by pixel: with the car there is no line where there is none without it. And one that shines through the car is found
+        assert.ok(o.extra === 0 && (view !== 'interior' || o.through > o.shown + 5), `${view}: ${JSON.stringify(o)}`)
         notes.push(`${view} ${o.shown}/${o.whole} px, ${o.behind} covered, ${o.dash} low`)
         kit.seen = { ...kit.seen, [view]: o }
     }

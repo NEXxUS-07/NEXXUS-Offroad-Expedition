@@ -16,6 +16,7 @@ export class Lighting
         this.phiAmplitude = 0.62
         this.thetaAmplitude = 1.25
         this.near = 1
+        this.low = 0
         this.spherical = new THREE.Spherical(this.game.view.optimalArea.radius + this.near, this.phi, this.theta)
         this.direction = new THREE.Vector3().setFromSpherical(this.spherical).normalize()
         this.directionUniform = uniform(this.direction)
@@ -247,6 +248,9 @@ export class Lighting
             this.spherical.theta = this.theta
             this.spherical.phi = this.phi
         }
+        // Lower over the mountains of Japan, with long shadows
+        if(this.low > 0)
+            this.spherical.phi += (0.98 - this.spherical.phi) * this.low
 
         // Direction (for shaders)
         this.direction.setFromSpherical(this.spherical).normalize()

@@ -235,4 +235,10 @@ export default
         'This one can’t be achieved.',
         1
     ],
+    [
+        'guardianMountain',
+        'Guardian of the Mountain',
+        'Bring the case up whole and the crew home.',
+        1
+    ],
 ]

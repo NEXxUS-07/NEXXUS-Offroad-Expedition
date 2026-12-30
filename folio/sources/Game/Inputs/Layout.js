@@ -5,7 +5,9 @@ const STORAGE_KEY = 'ride-layout'
 const LEAST = 0.6, MOST = 1.6, STEP = 0.1
 const GAP = 7, GRID = 6          // Pixels between two buttons, and between two places that are tried
 const TOUCH = 5                  // Pixels one may lie on the other before it has to go
-const FIXED = '.trail .panel, .trail .way, .trail .gauges, .trail .quest, .trail .flow .goal, .menu-trigger, .party-trigger.is-voice, .car-kit, .ride-slider, .ride-buttons .pedal, .ride-buttons .brake'
+const FIXED = '.trail .panel, .trail .way, .trail .gauges, .trail .quest, .trail .flow .goal, .menu-trigger, .party-trigger.is-voice, .car-kit, .ride-slider, .ride-buttons .pedal, .ride-buttons .brake, .minimap .disc, .minimap .camera, .minimap .fps, .trail .close, .trail .quest button'
+// Only words: where nothing else is free the gears may touch them, never a button
+const WORDS = '.trail .quest, .trail .flow .goal'
 // On a computer: what the box of the winch and the panel of the ropes never lie on
 const DESK = '.trail .panel, .trail .way, .trail .quest, .trail .flow .goal, .minimap, .menu-trigger, .js-cockpit .cluster > *, .party-trigger, .crew .request'
 const NAMES = { slider: 'Slider', boost: 'Nitro', brake: 'Brake', jump: 'Jump', trick: 'Trick', left: 'Left', right: 'Right', gas: 'Gas', pedal: 'Accelerator', gate: 'Gears' }
@@ -75,8 +77,8 @@ export class Layout
             moving.includes(element) || this.settled.delete(element)
         if(!moving.length)
             return
-        const fixed = [ ...this.game.domElement.querySelectorAll(isTouch ? FIXED : DESK) ].filter(isShown).map(measure)
-        const isOver = (box, gap = GAP) => fixed.some(other => box.left < other.right + gap && box.right > other.left - gap && box.top < other.bottom + gap && box.bottom > other.top - gap)
+        const fixed = [ ...this.game.domElement.querySelectorAll(isTouch ? FIXED : DESK) ].filter(isShown).map(element => ({ ...measure(element), isWords: element.matches(WORDS) }))
+        const isOver = (box, gap = GAP, isTight = false) => fixed.some(other => !(isTight && other.isWords) && box.left < other.right + gap && box.right > other.left - gap && box.top < other.bottom + gap && box.bottom > other.top - gap)
         const isOut = (box, edge = GAP) => box.left < edge || box.top < edge || box.right > width - Math.min(2, edge) || box.bottom > height - Math.min(2, edge)
         const isPressed = Object.values(this.game.stick.held).some(button => button.classList.contains('is-held'))
         const key = JSON.stringify([ width, height, isTouch, this.places.gate ?? 0 ])
@@ -117,18 +119,23 @@ export class Layout
         const [ x = 0, y = 0 ] = element.style.translate.split(' ').map(parseFloat).filter(Number.isFinite)
         const box = measure(element), wide = box.right - box.left, high = box.bottom - box.top
         let best = null, least = Infinity
-        if(isOver(box) || isOut(box))
-            for(let top = GAP; top < height - high - GAP; top += GRID)
-                for(let left = GAP; left < width - wide - GAP; left += GRID)
+        // On the smallest phones nothing is free with a gap to all sides: then side by side, and on the words of the task rather than on a button
+        for(const [ gap, step, isTight ] of isOver(box) || isOut(box) ? [ [ GAP, GRID, false ], [ 0, 2, true ] ] : [])
+        {
+            if(best)
+                break
+            for(let top = GAP; top < height - high - GAP; top += step)
+                for(let left = GAP; left < width - wide - GAP; left += step)
                 {
                     // Up and down rather than to the side: the thumb is there
                     const far = Math.hypot((left - box.left) * 1.5, top - box.top)
-                    if(far < least && !isOver({ left, top, right: left + wide, bottom: top + high }))
+                    if(far < least && !isOver({ left, top, right: left + wide, bottom: top + high }, gap, isTight))
                     {
                         least = far
                         best = { left, top }
                     }
                 }
+        }
         Object.assign(state, { x: best ? best.left - box.left : 0, y: best ? best.top - box.top : 0, bad: 0, clear: 0 })
         if(best)
             element.style.translate = `${x + state.x}px ${y + state.y}px`

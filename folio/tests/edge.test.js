@@ -22,7 +22,7 @@ test('around a bend the distance to the middle changes only as far as the car mo
 
 test('on every trail the pieces beside a point agree where it changes', () =>
 {
-    for(const name of [ 'trail', 'amazon', 'safari', 'redrock' ])
+    for(const name of [ 'trail', 'amazon', 'safari', 'redrock', 'japan' ])
     {
         const { points } = JSON.parse(readFileSync(new URL(`../sources/data/${name}.json`, import.meta.url)))
         for(let i = 2; i < points.length - 3; i++)
@@ -74,7 +74,7 @@ test('the edge slows a car down and never hits it', () =>
 
 test('a ripple lies still, wherever the car is', () =>
 {
-    for(const name of [ 'trail', 'amazon', 'safari', 'redrock' ])
+    for(const name of [ 'trail', 'amazon', 'safari', 'redrock', 'japan' ])
     {
         const { points } = JSON.parse(readFileSync(new URL(`../sources/data/${name}.json`, import.meta.url)))
         for(let i = 4; i < points.length - 5; i++)

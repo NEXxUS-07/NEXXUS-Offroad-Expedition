@@ -7,6 +7,7 @@ import { CarBody, getAxlePosition } from './CarBody.js'
 import { CarName } from './CarName.js'
 import { COLD, coat, getClean, getDirt } from '../../data/coat.js'
 import { SOILS, Underbody } from './Underbody.js'
+import { Bay } from './Bay.js'
 import { clamp } from '../utilities/maths.js'
 
 const GROUND = - 0.95                   // Of the wheels, from the middle of the physics
@@ -53,6 +54,7 @@ export class Truck
         this.game.scene.add(this.group)
         this.isOn = false
         this.underbody = new Underbody(this)
+        this.bay = new Bay(this)
         
         this.turn = new THREE.Quaternion()
         this.euler = new THREE.Euler()
@@ -70,6 +72,7 @@ export class Truck
         const car = getCar(name)
         if(!car)
             return
+        this.bay.detach()
         this.body.geometry = this.metal.set(car.body, ...places[0])
         this.body.userData.room = car.body.userData.room
         this.wheels.forEach((mesh, i) =>

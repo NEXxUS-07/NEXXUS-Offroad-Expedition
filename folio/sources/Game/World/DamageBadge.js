@@ -6,7 +6,7 @@ import { DamageNews } from '../../data/damage.js'
 const VIEWS = [ 'far', 'close', 'low', 'spot' ]          // From outside, at the wheel
 const TAIL = 3                                          // Pixels of the tip below the bubble
 // What it never lies on
-const TAKEN = '.trail .panel, .trail .way, .trail .strip, .trail .quest, .trail .gauges, .trail .close, .trail .warn.is-visible, .trail .cue, .trail .quest-act, .trail .flow, .trail .tools > button, .trail-lesson, .minimap, .minimap .camera, .minimap .fps, .menu-trigger, .map-trigger, .screen-trigger, .games-trigger, .party-trigger, .ride-buttons > button, .ride-slider, .ride-pads > button, .car-kit, .js-cockpit .cluster > *, .cockpit .ask, .cockpit .line-out, .gear-pad, .crew .board, .notifications > *, .cabin-hud .all, .cabin-hud .alarms'
+const TAKEN = '.trail .panel, .trail .way, .trail .strip, .trail .quest, .trail .gauges, .trail .close, .trail .warn.is-visible, .trail .cue, .trail .quest-act, .trail .flow, .trail .tools > button, .trail-lesson, .minimap, .minimap .camera, .minimap .fps, .menu-trigger, .screen-trigger, .games-trigger, .party-trigger, .ride-buttons > button, .ride-slider, .ride-pads > button, .car-kit, .js-cockpit .cluster > *, .cockpit .ask, .cockpit .line-out, .gear-pad, .crew .board, .notifications > *, .cabin-hud .all, .cabin-hud .alarms'
 
 /**
  * A small dark bubble one can see through, its tip at the front right corner of the car: what a blow cost, on the next picture and gone within a
@@ -86,7 +86,11 @@ export class DamageBadge
     // Where the corner is on the screen. Behind the camera or far out of the picture: nowhere
     getCorner()
     {
-        const { point, game: { view: { camera }, viewport, world: { trail: { truck } } } } = this, { source } = truck.metal, { min, max } = source.boundingBox ?? (source.computeBoundingBox(), source.boundingBox)
+        const { point, game: { view: { camera }, viewport, world: { trail: { truck } } } } = this, { source } = truck.metal
+        // On a motorcycle there is no body of a car
+        if(!source)
+            return null
+        const { min, max } = source.boundingBox ?? (source.computeBoundingBox(), source.boundingBox)
         truck.body.updateWorldMatrix(true, false)
         point.set(max.x * 0.92, min.y + (max.y - min.y) * 0.62, max.z * 0.86).applyMatrix4(truck.body.matrixWorld)
         camera.updateMatrixWorld()

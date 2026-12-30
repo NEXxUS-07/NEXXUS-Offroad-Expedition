@@ -79,7 +79,7 @@ export const cabin = async (car) =>
         // Outside again as it was
         await run(() => { while(game.view.chase.carView !== 'far') game.view.chase.toggle(); test.go(0.2) })
         assert.deepEqual(await isPlain(kit), { isShown: false, near: [ near, near ], page: false, room: 0, filter: null, hand: null, dash: true }, map)
-        await run(() => { test.pads = {}; game.world.trail.stop(); game.rendering.renderer.setAnimationLoop(() => { test.time += 16.7; game.ticker.update(test.time) }) })
+        await run(() => { test.pads = {}; game.world.trail.stop(); const { time } = test, begun = performance.now(); test.time = null; game.rendering.renderer.setAnimationLoop(() => game.ticker.update(time + performance.now() - begun)) })
         await page.waitForTimeout(1500)
     }
     kit.note = `there after ${notes.join(', ')} ms`
@@ -756,7 +756,8 @@ export const hints = async (car, map) =>
     await run(() => { window.said.length = 0 })
     await page.waitForFunction(() => document.querySelector('.cabin-hud .hint.is-visible'))
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.waitForFunction(() => !document.querySelector('.cabin-hud .hint.is-visible'))
+    // The notice lies over it, and the game waits with it
+    await page.waitForFunction(() => game.ticker.isHeld && document.elementFromPoint(195, 420).closest('.js-turn'))
     await page.setViewportSize({ width: 844, height: 390 })
     await page.waitForFunction(() => localStorage.getItem('cabin-guide') === '1', null, { timeout: 30000 })
     const second = await run(() => window.said.splice(0))

@@ -15,7 +15,8 @@ import { getPlaces, isCleared } from '../World/Landmarks.js'
 import { clamp } from '../utilities/maths.js'
 import { makeGround } from '../../data/ground.js'
 
-const STEP = 1.5, CELLS = 35
+// Metres between two heights, and how many of them make one square of the ground
+const getSteps = ({ rows, half, chunks }) => ({ STEP: half * 2 / (rows - 1), CELLS: (rows - 1) / chunks })
 export const SEA = 3      // Its sea is 3 metres up from the origin
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
 
@@ -31,11 +32,13 @@ export class Land extends World
         const { data } = spec, [ x, z ] = data.points[4], [ nextX, nextZ ] = data.points[8]
         super(worlds, item, spec.origin, { spawn: [ x, z, Math.atan2(z - nextZ, nextX - x) ], height: data.points[4][2] + 0.4, depth: 14, isLand: true, progress: 0.07, ...settings })
         this.spec = spec
+        this.steps = getSteps(spec)
         this.fires = []
     }
 
     async build()
     {
+        const { STEP } = this.steps
         const { rows: R, half: HALF, origin: ORIGIN, data, files } = this.spec, { name } = this.item
         const response = await fetch(files.heights)
         const packed = new Uint16Array(await response.arrayBuffer())
@@ -73,7 +76,7 @@ export class Land extends World
         const turn = ([ x, z, ...rest ]) => [ ORIGIN[0] - x, ORIGIN[2] - z, ...rest ]
         this.points = data.points.map(([ x, z, y ]) => [ ...turn([ x, z ]), y + ORIGIN[1] ])
         data.parts = withExtras(name, data.parts)
-        this.game.world.trail.addMap(name, { data, points: this.points, checks: data.checks, anchors: data.anchors.map(([ metres, x, z ]) => [ metres, ...turn([ x, z ]) ]), isRound: false, zones: this.zones ?? null })
+        this.game.world.trail.addMap(name, { data, points: this.points, checks: data.checks, anchors: data.anchors.map(([ metres, x, z ]) => [ metres, ...turn([ x, z ]) ]), isRound: false, zones: this.zones ?? null, ways: this.ways ?? null })
         this.setAnimals()
         this.extras.push(...this.animals.meshes)
         for(const child of this.group.children)
@@ -102,6 +105,7 @@ export class Land extends World
     // Local height
     sample(x, z)
     {
+        const { STEP } = this.steps
         const { half: HALF, rows: R } = this.spec
         const u = clamp((x + HALF) / STEP, 0, R - 1.001), v = clamp((z + HALF) / STEP, 0, R - 1.001)
         const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, at = j * R + i, h = this.heights
@@ -116,6 +120,7 @@ export class Land extends World
     // For each corner of the ground: metres to the trail and to the river, its slope and its soil. In a worker, else here in small steps
     async setShape(rest)
     {
+        const { STEP } = this.steps
         const { rows, half, data, soils, dry = 0.12, isBare = false } = this.spec
         const work = {
             size: { rows, half, step: STEP }, h: this.heights, points: data.points, river: data.river ?? null, pools: data.pools ?? [], dry, isBare, base: this.base,
@@ -141,6 +146,7 @@ export class Land extends World
     // In squares, so that those behind the camera or in the mist cost nothing
     async setGround(rest)
     {
+        const { STEP, CELLS } = this.steps
         const { rows: R, half: HALF, chunks: CHUNKS, origin: ORIGIN } = this.spec
         const { colours, paint = null } = this.spec
         const h = this.heights, { trail } = this, { soils, normals, land } = this.shape
@@ -261,6 +267,7 @@ export class Land extends World
     // Instances of each kind, only those that can be seen are drawn. All that is solid is one body
     async setPlants(rest)
     {
+        const { STEP } = this.steps
         const { rows: R, half: HALF, data } = this.spec
         const { props: own, small, solid, sunk = [] } = this.spec, kinds = { ...props, ...own }
         const up = new THREE.Vector3(0, 1, 0), object = new THREE.Object3D(), normal = new THREE.Vector3(), tilt = new THREE.Quaternion(), point = new THREE.Vector3()
@@ -275,13 +282,13 @@ export class Land extends World
             data.plants[type] = data.plants[type].filter(([ x, z ]) => !isCleared(this.item.name, places, type, x, z))
             if(type === 'puddle' || !data.plants[type].length)
                 continue            // The ground draws its own water
-            const list = data.plants[type], model = this.getModel(type), prop = { ...kinds[type], ...model?.prop, isWild: true }, count = list.length, isScan = !model && isScanned(type), tree = buildTree(type)
-            const geometry = model ? model.geometry : isScan ? buildScan(type, { safari: 'savanna', redrock: 'redrock' }[this.item.name] ?? 'jungle') : tree?.wood ?? buildProp(type, prop)
+            const list = data.plants[type], model = this.getModel(type), prop = { ...kinds[type], ...model?.prop, isWild: true }, count = list.length, isScan = !model && isScanned(type), tree = buildTree(type), distant = tree && buildTree(`${type}_far`), own_ = this.spec.materials ?? {}
+            const geometry = model ? model.geometry : isScan ? buildScan(type, { safari: 'savanna', redrock: 'redrock', japan: 'japan' }[this.item.name] ?? 'jungle') : tree?.wood ?? buildProp(type, prop)
             const tint = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3)
             geometry.setAttribute('tint', tint)
             geometry.computeBoundingSphere()
             let reach = geometry.boundingSphere.center.length() + geometry.boundingSphere.radius
-            const mesh = new THREE.InstancedMesh(geometry, model ? model.material : isScan ? getScanMaterial() : prop.isStone ? getRockMaterial() : getWoodMaterial(), count)
+            const mesh = new THREE.InstancedMesh(geometry, model ? model.material : isScan ? getScanMaterial() : prop.isStone ? (own_.stone ?? getRockMaterial)() : prop.isCulm ? own_.culm() : getWoodMaterial(), count)
             mesh.castShadow = !prop.flat && !small.includes(type)
             mesh.receiveShadow = true
             mesh.frustumCulled = false
@@ -331,7 +338,7 @@ export class Land extends World
                 leaves.setAttribute('tint', tint)
                 leaves.computeBoundingSphere()
                 reach = Math.max(reach, leaves.boundingSphere.center.length() + leaves.boundingSphere.radius)
-                const crown = new THREE.InstancedMesh(leaves, getLeafMaterial(), count)
+                const crown = new THREE.InstancedMesh(leaves, (own_.leaves ?? getLeafMaterial)(), count)
                 crown.castShadow = !small.includes(type)
                 crown.receiveShadow = true
                 crown.frustumCulled = false
@@ -339,6 +346,21 @@ export class Land extends World
             }
             const item = this.game.culling.add(meshes.map(mesh => ({ mesh, attribute: mesh.instanceMatrix })), matrices, list.map(([ , , , scale ]) => reach * scale * ROOM), [ tint ])
             item.zone = this.item.name
+            if(distant)
+            {
+                // Far away with a tenth of the triangles, and without shadows: nobody sees those there
+                const tone = new THREE.InstancedBufferAttribute(tint.array.slice(), 3), parts = [ [ distant.wood, mesh.material ], [ distant.leaves, meshes[1]?.material ] ].filter(([ shape, material ]) => shape && material).map(([ shape, material ]) =>
+                {
+                    shape.setAttribute('tint', tone)
+                    const part = new THREE.InstancedMesh(shape, material, count)
+                    part.frustumCulled = false
+                    return part
+                })
+                const back = this.game.culling.add(parts.map(mesh => ({ mesh, attribute: mesh.instanceMatrix })), matrices, item.radii, [ tone ])
+                back.zone = item.zone
+                item.to = back.from = (prop.near ?? 34) * (this.game.quality.isMobile ? 0.62 : 1)
+                meshes.push(...parts)
+            }
             this.game.scene.add(...meshes)
             this.extras.push(...meshes)
             await rest()
@@ -356,7 +378,7 @@ export class Land extends World
     {
         const { data } = this.spec
         let best = Infinity, level = 0
-        for(const [ px, pz, y ] of data.points)
+        for(const [ px, pz, y ] of data.ways ? [ data.points, ...data.ways.map(({ points }) => points) ].flat() : data.points)
         {
             const away = (px - x) ** 2 + (pz - z) ** 2
             if(away < best)

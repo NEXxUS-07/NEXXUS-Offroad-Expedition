@@ -13,10 +13,14 @@ const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(),
 const q = new THREE.Quaternion(), r = new THREE.Quaternion()
 let file = null
 
+// What comes in through the windows of a car: from above and from the sides, a little from the floor
+export const getIndoors = (ink, open) => ink.mul(Game.getInstance().fog.color).mul(normalWorld.y.mul(0.16).add(0.34)).mul(open)
+
 // Matt cloth, and a helmet that shows the sun. In the light of the game, like all the others
-const getMaterial = (map, roughness) =>
+// "isSeated": below a roof, where the sky comes in through the windows and no sun shines on anybody's back
+const getMaterial = (map, roughness, isSeated = false) =>
 {
-    const game = Game.getInstance(), name = `mechanic ${roughness}`
+    const game = Game.getInstance(), name = `mechanic ${roughness}${isSeated ? ' seated' : ''}`
     if(game.materials.list.has(name))
         return game.materials.list.get(name)
     const material = new MeshDefaultMaterial({ colorNode: texture(map, uv()).rgb.mul(1.12), hasWater: false }), output = material.outputNode
@@ -24,12 +28,28 @@ const getMaterial = (map, roughness) =>
     {
         const result = output.toVar(), view = cameraPosition.sub(positionWorld).normalize(), half = game.lighting.directionUniform.add(view).normalize(), gloss = float(1 - roughness)
         const spot = normalWorld.dot(half).max(0).pow(gloss.mul(90).add(6)).mul(gloss).mul(0.8), rim = view.dot(normalWorld).max(0).oneMinus().pow(4).mul(gloss.mul(0.3).add(0.04))
-        result.rgb.addAssign(game.lighting.colorUniform.mul(spot.add(rim)))
+        if(isSeated)
+            result.rgb.addAssign(getIndoors(texture(map, uv()).rgb, float(1)).add(game.fog.color.mul(spot.mul(0.12).add(rim.mul(0.25)))))
+        else
+            result.rgb.addAssign(game.lighting.colorUniform.mul(spot.add(rim)))
         return result
     })()
     game.materials.save(name, material)
     return material
 }
+
+// The visor: hardly there, but for the sky in it
+const getVisor = () =>
+{
+    const game = Game.getInstance(), name = 'mechanic glass'
+    if(game.materials.list.has(name))
+        return game.materials.list.get(name)
+    const view = cameraPosition.sub(positionWorld).normalize(), edge = view.dot(normalWorld).abs().clamp(0, 1).oneMinus().pow(3), half = game.lighting.directionUniform.add(view).normalize(), spot = normalWorld.dot(half).max(0).pow(160)
+    const material = new MeshDefaultMaterial({ colorNode: game.fog.color.mul(edge.mul(0.7).add(0.35)).add(spot), alphaNode: edge.mul(0.45).add(0.1).add(spot).min(0.9), transparent: true, depthWrite: false, hasWater: false, hasCoreShadows: false, hasDropShadows: false, hasLightBounce: false, alphaTest: 0 })
+    game.materials.save(name, material)
+    return material
+}
+export const getMechanicMaterial = ({ name, map }, isSeated = false) => name === 'glass' ? getVisor() : getMaterial(map, name === 'gloss' ? 0.14 : 0.78, isSeated)
 
 /**
  * Somebody of the crew, red, black and white with a helmet (world/vehicle/mechanic.glb, made by scripts/mechanic.py): walks, kneels at a
@@ -40,7 +60,7 @@ export class Mechanic
     // One file for all of them, only once somebody is needed
     static load()
     {
-        return file ??= Game.getInstance().resourcesLoader.load([ [ 'model', 'vehicle/mechanic.glb?cb=1', 'gltf' ] ]).then(({ model }) => model).catch((error) => { file = null; throw error })
+        return file ??= Game.getInstance().resourcesLoader.load([ [ 'model', 'vehicle/mechanic.glb?cb=3', 'gltf' ] ]).then(({ model }) => model).catch((error) => { file = null; throw error })
     }
 
     constructor(model, size = 1)
@@ -60,8 +80,8 @@ export class Mechanic
             if(child.isSkinnedMesh)
             {
                 const isLite = child.name.startsWith('mechanic_lite')
-                child.material = getMaterial(child.material.map, child.material.name === 'gloss' ? 0.14 : 0.78)
-                child.castShadow = child.receiveShadow = true
+                child.material = getMechanicMaterial(child.material)
+                child.castShadow = child.receiveShadow = !child.material.transparent
                 // Its box is that of the pose it was made in
                 child.frustumCulled = false
                 this.details[isLite ? 1 : 0].push(child)

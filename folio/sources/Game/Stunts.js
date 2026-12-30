@@ -48,6 +48,9 @@ export class Stunts
         return reveal.step === 2 && player.state === Player.STATE_DEFAULT && !vehicle.upsideDown.active && vehicle.chassis.physical.body.isEnabled()
     }
 
+    // Only the motorcycles. A car weighs two tons: it leaves the ground where the ground throws it, and nothing else turns it
+    get canTrick() { return !this.game.physicalVehicle.isTruck && this.isUsable }
+
     // Scaled seconds before the wheels touch the ground
     getFlightLeft()
     {
@@ -69,7 +72,7 @@ export class Stunts
     // Jump pressed again in the air is a trick too
     startFromJump()
     {
-        if(!this.flight || this.flight.time < 0.12)
+        if(!this.canTrick || !this.flight || this.flight.time < 0.12)
             return false
         this.start()
         return true
@@ -77,7 +80,7 @@ export class Stunts
 
     start()
     {
-        if(!this.isUsable)
+        if(!this.canTrick)
             return
         if(this.active)
         {
@@ -213,9 +216,11 @@ export class Stunts
         const { active } = this
         if(!active)
             return
-        if(!this.isUsable)
+        if(!this.canTrick)
         {
+            // Nor does one that waits follow into the next vehicle
             this.active = this.flight = null
+            this.queued = false
             return
         }
 

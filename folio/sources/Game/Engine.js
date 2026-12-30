@@ -61,6 +61,7 @@ export class Engine
         this.turns = 700        // Of the car, in a minute
         this.load = 0           // How hard it works: more fuel, a harder knock
         this.boost = 0          // Of the turbo
+        this.flare = 0          // Turns above those of the idling engine, right after it caught
         const { audio } = this.game, isHeard = () => this.isCar && !this.isOff && !(this.crank > 0) && this.catching > 0
         // Dry tank: the turns run out
         const fade = () => this.catching * clamp((this.turns - 150) / 400, 0, 1)
@@ -99,7 +100,7 @@ export class Engine
         this.isCar = isCar
         this.isOff = false
         this.turns = 700
-        this.load = this.boost = this.catching = 0
+        this.load = this.boost = this.catching = this.flare = 0
         for(const item of this.car)
             if(isCar && !item.howl.playing())
                 item.play()
@@ -128,6 +129,9 @@ export class Engine
         }
         this.wobble += delta * (6 + Math.random() * 5)
         this.turns = box.rpm * (1 + Math.sin(this.wobble) * (box.rpm < 900 ? 0.02 : 0.007))
+        // It catches with a jump, and comes back. For whoever listens beside it
+        this.flare *= Math.exp(- delta * 3.2)
+        this.turns += this.flare
         // Fuel makes the noise: the more goes in, the harder every combustion knocks. Without gas a rolling engine only hums
         const { train } = box
         const work = train ? train.load * (isShifting ? 0.6 : 1) : clamp(pedal * 0.45 + (box.flow - 1) / 18, 0, 1) * (isShifting ? 0.35 : 1)

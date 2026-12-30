@@ -1,6 +1,6 @@
 import { Game } from '../Game.js'
 
-const MAPS = [ 'peak', 'amazon', 'safari', 'redrock' ]
+const MAPS = [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ]
 const AWAY = 2              // Seconds without a drive: whoever comes then really comes in, and does not only start again
 const LOUD = 0.42
 const LATE = 4              // Seconds. A file that needs longer stays silent this time

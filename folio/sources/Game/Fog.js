@@ -70,6 +70,7 @@ export class Fog
         this.game.plane?.applyFog(this)
         this.game.climate?.applyFog(this)
         this.game.worlds?.applyFog(this)
+        this.game.world?.trail?.hazards?.applyFog(this)
         this.game.world?.trail?.pockets?.applyFog(this)
     }
 }

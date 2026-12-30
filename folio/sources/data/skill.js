@@ -2,7 +2,7 @@
  * The points of a technical drive. Each hard part counts once, by where it begins: whoever is towed back behind it and drives it again keeps
  * what the first time gave. So there are never more points than there are to win
  */
-export const HARD = [ 'Creek', 'River', 'Logs', 'Steep climb', 'Mud', 'Mud hole', 'Swamp', 'Rock garden', 'Rock steps', 'Side slope', 'Roots', 'Ruts', 'Ice', 'Sand', 'Deep sand', 'Cross axle', 'Rock slabs', 'Crest', 'Fin', 'Ledges', 'Hot tub', 'Twist', 'Slot', 'Rim' ]
+export const HARD = [ 'Creek', 'River', 'Logs', 'Steep climb', 'Mud', 'Mud hole', 'Swamp', 'Rock garden', 'Rock steps', 'Side slope', 'Roots', 'Ruts', 'Ice', 'Sand', 'Deep sand', 'Cross axle', 'Rock slabs', 'Crest', 'Fin', 'Ledges', 'Hot tub', 'Twist', 'Slot', 'Rim', 'Clay', 'Clay hole', 'Clay ruts', 'Wet roots', 'Wet stone', 'Spillway', 'Washout', 'Ridge' ]
 
 export const getTests = (parts, { from, to }) => parts.filter(([ name, start, end ]) => HARD.includes(name) && start >= from + 3 && end < to - 7)
 

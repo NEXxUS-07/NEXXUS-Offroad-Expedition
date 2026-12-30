@@ -3,6 +3,7 @@ import { Game } from './Game.js'
 import gsap from 'gsap'
 import { remapClamp, smallestAngle } from './utilities/maths.js'
 import * as THREE from 'three/webgpu'
+import { getJapanShore, isInJapan } from '../data/lands.js'
 import { Inputs } from './Inputs/Inputs.js'
 import { clamp } from 'three/src/math/MathUtils.js'
 
@@ -490,7 +491,10 @@ export class Player
 
             // Find respawn
             if(respawnName)
+            {
                 trail?.stop()
+                trail?.home.change()
+            }
             let respawn = trail?.run ? trail.getRespawn() : respawnName ? this.game.respawns.getByName(respawnName) : this.game.respawns.getClosest(this.position)
 
             if(!trail?.run)
@@ -556,6 +560,11 @@ export class Player
         this.braking = 0
         this.pressed = 0            // The foot on S, whatever the gas does: the brake of a car
         this.isBacking = false
+
+        // A phone upright, or just turned back with the thumb still down
+        const { turnPhone, stick, inputs: { actions } } = this.game
+        if(turnPhone.keeps([ 'forward', 'backward', 'boost' ].some(name => actions.get(name).active) || !!(stick?.gas || stick?.boost)))
+            return
 
         // In the ghost view the own ride waits
         if(this.state !== Player.STATE_DEFAULT || this.game.party?.watch.isOn)
@@ -634,7 +643,6 @@ export class Player
         /**
          * Touch stick, behind the bike
          */
-        const { stick } = this.game
         if(stick.isUsable && this.game.controls.isButtons)
         {
             if(stick.gas || stick.boost)
@@ -728,7 +736,7 @@ export class Player
 
         // Sea achievement
         const terrain = this.game.terrain
-        if(terrain.getRadius(this.position.x, this.position.z) > terrain.whole.radius + 4 && !this.game.worlds?.isAway && !this.game.worlds?.isMoving)
+        if(terrain.getRadius(this.position.x, this.position.z) > terrain.whole.radius + 4 && (!isInJapan(this.position.x, this.position.z) || getJapanShore(this.position.x, this.position.z) < - 30) && !this.game.worlds?.isAway && !this.game.worlds?.isMoving)
             this.game.achievements.setProgress('sea', 1)
 
         // Go high achievements

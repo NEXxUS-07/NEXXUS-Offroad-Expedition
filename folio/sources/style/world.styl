@@ -256,7 +256,6 @@ html.is-in-world:not(.is-on-trail) .minimap
 
 html.is-in-world
     .mission,
-    .map-trigger,
     .drone-finder
         opacity 0
         visibility hidden
@@ -274,8 +273,8 @@ html.is-in-story .plane .hint
 // The result of a drive: only its own buttons. What steers, and what opens something else, comes back with the next step
 html.is-result
     .ride-slider, .ride-buttons, .ride-pads, .touch-buttons, .stick, .car-kit, .cockpit, .trail, .crew,
-    .minimap, .mission, .stunt, .ghost, .menu-trigger, .map-trigger, .screen-trigger, .party-trigger, .party-hint,
-    .ride-choice, .ride-bike, .drone-finder, .mouse-guide
+    .minimap, .mission, .stunt, .ghost, .menu-trigger, .screen-trigger, .party-trigger, .party-hint,
+    .drone-finder, .mouse-guide
         &, & *
             visibility hidden !important
             pointer-events none !important

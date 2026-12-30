@@ -47,6 +47,9 @@ export class Respawns
         if(worlds?.current)
             place = worlds.isAway ? worlds.back ?? this.items.get('landing').position : { x: 318, z: - 40, rotation: 0.3 }
         const ground = terrain.getHeight(place.x, place.z)
+        // A car stays on its map: whoever comes back begins at the headquarters, on the bike
+        if(world?.trail?.run || world?.trail?.truck.isOn)
+            place = { ...this.items.get('headquarters').position, rotation: this.items.get('headquarters').rotation }
         const isHigh = !worlds?.current && player.position.y - ground > 2
         // High up, or in the water: the closest starting point
         if(isHigh || ground < - 0.4 || this.game.plane?.isActive)
@@ -107,6 +110,8 @@ export class Respawns
         this.items.set('safari', { name: 'safari', position: new THREE.Vector3(536, 7.4, - 166.5), rotation: 0.67 })
         // And of Red Rock
         this.items.set('redrock', { name: 'redrock', position: new THREE.Vector3(794.6, 9.2, 73.2), rotation: 0.06 })
+        // And of the Japan Expedition, beyond the bridge
+        this.items.set('japan', { name: 'japan', position: new THREE.Vector3(52.2, 16.2, 836.3), rotation: - 2.98 })
     }
 
     getByName(name)

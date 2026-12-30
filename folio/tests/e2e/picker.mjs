@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { open } from './kit.mjs'
 
-const SIZES = [ [ 390, 844 ], [ 844, 390 ], [ 320, 568 ], [ 568, 320 ] ]
+const SIZES = [ [ 640, 360 ], [ 844, 390 ], [ 932, 430 ], [ 568, 320 ] ]
 const NAMES = { peak: 'NEXX Peak', moto: 'Motocross', redrock: 'Red Rock', crown: 'Crown Chase', amazon: 'Amazon', drag: 'Midnight drag', safari: 'Safari', canyon: 'Endless Canyon' }
 
 // The banner "Pick a game": whole cards at each size, all eight reached, a swipe starts nothing, and one press opens the right game once
@@ -79,7 +79,7 @@ export const picker = async (isPhone) =>
     // A swipe turns the page and starts nothing
     if(isPhone)
     {
-        await page.setViewportSize({ width: 390, height: 844 })
+        await page.setViewportSize({ width: 844, height: 390 })
         await page.waitForTimeout(500)
         await run(() => { const { picker } = game.climate.hint; picker.touch(); picker.turn(0, true) })
         await rest()

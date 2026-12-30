@@ -5,7 +5,8 @@ import { Warmup } from '../Warmup.js'
 import { withTint } from '../Worlds/Worlds.js'
 import { box, tube } from './Props.js'
 import { CARS, MAPS } from '../../data/offroad.js'
-import { COURSES, EXTREME_MAPS, isExtreme, judge, REASONS, START } from '../../data/extreme.js'
+import { COURSES, EXTREME_MAPS, getPosts, getRows, getSoaked, isExtreme, judge, REASONS, START } from '../../data/extreme.js'
+import { Fallen } from './Fallen.js'
 
 const STORAGE_KEY = 'ride-extreme-1', OPEN_KEY = 'ride-extreme-open', QUEUE_KEY = 'ride-extreme-queue'
 const RED = '#d8321f', WHITE = '#f4efe6', POST = '#3a3e44', ORANGE = '#ff7a2c'
@@ -29,6 +30,8 @@ export class Extreme
         this.game = Game.getInstance()
         this.trail = trail
         this.items = []
+        this.fallen = []
+        this.game.ticker.steps.on(() => { for(const tree of this.fallen) tree.step(this.game.ticker.deltaScaled / 2) }, 3)
         const saved = read(STORAGE_KEY, {})
         this.records = Object.fromEntries(EXTREME_MAPS.map((map) =>
         {
@@ -74,11 +77,12 @@ export class Extreme
         this.clear()
         const { trail } = this, course = this.course = run?.mode === 'extreme' ? COURSES[run.map] : null
         this.anchors = []
-        trail.bed.setRows(course?.rows ?? trail.aids.rows)
+        this.soaked = course ? getSoaked(course) : []
+        trail.bed.setRows(course ? getRows(course) : trail.aids.rows)
         if(!course)
             return
         // Another name for the ground there, for the dial and the tips
-        trail.data = { ...trail.map.data, parts: [ ...course.mud?.map(({ from, to }) => [ 'Mud', from, to ]) ?? [], ...trail.map.data.parts ] }
+        trail.data = { ...trail.map.data, parts: [ ...[ ...course.mud ?? [], ...this.soaked ].map(({ from, to, part = 'Mud' }) => [ part, from, to ]), ...trail.map.data.parts ] }
         const add = (mesh, metres) =>
         {
             const { x, z } = trail.getPlace(metres)
@@ -90,9 +94,9 @@ export class Extreme
         add(this.buildBoard(course), course.final[0])
         for(const part of course.narrow ?? [])
             add(this.buildPosts(part), (part.from + part.to) / 2)
-        for(const part of course.mud ?? [])
+        for(const part of [ ...course.mud ?? [], ...this.soaked ])
             add(this.buildMud(part), (part.from + part.to) / 2)
-        for(const [ metres, side ] of course.anchors ?? [])
+        for(const [ metres, side ] of getPosts(course))
         {
             const { x, z, angle } = trail.getPlace(metres, side), mesh = this.getMesh([ tube(0.13, 0.17, 2, 8, ORANGE, [ 0, 0.6, 0 ]), box(0.5, 0.12, 0.5, POST, [ 0, 0.06, 0 ]) ])
             mesh.position.set(x, this.game.terrain.getHeight(x, z), z)
@@ -100,11 +104,15 @@ export class Extreme
             this.anchors.push([ metres, x, z ])
             add(mesh, metres)
         }
+        this.fallen = (course.fallen ?? []).map(item => new Fallen(this, item))
+        for(const { mesh, root: { x, z } } of this.fallen)
+            this.items.push({ mesh, x, z })
         new Warmup().draw(this.items.map(({ mesh }) => mesh))
     }
 
     clear()
     {
+        this.fallen.splice(0).forEach(tree => { tree.remove() })
         for(const { mesh } of this.items.splice(0))
         {
             mesh.removeFromParent()
@@ -169,10 +177,10 @@ export class Extreme
     }
 
     // Lies on the ground: dark where it is soaked, stones on the firm side
-    buildMud({ from, to, firm })
+    buildMud({ from, to, firm, kind })
     {
         const { terrain } = this.game, { trail } = this, middle = trail.getPlace((from + to) / 2), position = [], colour = [], index = [], wide = 2.7, across = 18, along = Math.round((to - from) / 0.6)
-        const mud = [ new THREE.Color('#2a1c11'), new THREE.Color('#4b3522') ], stones = [ new THREE.Color('#77706a'), new THREE.Color('#a39a8c') ], c = new THREE.Color()
+        const mud = (kind === 'leaves' ? [ '#3a2415', '#8a4722' ] : [ '#2a1c11', '#4b3522' ]).map(tint => new THREE.Color(tint)), stones = [ new THREE.Color('#77706a'), new THREE.Color('#a39a8c') ], c = new THREE.Color()
         const luck = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) }
         for(let i = 0; i <= along; i++)
             for(let k = 0; k <= across; k++)
@@ -180,7 +188,7 @@ export class Extreme
                 const isEdge = k === 0 || k === across || i === 0 || i === along, side = (k / across * 2 - 1) * (wide + (isEdge ? luck(i, k) * 0.5 - 0.1 : 0)), { x, z } = trail.getPlace(from + (to - from) * i / along + (i === 0 || i === along ? luck(k, i) - 0.5 : 0), side)
                 // The edge goes into the ground
                 position.push(x - middle.x, terrain.getHeight(x, z) + (isEdge ? - 0.05 : 0.025) - middle.y, z - middle.z)
-                const isFirm = Math.abs(side - firm.side) < firm.half + (luck(i, 3) - 0.5) * 0.3
+                const isFirm = !!firm && Math.abs(side - firm.side) < firm.half + (luck(i, 3) - 0.5) * 0.3
                 c.lerpColors(...isFirm ? stones : mud, luck(i * 3, k * 7))
                 colour.push(c.r, c.g, c.b)
                 if(i < along && k < across)
@@ -214,6 +222,19 @@ export class Extreme
         if(!part)
             return null
         return Math.abs(this.trail.bed.locate(x, z).side - part.firm.side) < part.firm.half ? 'gravel' : 'mud'
+    }
+
+    // Soaked from side to side: { kind, grip }
+    getLine(metres)
+    {
+        return this.soaked?.find(({ from, to }) => metres >= from && metres <= to) ?? null
+    }
+
+    // A tree a friend has turned
+    hear({ r, m, a })
+    {
+        if(r === this.run?.seed)
+            this.fallen.find(({ metres }) => metres === m)?.hear(a / 100)
     }
 
     // How far to the side the car gets here
@@ -305,7 +326,7 @@ export class Extreme
                 title: isCounted ? `Gate ${run.saved.length} of ${gates}` : 'Not started',
                 text: `${WORDS[reason] ?? WORDS.left} ${isCounted ? `Attempt ${record.tries} on ${MAPS[map].title}, ${record.won} won.` : 'This one does not count.'} Practice shows every section without a limit.`,
                 facts: [ [ `${(trail.metres / 1000).toFixed(2)} km`, 'Driven' ], [ trail.getTime(run.time), 'Time' ], ...trail.getSums(run) ],
-                buttons: [ { label: 'New attempt', isMain: true, action: () => { run.isTogether ? trail.choose() : trail.start({ map, mode: 'extreme', isPractice: false }) } }, { label: 'Practice', action: () => { trail.start({ map, mode: 'extreme', isPractice: true }) } }, { label: 'Back', action: () => { trail.choose() } } ],
+                buttons: [ { label: 'New attempt', isMain: true, action: () => { run.isTogether ? trail.choose() : trail.start({ map, mode: 'extreme', isPractice: false }) } }, { label: 'Practice', action: () => { trail.start({ map, mode: 'extreme', isPractice: true }) } }, { label: 'Back', action: () => { trail.home.go() } } ],
                 isResult: true
             })
         }, 2400)

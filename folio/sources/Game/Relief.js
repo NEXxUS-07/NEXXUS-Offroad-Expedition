@@ -1,3 +1,4 @@
+import { getJapanDepth, isInJapan, JAPAN } from '../data/lands.js'
 import * as THREE from 'three/webgpu'
 import { clamp, smoothstep } from './utilities/maths.js'
 import { MAPS } from '../data/offroad.js'
@@ -12,14 +13,14 @@ void main() { vec3 p = position; line = wide; light = more.x;
 if(wide > 0.) { p.xz += more * wide; p.y += wide * .5 + 1.; }
 place = position.xz; gl_Position = view * vec4(p, 1.); }`
 const FRAGMENT = `
-precision mediump float; uniform sampler2D map; uniform float size; uniform vec3 paint; uniform vec3 sea; varying vec2 place; varying float light; varying float line;
+precision mediump float; uniform sampler2D map; uniform float size; uniform vec3 land; uniform vec3 paint; uniform vec3 sea; varying vec2 place; varying float light; varying float line;
 void main() { if(line > 0.) { gl_FragColor = vec4(paint, 1.); return; }
-vec2 edge = abs(place) / size * 2.;
-gl_FragColor = vec4(mix(texture2D(map, place / size + .5).rgb * light, sea, smoothstep(.86, .985, max(max(edge.x, edge.y), length(edge) * .93))), 1.); }`
+vec2 at = (place - land.xy) / size, edge = abs(at) * 2.;
+gl_FragColor = vec4(mix(texture2D(map, at + .5).rgb * light, sea, smoothstep(land.z, land.z + .125, max(max(edge.x, edge.y), length(edge) * (land.z + .07)))), 1.); }`
 
 /**
  * The map as a model of the land, seen from above and from the side. It has a small canvas of its own and only draws while the map is open.
- * Heights are those of ui/map/heights.png, a point every eight metres; the colours are the picture of the flat map
+ * Heights are those of ui/map/heights.png and of japan-heights.png, a point every eight metres; the colours are the pictures of the flat map
  */
 export class Relief
 {
@@ -32,6 +33,7 @@ export class Relief
         this.tilt = 0.72
         this.away = this.goal = NEAR
         this.most = 2400
+        this.reach = 1240       // Metres from the middle to the outer coast of Japan: all of it is shown
         this.above = 1.1
         this.sea = [ 0.09, 0.14, 0.2 ]
         this.focus = new THREE.Vector3()
@@ -48,35 +50,43 @@ export class Relief
         this.game.ticker.events.on('tick', () => { this.isWaiting && this.takePhoto() }, 998.5)
     }
 
-    get size() { return this.game.terrain.whole.size }
 
     async load()
     {
-        const image = await new THREE.ImageLoader().loadAsync('ui/map/heights.png?cb=1'), canvas = document.createElement('canvas')
+        const { center, whole } = this.game.terrain
+        // The island with its rings, and Japan. Where the two overlap Japan lies a little higher, and what is not its own is left out
+        this.lands = await Promise.all([ { file: 'heights', size: whole.size, x: 0, z: 0, up: 0, fade: 0.86 }, { file: 'japan-heights', size: JAPAN.picture, x: JAPAN.x - center.x, z: JAPAN.z - center.z, up: 0.6, fade: 0.93, isIn: (x, z) => getJapanDepth(x + center.x, z + center.z) > - 6 } ].map(land => this.loadLand(land)))
+    }
+
+    async loadLand(land)
+    {
+        const image = await new THREE.ImageLoader().loadAsync(`ui/map/${land.file}.png?cb=1`), canvas = document.createElement('canvas')
         canvas.width = canvas.height = ROWS
         const context = canvas.getContext('2d', { willReadFrequently: true })
         context.drawImage(image, 0, 0, ROWS, ROWS)
-        const { data } = context.getImageData(0, 0, ROWS, ROWS), { size } = this, step = size / (ROWS - 1), h = this.heights = Float32Array.from({ length: ROWS * ROWS }, (_, i) => data[i * 4] * 0.37 - 1)
-        const points = this.points = new Float32Array(ROWS * ROWS * 5), index = this.index = new Uint16Array((ROWS - 1) ** 2 * 6)
-        for(let j = 0, n = 0; j < ROWS; j++)
+        const { data } = context.getImageData(0, 0, ROWS, ROWS), { size } = land, step = size / (ROWS - 1), h = land.heights = Float32Array.from({ length: ROWS * ROWS }, (_, i) => data[i * 4] * 0.37 - 1)
+        const points = land.points = new Float32Array(ROWS * ROWS * 5), index = new Uint16Array((ROWS - 1) ** 2 * 6)
+        let n = 0
+        for(let j = 0; j < ROWS; j++)
             for(let i = 0; i < ROWS; i++)
             {
                 const at = j * ROWS + i, dx = h[at + (i < ROWS - 1 ? 1 : 0)] - h[at - (i ? 1 : 0)], dz = h[at + (j < ROWS - 1 ? ROWS : 0)] - h[at - (j ? ROWS : 0)]
-                points.set([ i * step - size / 2, Math.max(0, h[at]) * HIGH, j * step - size / 2, clamp(1.06 - dx * 0.035 - dz * 0.02, 0.55, 1.45), 0 ], at * 5)
-                if(h[at] > 0.4)
-                    this.reach = Math.max(this.reach ?? 0, Math.hypot(i * step - size / 2, j * step - size / 2))
-                if(i < ROWS - 1 && j < ROWS - 1)
+                points.set([ land.x + i * step - size / 2, Math.max(0, h[at]) * HIGH + land.up, land.z + j * step - size / 2, clamp(1.06 - dx * 0.035 - dz * 0.02, 0.55, 1.45), 0 ], at * 5)
+                if(i < ROWS - 1 && j < ROWS - 1 && (!land.isIn || land.isIn(land.x + (i + 0.5) * step - size / 2, land.z + (j + 0.5) * step - size / 2)))
                 {
                     index.set([ at, at + ROWS, at + 1, at + 1, at + ROWS, at + ROWS + 1 ], n)
                     n += 6
                 }
             }
+        land.index = index.subarray(0, n)
+        land.count = n
+        return land
     }
 
     // Height in the model at a place of the world
     getHeight(x, z)
     {
-        const { size, heights } = this, { center } = this.game.terrain, u = clamp((x - center.x) / size + 0.5, 0, 0.9999) * (ROWS - 1), v = clamp((z - center.z) / size + 0.5, 0, 0.9999) * (ROWS - 1), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, at = j * ROWS + i
+        const { size, heights, x: ox, z: oz } = this.lands[isInJapan(x, z) ? 1 : 0], { center } = this.game.terrain, u = clamp((x - center.x - ox) / size + 0.5, 0, 0.9999) * (ROWS - 1), v = clamp((z - center.z - oz) / size + 0.5, 0, 0.9999) * (ROWS - 1), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, at = j * ROWS + i
         return Math.max(0, (heights[at] * (1 - a) + heights[at + 1] * a) * (1 - b) + (heights[at + ROWS] * (1 - a) + heights[at + ROWS + 1] * a) * b) * HIGH
     }
 
@@ -129,30 +139,34 @@ export class Relief
         gl.bindAttribLocation(program, 1, 'more')
         gl.linkProgram(program)
         gl.useProgram(program)
-        this.at = Object.fromEntries([ 'view', 'wide', 'size', 'paint', 'sea' ].map(name => [ name, gl.getUniformLocation(program, name) ]))
-        this.land = gl.createBuffer()
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.land)
-        gl.bufferData(gl.ARRAY_BUFFER, this.points, gl.STATIC_DRAW)
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.index, gl.STATIC_DRAW)
+        this.at = Object.fromEntries([ 'view', 'wide', 'size', 'land', 'paint', 'sea' ].map(name => [ name, gl.getUniformLocation(program, name) ]))
+        for(const land of this.lands)
+        {
+            land.buffer = gl.createBuffer()
+            gl.bindBuffer(gl.ARRAY_BUFFER, land.buffer)
+            gl.bufferData(gl.ARRAY_BUFFER, land.points, gl.STATIC_DRAW)
+            land.order = gl.createBuffer()
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, land.order)
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, land.index, gl.STATIC_DRAW)
+            land.points = land.index = null
+            land.texture = gl.createTexture()
+            gl.bindTexture(gl.TEXTURE_2D, land.texture)
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([ 60, 50, 60 ]))
+        }
         this.line = gl.createBuffer()
-        this.texture = gl.createTexture()
-        gl.bindTexture(gl.TEXTURE_2D, this.texture)
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([ 60, 50, 60 ]))
         gl.enable(gl.DEPTH_TEST)
         gl.enableVertexAttribArray(0)
         gl.enableVertexAttribArray(1)
-        this.points = this.index = null
         this.canvas.addEventListener('webglcontextlost', () => { this.isReady = false; this.isOpen = false; this.loading = null; this.map.setMode(false) })
     }
 
-    // The picture of the flat map, by day or by night
-    setPicture(image)
+    // The pictures of the flat map, by day or by night
+    setPicture(land, image)
     {
         const { gl } = this
-        if(!gl || this.picture === image.src || !image.complete || !image.naturalWidth)
+        if(!gl || land.picture === image.src || !image.complete || !image.naturalWidth)
             return
-        this.picture = image.src
+        land.picture = image.src
         // A power of two, so that it has smaller copies for further away
         const canvas = document.createElement('canvas'), wide = canvas.width = canvas.height = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE))
         const context = canvas.getContext('2d')
@@ -161,7 +175,7 @@ export class Relief
         const corner = context.getImageData(4, 4, 1, 1).data
         this.sea = [ corner[0] / 255, corner[1] / 255, corner[2] / 255 ]
         this.map.element.style.setProperty('--sea', `rgb(${corner[0]}, ${corner[1]}, ${corner[2]})`)
-        gl.bindTexture(gl.TEXTURE_2D, this.texture)
+        gl.bindTexture(gl.TEXTURE_2D, land.texture)
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, canvas)
         gl.generateMipmap(gl.TEXTURE_2D)
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
@@ -216,7 +230,7 @@ export class Relief
     // From how far all of the land just fills the window, however wide or high that is
     setFit()
     {
-        const { canvas, reach = 880 } = this, wasMost = this.goal > this.most * 0.98, w = canvas.clientWidth, h = canvas.clientHeight
+        const { canvas } = this, wasMost = this.goal > this.most * 0.98, w = canvas.clientWidth, h = canvas.clientHeight
         if(!w || !h || this.fitted === `${w} ${h}`)
             return
         this.fitted = `${w} ${h}`
@@ -230,7 +244,7 @@ export class Relief
             eye.updateMatrixWorld()
             for(let i = 0; i < 24; i++)
             {
-                point.set(Math.cos(i * Math.PI / 12) * reach, 0, Math.sin(i * Math.PI / 12) * reach).project(eye)
+                point.set(Math.cos(i * Math.PI / 12) * this.reach, 0, Math.sin(i * Math.PI / 12) * this.reach).project(eye)
                 if(point.z > 1 || Math.abs(point.x) > 0.97 || Math.abs(point.y) > 0.97)
                     return false
             }
@@ -267,7 +281,8 @@ export class Relief
             return null
         const passed = this.last
         this.last = 0
-        this.setPicture(this.map.texture.element)
+        this.setPicture(this.lands[0], this.map.texture.element)
+        this.setPicture(this.lands[1], this.map.texture.japan)
         this.setTrail()
         this.setFit()
         const { x, z } = game.view.place, { center } = game.terrain, wide = smoothstep(this.away, this.most * 0.28, this.most * 0.85)
@@ -304,11 +319,17 @@ export class Relief
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
         gl.uniform3f(this.at.sea, ...this.sea)
         gl.uniformMatrix4fv(this.at.view, false, view.elements)
-        gl.uniform1f(this.at.size, this.size)
         const bind = (buffer) => { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12) }
         gl.uniform1f(this.at.wide, 0)
-        bind(this.land)
-        gl.drawElements(gl.TRIANGLES, (ROWS - 1) ** 2 * 6, gl.UNSIGNED_SHORT, 0)
+        for(const { buffer, order, count, texture, size, x, z, fade } of this.lands)
+        {
+            gl.uniform1f(this.at.size, size)
+            gl.uniform3f(this.at.land, x, z, fade)
+            gl.bindTexture(gl.TEXTURE_2D, texture)
+            bind(buffer)
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, order)
+            gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0)
+        }
         if(this.count)
         {
             bind(this.line)

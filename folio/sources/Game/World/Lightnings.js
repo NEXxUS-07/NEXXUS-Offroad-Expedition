@@ -129,9 +129,9 @@ export class Lightnings
                         loop: false,
                         volume: 0.4,
                         antiSpam: 7,
-                        onPlay: (item) =>
+                        onPlay: (item, loud = 1) =>
                         {
-                            item.volume = 1 + Math.random() * 0.3
+                            item.volume = (1 + Math.random() * 0.3) * loud
                             item.rate = 1 + Math.random() * 0.3
                         }
                     })
@@ -461,6 +461,13 @@ export class Lightnings
             this.game.achievements.setProgress('lightning', 1)
         this.show('arc', coordinates)
         this.show('explosionParticles', coordinates)
+    }
+
+    // Thunder of a storm that is somewhere else, 0 to 1
+    rumble(loud)
+    {
+        const { distant } = this.sounds, sound = distant[Math.floor(Math.random() * distant.length)]
+        sound?.play(loud)
     }
 
     /**

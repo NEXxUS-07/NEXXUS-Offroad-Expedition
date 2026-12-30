@@ -7,7 +7,7 @@ import { getPerches, getTop, getTrunk } from '../../data/perch.js'
 import { getCorridor, getDay, getMoment, HERDS, isAlarmed } from '../../data/herds.js'
 
 // Metres that a walk reaches to the side, for those that live close to the trail
-const ROOM = { giraffe: 5, zebra: 4, buffalo: 4, oryx: 4, antelope: 4, lioness: 6, cheetah: 8, hyena: 5.5, rhino: 4.5, warthog: 3, ostrich: 5.5, elephant: 6, ram: 3, coyote: 5.5, lizard: 0.8, jaguar: 0, capybara: 0 }
+const ROOM = { giraffe: 5, zebra: 4, buffalo: 4, oryx: 4, antelope: 4, lioness: 6, cheetah: 8, hyena: 5.5, rhino: 4.5, warthog: 3, ostrich: 5.5, elephant: 6, ram: 3, coyote: 5.5, lizard: 0.8, jaguar: 0, capybara: 0, fox: 5, tanuki: 4, boar: 5, bear: 8 }
 const FAR = 85, NEAR = 24          // Metres: up to the first they are drawn, up to the second with all corners
 const STRETCH = 1.6                // How much longer the steps are when it runs
 export const DARK = '#17130f', NONE = [ 0, 0, 0, 0 ]

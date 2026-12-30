@@ -17,7 +17,7 @@ const away = (x, y, list) =>
     return best
 }
 
-for(const [ map, file ] of [ [ 'peak', 'trail' ], [ 'amazon', 'amazon' ], [ 'safari', 'safari' ], [ 'redrock', 'redrock' ] ])
+for(const [ map, file ] of [ [ 'peak', 'trail' ], [ 'amazon', 'amazon' ], [ 'safari', 'safari' ], [ 'redrock', 'redrock' ], [ 'japan', 'japan' ] ])
     test(`${map}: the drawn trail is the real one`, () =>
     {
         const { at: [ cx, cz, s, base, tilt, lift, drop ], stages, checks } = atlas[map], data = read(file)

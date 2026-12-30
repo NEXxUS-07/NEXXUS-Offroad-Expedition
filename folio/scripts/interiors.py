@@ -5,7 +5,9 @@ Everything is made in the frame of the driver: u to the right, v up from the eye
 "driver_eye" looks along - w as a camera does, and every dial, wheel and lever turns around its own w. "interior_root" puts that frame
 into the car: forward +x, up +y, on y = 0, before the 1.3 of the game. What a needle can show stands in the "extras" of its node, and
 the face is drawn from the same numbers. Colours as in cars.py: COLOR_0 is sRGB with the kind of surface in alpha, COLOR_1 gloss,
-metal, from which side the grain lies on it, light. The light of the sky is calculated into <car>-light.webp. "--grain" makes the surfaces
+metal, from which side the grain lies on it, light. The light of the sky is calculated into <car>-light.webp. "--grain" makes the surfaces.
+Seats, doors, floor and belts follow the body of the driver: sources/data/posture.js says where that one sits. The same pieces make a second,
+plain file for whoever looks in from outside: <car>-room.glb, with its light in COLOR_0. "--room" makes only that one
 """
 import itertools
 import bpy, bmesh, json, math, os, struct, subprocess, sys
@@ -26,7 +28,8 @@ MATS = {
     'rubber': ('#161617', 'rubber', .3, 0, 0), 'grip': ('#1e1e1f', 'leather', .5, 0, 0), 'fabric': ('#2d2e31', 'cloth', .12, 0, 0), 'liner': ('#77736c', 'cloth', .08, 0, 0), 'orange': ('#d9610f', 'smooth', .55, 0, 0), 'glow': ('#ff9a2e', 'smooth', .4, 0, .5),
     'steel': ('#8b8e92', 'smooth', .66, 1, 0), 'chrome': ('#dcdee0', 'smooth', .9, 1, 0), 'brushed': ('#b9b9b7', 'brushed', .66, 1, 0), 'needle': ('#ff7a12', 'smooth', .4, 0, .8), 'hub': ('#1b1b1d', 'smooth', .5, 0, 0), 'mirror': ('#dfe6ea', 'smooth', 1, 1, 0),
     'wine': ('#54201f', 'leather', .5, 0, 0), 'winedark': ('#32110f', 'leather', .46, 0, 0), 'wood': ('#5a3218', 'wood', .74, 0, 0), 'carpet': ('#2f1312', 'carpet', .06, 0, 0), 'cream': ('#cfc8b4', 'smooth', .45, 0, 0),
-    'tan': ('#9a7c53', 'moulded', .4, 0, 0), 'tanpad': ('#836a48', 'leather', .4, 0, 0), 'gray': ('#353433', 'moulded', .42, 0, 0), 'stitch': ('#d8741f', 'cloth', .25, 0, 0), 'thread': ('#8d8676', 'cloth', .25, 0, 0), 'blue': ('#2f7fc4', 'smooth', .4, 0, .2), 'red': ('#c8281e', 'smooth', .4, 0, .2)
+    'tan': ('#9a7c53', 'moulded', .4, 0, 0), 'tanpad': ('#836a48', 'leather', .4, 0, 0), 'gray': ('#353433', 'moulded', .42, 0, 0), 'stitch': ('#d8741f', 'cloth', .25, 0, 0), 'thread': ('#8d8676', 'cloth', .25, 0, 0), 'blue': ('#2f7fc4', 'smooth', .4, 0, .2), 'red': ('#c8281e', 'smooth', .4, 0, .2),
+    'weave': ('#8a7250', 'cloth', .1, 0, 0), 'char': ('#25272b', 'cloth', .14, 0, 0), 'tough': ('#1a1b1d', 'rubber', .34, 0, 0), 'strap': ('#17181a', 'cloth', .22, 0, 0), 'press': ('#a5221b', 'smooth', .5, 0, 0), 'piping': ('#8f6f5f', 'leather', .45, 0, 0), 'mesh': ('#1b1c1e', 'rubber', .2, 0, 0)
 }
 ORDER = list(MATS)
 
@@ -49,8 +52,8 @@ def node(name, u=0, v=0, w=0, tilt=0, turn=0, roll=0, extras=None):
         yield
         where.pop(); place.pop()
 
-def add(bm, mat, bevel=0, seg=1, angle=32):
-    mesh = bpy.data.meshes.new('m'); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(mesh); bm.free(); o = bpy.data.objects.new('m', mesh); bpy.context.scene.collection.objects.link(o)
+def add(bm, mat, bevel=0, seg=1, angle=32, isClosed=False):
+    mesh = bpy.data.meshes.new('m'); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); isClosed and bm.calc_volume(signed=True) < 0 and bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(mesh); bm.free(); o = bpy.data.objects.new('m', mesh); bpy.context.scene.collection.objects.link(o)
     if bevel: m = o.modifiers.new('b', 'BEVEL'); m.width = bevel; m.segments = seg + 1; m.limit_method = 'ANGLE'; m.angle_limit = math.radians(angle); m.harden_normals = False; m.use_clamp_overlap = True
     o.modifiers.new('t', 'TRIANGULATE'); done = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); done.shade_smooth(); done.set_sharp_from_angle(angle=math.radians(48))
     c = len(done.loops); co = np.empty(len(done.vertices) * 3); done.vertices.foreach_get('co', co); at_ = np.empty(c, int); done.loops.foreach_get('vertex_index', at_); q = np.empty(c * 3); done.corner_normals.foreach_get('vector', q)
@@ -260,8 +263,173 @@ def beam(a, b, wide, deep, mat, bevel=.008, seg=2):
     a, b = Vector(a), Vector(b); d = (b - a); long = d.length; d.normalize(); look = -((a + b) / 2 - Vector((0, 0, FACE))).normalized(); side = d.cross(look).normalized(); out = side.cross(d)
     place.append(place[-1] @ Matrix(((side.x, d.x, out.x, a.x), (side.y, d.y, out.y, a.y), (side.z, d.z, out.z, a.z), (0, 0, 0, 1)))); prism([(-wide / 2, -deep / 2), (wide / 2, -deep / 2), (wide / 2, deep / 2), (-wide / 2, deep / 2)], 0, long, mat, bevel, seg, 'v'); place.pop()
 
+# Where the doors of the body hang: "to" in DOORS of World/CarName.js
+DOORS = {'ridge': .78, 's70': .71, 'runner': .72, 's79': .75}
+@contextmanager
+def on_door(c, isLeft=True):
+    """ The door of the driver opens: what belongs to it hangs on its hinge, the other doors stand still """
+    if isLeft:
+        a, b = c.u(.8), c.w(DOORS[c.name])
+        if not any(k == 'door_left' for k, *_ in NODES): NODES.append(('door_left', Matrix.Translation((a, 0, b)), {}))
+        place.append(Matrix.Translation((-a, 0, -b))); where.append('door_left')
+    yield
+    if isLeft: place.pop(); where.pop()
+
+# ---- Seats: around the body that sits in them
+def bodies():
+    """ Where somebody sits in each car, from the same numbers as in the game """
+    code = "import { getSeat, pose, getBelt, SEATS } from '%s/folio/sources/data/posture.js'; console.log(JSON.stringify(Object.fromEntries(Object.keys(SEATS).map(name => { const seat = getSeat(name), made = pose(seat), belt = getBelt(seat, made); return [ name, { ...made.at, cushion: seat.cushion, size: seat.size, guide: belt.guide, buckle: belt.buckle, outer: belt.outer } ] }))))" % ROOT
+    return json.loads(subprocess.run(['node', '--input-type=module', '-e', code], check=True, capture_output=True, text=True).stdout)
+BODY = bodies()
+# main cloth, sides, edge, frame, grooves along and across, how high the sides stand, thickness of the back
+SEATS = {
+    'ridge': dict(cloth='wine', side='wine', edge='piping', metal='chrome', long=7, across=0, high=.012, side_back=.012, mat='rubber'),
+    'runner': dict(cloth='mesh', side='fabric', edge='orange', metal='steel', long=0, across=5, high=.045, side_back=.05, mat='rubber', seam='stitch'),
+    's70': dict(cloth='weave', side='tanpad', edge='gray', metal='steel', long=0, across=3, high=.022, side_back=.024, mat='rubber'),
+    's79': dict(cloth='char', side='tough', edge='dark', metal='steel', long=3, across=4, high=.034, side_back=.04, mat='rubber')
+}
+soft_ = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (x - a) / (b - a))))
+
+def pad(path, wide, thick, mat, long=0, across=0, high=0, u0=0, stations=13, points=16, from_=-1, to=1, groove_=.0045, round_end=.035, taper=0, press=0):
+    """
+    Upholstery along a line of (w, v) that says where its surface is, soft all around: "high" is how far its sides stand up, "long" and "across"
+    how many channels are sewn into it, "from_" and "to" the share of the width that is made, -1 to 1. "press": the shape of a body in it
+    """
+    pts = [Vector((0, v, w)) for w, v in path]; far = [0]
+    for a, b in zip(pts, pts[1:]): far.append(far[-1] + (b - a).length)
+    def along(t):
+        d = t * far[-1]; i = min(len(pts) - 2, max(0, next((k for k in range(len(far) - 1) if far[k + 1] >= d), len(pts) - 2))); k = (d - far[i]) / max(1e-6, far[i + 1] - far[i]); return pts[i].lerp(pts[i + 1], k)
+    bm = bmesh.new(); rows = []
+    for i in range(stations + 1):
+        t = i / stations; p = along(t); d = (along(min(1, t + .04)) - along(max(0, t - .04))).normalized(); up = Vector((0, d.z, -d.y)); up = up if (up.y - up.z) > 0 else -up      # Up, or to the front
+        end = min(t, 1 - t) * far[-1]; fall = round_end * (1 - math.sqrt(max(0, 1 - max(0, 1 - end / round_end) ** 2))); half = wide / 2 * (1 - taper * t) - fall * .7; row = []
+        for j in range(points + 1):
+            x = from_ + (to - from_) * j / points; edge = max(abs(j / points * 2 - 1), 0); h = high * soft_(abs(x), .52, .86) - high * .35 * soft_(abs(x), .9, 1)
+            roll = .022 * (1 - math.sqrt(max(0, 1 - max(0, (edge - .86) / .14) ** 2)))
+            if abs(x) < .56 or high < .015:
+                if long: h -= groove_ * (1 - abs(math.sin(math.pi * (x + 1) / 2 * long)) ** .35)
+                if across: h -= groove_ * (1 - abs(math.sin(math.pi * t * across)) ** .35)
+            if press: h -= press * math.exp(-((abs(x) - .36) / .2) ** 2) * soft_(t, .02, .2) * (1 - soft_(t, .75, 1))
+            row.append(bm.verts.new(p + up * (h - roll - fall) + Vector((u0 + x * half, 0, 0))))
+        for j in range(points, -1, -points // 2):
+            x = from_ + (to - from_) * j / points; row.append(bm.verts.new(p - up * (thick - fall * .4) + Vector((u0 + x * (half - .012), 0, 0))))
+        rows.append(row)
+    k = len(rows[0])
+    for a, b in zip(rows, rows[1:]):
+        for j in range(k): bm.faces.new((a[j], a[(j + 1) % k], b[(j + 1) % k], b[j]))
+    bm.faces.new(rows[0]); bm.faces.new(rows[-1]); add(bm, mat, isClosed=True)
+
+def front_seat(c, u, style, body, isDriver, low, back, belt):
+    """ Runners on the floor, a pan with its cushion, a back that leans as the body does, a head rest on two posts, the belt with its buckle """
+    X = lambda x: c.w(x); Y = lambda y: c.v(y); size = body['size']; hip, chest, neck, head = (body[k] for k in ('hips', 'chest', 'neck', 'head')); top = Y(body['cushion']); w = X(hip[0]); S = -1 if isDriver else 1       # The door is on - u for the driver
+    metal, side, cloth, wide = style['metal'], style['side'], style['cloth'], .43
+    # Runners, their feet, the handle below the front edge
+    for k in (-1, 1):
+        with at(u + k * .155, low + .014, w - .11): box((.028, .028, .46), 'steel', .003)
+        with at(u + k * .155, low + .034, w - .1): box((.02, .016, .36), 'dark', .002)
+        for q in (-.32, .1):
+            with at(u + k * .155, low + .012, w + q): box((.05, .02, .045), 'dark', .004); screw(k * .016, .01, 0, .006)
+    tube([(u - .12, low + .05, w - .36), (u - .12, low + .042, w - .4), (u + .12, low + .042, w - .4), (u + .12, low + .05, w - .36)], .006, metal, 6)
+    # The pan and its cover: tools and levers beside it
+    with at(u, (low + .05 + top - .06) / 2, w - .11): box((wide - .05, max(.02, top - low - .11), .4), 'dark', .012, 2)
+    with at(u + S * (wide / 2 - .012), low + .085, w - .06): box((.016, .07, .3), 'dark', .006, 2)
+    tube([(u + S * (wide / 2 + .002), low + .09, w - .02), (u + S * (wide / 2 + .012), low + .095, w - .07), (u + S * (wide / 2 + .012), low + .115, w - .16)], [.008, .007, .009], metal, 6)
+    with at(u + S * (wide / 2 + .002), top + .012, w + .1, turn=90 * S): disc(.026, -.006, .008, 'dark', 14, .003); disc(.011, .006, .012, metal, 10, .002)
+    # Cushion: the middle gives way below whoever sits there, the sides stay
+    seat_ = [(w + .13, top + .012), (w + .06, top), (w - .1, top + .008), (w - .24, top + .04), (w - .335, top + .062), (w - .375, top + .046), (w - .385, top + .01)]
+    for k in (-1, 1): pad(seat_, wide, .075, side, high=style['high'], u0=u, from_=k * .56, to=k * 1.0, points=5, stations=10)
+    def middle(): pad(seat_, wide, .06, cloth, style['long'], style['across'], style['high'], from_=-.585, to=.585, press=.008)
+    with node('cushion_driver' if isDriver else 'cushion_other', u, 0, 0): middle()
+    if style['edge']:
+        for k in (-1, 1): tube([(u + k * .585 * wide / 2, v + style['high'] * .06 + .001, q) for q, v in seat_[1:6]], .0028, style['edge'], 5)
+    if style.get('seam'):
+        for k in (-1, 1): seam([(u + k * .64 * wide / 2, v + style['high'] * .3 + .0022, q) for q, v in seat_[1:5]], style['seam'], .012, .0009)
+    # Back: along the spine, with a hollow for the loins, up to below the neck
+    deep = .128 * size; line = [(X(hip[0] - .118 * size), top + .055), (X(hip[0] - .105 * size), Y(hip[1] + .06)), (X((hip[0] + chest[0]) / 2 - .118 * size), Y((hip[1] + chest[1]) / 2 + .02)), (X(chest[0] - deep), Y(chest[1] + .02)), (X(neck[0] - deep * .92), Y(neck[1] - .06)), (X(neck[0] - deep * .98), Y(neck[1] + .005))]
+    thick = min(.085, back - .02 - line[-1][0]); thick = max(.05, thick)
+    for k in (-1, 1): pad(line, wide, thick, side, high=style['side_back'], u0=u, from_=k * .56, to=k * 1.0, points=5, taper=.16, stations=10)
+    pad(line, wide, thick, cloth, style['long'], style['across'], style['side_back'], u0=u, from_=-.585, to=.585, taper=.16)
+    if style['edge']:
+        for k in (-1, 1): tube([(u + k * .585 * wide / 2 * (1 - .16 * i / 5), v, q - style['side_back'] * .06 - .001) for i, (q, v) in enumerate(line)], .0028, style['edge'], 5)
+    if style.get('seam'):
+        for k in (-1, 1): seam([(u + k * .64 * wide / 2 * (1 - .16 * i / 5), v, q - style['side_back'] * .3 - .0022) for i, (q, v) in enumerate(line)], style['seam'], .012, .0009)
+    # Its shell behind, with a pocket
+    a, b = line[1], line[-1]; lean = math.degrees(math.atan2(b[0] - a[0], b[1] - a[1])); mid_ = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); long = math.hypot(b[0] - a[0], b[1] - a[1])
+    with at(u, mid_[1], mid_[0] + thick + .004, tilt=-lean):
+        box((wide - .06, long * .94, .014), 'dark', .005, 2)
+        if not c.single:
+            with at(0, -long * .16, .014): box((wide - .13, long * .42, .012), 'strap' if c.name == 's79' else 'tough', .005, 2); 
+            with at(0, long * .05, .02): box((wide - .14, .014, .008), style['edge'] or 'dark', .002)
+    # Head rest: behind the helmet, on steel
+    hv, hw = Y(head[1] + .085 * size), X(head[0] - .158 * size) + .0; deep_ = min(.07, max(.035, back - .02 - hw))
+    for k in (-.055, .055): tube([(u + k, line[-1][1] - .06, line[-1][0] + thick * .55), (u + k, hv - .02, hw + deep_ * .6)], .006, metal if metal != 'chrome' else 'steel', 8)
+    where.append('head_rest') if isDriver else None
+    pad([(hw + .006, hv - .075), (hw, hv - .03), (hw, hv + .03), (hw + .008, hv + .07)], .24, deep_, side, high=.006, u0=u, stations=10, points=12, round_end=.03)
+    with at(u, hv, hw - .001): box((.12, .002, .002), style['edge'] or 'dark', 0)
+    if isDriver: where.pop()
+    # The belt: the guide on the pillar, its reel, the buckle. The free one hangs along the pillar
+    sign = 1 if isDriver else -1; q = lambda p: ((c.u(-p[2])) if isDriver else 2 * c.u(0) - c.u(-p[2]), Y(p[1]), X(p[0])); g, o, l = q(body['guide']), q(body['outer']), q(body['buckle'])
+    with at(g[0] - sign * .012, g[1], g[2], turn=90 * sign): box((.05, .07, .012), 'dark', .005, 2); prism(round_(.052, .018, .006), .004, .014, 'steel', .003)
+    with at(g[0] - sign * .02, low + .1, g[2] + .02): box((.05, .1, .07), 'dark', .008, 2)
+    beam((l[0], low + .06, l[2] + .03), (l[0], l[1] - .03, l[2]), .018, .006, 'dark', .002)
+    with at(l[0], l[1] - .005, l[2], tilt=-20): box((.028, .062, .02), 'black', .005, 2); 
+    with at(l[0], l[1] + .024, l[2] + .0, tilt=-20): box((.017, .008, .012), 'press', .002)
+    with at(o[0], o[1] - .02, o[2]): box((.012, .05, .04), 'steel', .003)
+    if not isDriver:
+        beam((g[0] + sign * .0, g[1], g[2]), (g[0] - sign * .006, low + .15, g[2] + .015), .044, .003, 'strap', .0005, 1)
+        with at(g[0] + sign * .004, g[1] - .22, g[2] + .004, turn=90 * sign): box((.05, .036, .006), 'steel', .002); box((.05, .016, .012), 'black', .003)
+
+def bench(c, mid, style, low, back):
+    """ The second row: cushion, back, three belts, rests for two heads """
+    top = low + .235; w = back - .16; wide = (c.door - .035) * 2; seat_ = [(w + .06, top + .01), (w - .1, top), (w - .24, top + .02), (w - .32, top + .032), (w - .35, top + .01), (w - .355, top - .03)]; line = [(w - .0, top + .02), (w + .012, top + .15), (w + .045, top + .33), (w + .07, top + .47)]
+    with at(mid, (low + top - .06) / 2, w - .12): box((wide - .06, top - .06 - low, .36), 'dark', .01)
+    for k in (-1, 1):
+        half = wide / 4; pad(seat_, wide / 2 - .008, .08, style['cloth'], style['long'], style['across'], style['high'] * .5, u0=mid + k * half, stations=12, points=16); pad(line, wide / 2 - .008, .075, style['cloth'], style['long'], style['across'], style['side_back'] * .4, u0=mid + k * half, stations=12, points=16)
+        for q in (-.05, .05): tube([(mid + k * half + q, line[-1][1] - .03, line[-1][0] + .03), (mid + k * half + q, line[-1][1] + .06, line[-1][0] + .036)], .006, 'steel', 6)
+        pad([(w + .062, top + .5), (w + .06, top + .54), (w + .064, top + .6)], .22, .05, style['side'], high=.004, u0=mid + k * half, stations=8, points=10, round_end=.025)
+        with at(mid + k * .07, top + .012, w - .0, tilt=-30): box((.026, .05, .018), 'black', .004); 
+        with at(mid + k * .07, top + .036, w - .012, tilt=-30): box((.016, .007, .01), 'press', .002)
+        beam((mid + k * (half * 1.75), top + .44, w + .06), (mid + k * (half * 1.72), top + .02, w - .02), .042, .003, 'strap', .0005, 1)
+        if style['edge']: tube([(mid + k * .008, v + .003, q) for q, v in seat_[1:4]], .0025, style['edge'], 5)
+
+def floor_(c, low, belt, back, style):
+    """ Mats with grooves and an edge, the board below the pedals, a rest for the left foot, scuff plates, what each car has behind its seats """
+    mid = c.u(0); front = c.w(c.glass[0][0]) + .1
+    for s, u in ((1, 0), (-1, 2 * mid)):
+        long = .56; w = front + .1 + long / 2
+        with at(u, low + .004, w): prism(round_(.4, long, .03), -.004, .004, 'rubber', .002, 1, 'v'); 
+        for i in range(9):
+            with at(u - .16 + i * .04, low + .009, w): box((.012, .004, long - .07), 'tough', .001)
+        # Toe board, worn where the heels are
+        with at(u, low + .1, front - .012, tilt=-38): box((.42, .2, .012), 'tough', .005, 2); [box_line(i) for i in range(4)]
+        with at(c.u(s * (c.door - .03)), low + .012, .3): box((.05, .012, .62), 'steel' if c.name in ('s79', 's70') else style['metal'], .003)
+    with at(-.148, low + .085, front + .03, tilt=-34): box((.075, .15, .014), 'dark', .005, 2); [box_line(i, .06, .032, .009) for i in range(4)]        # For the left foot
+    if c.name == 's70':      # Tools in their holder behind the seats
+        with at(mid, low + .32, back - .028): box((.7, .05, .02), 'gray', .004)
+        for x, high, mat in ((-.24, .3, 'steel'), (-.14, .26, 'orange'), (.16, .32, 'steel')):
+            tube([(mid + x, low + .1, back - .035), (mid + x, low + .1 + high, back - .035)], .009, mat, 8)
+            with at(mid + x, low + .1 + high, back - .035): box((.05, .03, .014), 'dark', .003)
+    if c.name == 's79':      # A box with pockets on the tunnel for the second row
+        with at(mid, low + .22, back - .62): box((.2, .16, .16), 'tough', .012, 2); 
+        for x in (-.05, .05):
+            with at(mid + x, low + .23, back - .538): box((.08, .1, .012), 'strap', .003)
+def box_line(i, wide=.36, step=.042, up=.009):
+    with at(0, (i - 1.5) * step, up): box((wide, .012, .005), 'black', .0015)
+
+def door_more(c, s, belt, low, m, long, inner, isFront, style):
+    """ What a door has besides its panel: a seal below the glass, a speaker, a pocket with a lip, a plate where boots hit it, the latch """
+    u = lambda y: c.u(s * y); turn = 90 * s
+    with at(u(inner + .004), belt + .02, m): box((.012, .012, long - .02), 'black', .003)
+    with at(u(inner - .012), belt - .31, m - long * .3, turn=turn):
+        disc(.062, -.004, .006, 'dark', 18, .003)
+        for r_ in (.018, .032, .046): ring(circle(r_ + .003, 14), circle(r_, 14), .005, .0078, 'black', 0)
+    with at(u(inner - .05), low + .165, m + .02): box((.012, .014, long * .7), style['edge'] or 'dark', .003)
+    with at(u(inner - .012), low + .02, m): box((.006, .06, long * .86), 'steel' if c.name in ('s79', 's70') else 'tough', .002)
+    if isFront:
+        with at(u(inner - .002), belt - .2, m + long * .47): box((.03, .07, .02), 'steel', .004)
+
 def shell(c, pillar='dash', liner='liner', door='dash', panel='pad', seat='fabric', edge='orange', floor='rubber', sill='trim', handle='orange', seams=False, grab=False):
-    (x0, y0, z0), (x1, y1, z1) = c.glass; W, V, U = c.w, c.v, c.u; back = W(c.rear); belt = V(z0) - .01; roof, low = V(c.roof), V(c.floor); mid = U(0)
+    (x0, y0, z0), (x1, y1, z1) = c.glass; W, V, U = c.w, c.v, c.u; back = W(c.rear); belt = V(z0) - .01; roof, low = V(c.roof), V(c.floor); mid = U(0); style = SEATS[c.name]; body = BODY[c.name]
     # Floor, wall in front of the feet, tunnel
     with at(mid, low - .02, (W(x0) + back) / 2): box((c.wide * 2, .04, back - W(x0)), floor, 0)
     for i in range(7):
@@ -294,51 +462,33 @@ def shell(c, pillar='dash', liner='liner', door='dash', panel='pad', seat='fabri
         # Doors: a sill, a panel, a rest for the arm with the switches of the windows, a handle, a pocket
         for (f, r, isFront) in ((x0 + .02, post - .01, True),) + (() if c.single else ((post - .02, c.rear, False),)):
             long, m = abs(f - r), (W(f) + W(r)) / 2; inner = c.door - .005; toward = s        # "toward" the middle of the car is + u for the left door
-            with at(U(s * (c.door + .02)), (belt + low) / 2 - .02, m): box((.05, belt - low, long), door, .01)
-            with at(U(s * (c.door + .012)), belt + .002, m): box((.075, .036, long), sill, .012, 2)
-            with at(U(s * (inner - .008)), belt - .16, m - .02): box((.02, .2, long * .8), panel, .009, 2)
-            with at(U(s * (inner - .038)), belt - .235, m + .03): box((.075, .045, long * .62), sill, .012, 2)
-            if edge:
-                with at(U(s * (inner - .077)), belt - .228, m + .03): box((.003, .006, long * .58), edge, 0)
-            with at(U(s * (inner - .012)), low + .11, m): box((.04, .12, long * .75), 'dark', .01)
-            for k in range(4 if isFront else 1):
-                with at(U(s * (inner - .04)) , belt - .211, m - .1 + k * .03): box((.03, .006, .02), 'black', .002)
-            if handle and isFront:       # To hold on to, upright in front
-                h = W(x0 - .11) + .075; y = inner - .03; tube([(U(s * (inner + .01)), belt - .03, h - .0), (U(s * y), belt - .045, h), (U(s * y), belt - .17, h + .008), (U(s * (inner + .01)), belt - .185, h + .008)], .0115, handle, 8)
-                for z in (belt - .035, belt - .18):
-                    with at(U(s * (inner - .004)), z, h + .003, turn=90 * s): box((.034, .034, .016), 'dark', .005)
-            with at(U(s * (inner - .014)), belt - .1, m + .05, turn=90 * s): ring(round_(.085, .036, .012), round_(.07, .022, .009), 0, .008, 'steel', .002, 'gap'); 
-            with at(U(s * (inner - .022)), belt - .1, m + .062, turn=90 * s): box((.04, .012, .005), 'steel', .002)
-            if seams:
-                with at(U(s * (inner - .02)), belt - .058, m - .02): box((.002, .0025, long * .76), 'stitch', 0)
+            with on_door(c, s > 0 and isFront):
+                with at(U(s * (c.door + .02)), (belt + low) / 2 - .02, m): box((.05, belt - low, long), door, .01)
+                door_more(c, s, belt, low, m, long, inner, isFront, style)
+                with at(U(s * (c.door + .012)), belt + .002, m): box((.075, .036, long), sill, .012, 2)
+                with at(U(s * (inner - .008)), belt - .16, m - .02): box((.02, .2, long * .8), panel, .009, 2)
+                with at(U(s * (inner - .038)), belt - .235, m + .03): box((.075, .045, long * .62), sill, .012, 2)
+                if edge:
+                    with at(U(s * (inner - .077)), belt - .228, m + .03): box((.003, .006, long * .58), edge, 0)
+                with at(U(s * (inner - .012)), low + .11, m): box((.04, .12, long * .75), 'dark', .01)
+                for k in range(4 if isFront else 1):
+                    with at(U(s * (inner - .04)) , belt - .211, m - .1 + k * .03): box((.03, .006, .02), 'black', .002)
+                if handle and isFront:       # To hold on to, upright in front
+                    h = W(x0 - .11) + .075; y = inner - .03; tube([(U(s * (inner + .01)), belt - .03, h - .0), (U(s * y), belt - .045, h), (U(s * y), belt - .17, h + .008), (U(s * (inner + .01)), belt - .185, h + .008)], .0115, handle, 8)
+                    for z in (belt - .035, belt - .18):
+                        with at(U(s * (inner - .004)), z, h + .003, turn=90 * s): box((.034, .034, .016), 'dark', .005)
+                with at(U(s * (inner - .014)), belt - .1, m + .05, turn=90 * s): ring(round_(.085, .036, .012), round_(.07, .022, .009), 0, .008, 'steel', .002, 'gap'); 
+                with at(U(s * (inner - .022)), belt - .1, m + .062, turn=90 * s): box((.04, .012, .005), 'steel', .002)
+                if seams:
+                    with at(U(s * (inner - .02)), belt - .058, m - .02): box((.002, .0025, long * .76), 'stitch', 0)
         # Mirror outside: a plain case, its glass shows no picture that is not there
         with node('mirror_left' if s > 0 else 'mirror_right', U(s * (y0 + .15)), belt + .085, W(x0 - .16), turn=14 * s):
             box((.13, .15, .05), 'black', .018, 2)
             with at(0, 0, .026): box((.11, .128, .003), 'mirror', .001)
         beam(side(y0 + .02, z0 + .02, x0 - .13), side(y0 + .12, z0 + .06, x0 - .15), .03, .03, 'black', .006)
-        # Seat of the front: base, back, its sides, the rest for the head
-        with at(U(s * .33), low, .5):
-            with at(0, .13, 0): box((.4, .2, .4), 'dark', .02)
-            with at(0, .25, -.02, tilt=-4): box((.3, .1, .44), seat, .035, 3)
-            for k in (-1, 1):
-                with at(k * .185, .265, -.02): box((.075, .12, .43), seat, .032, 3)
-            with at(0, .56, .285, tilt=-13): 
-                box((.29, .56, .1), seat, .035, 3)
-                for k in (-1, 1):
-                    with at(k * .18, -.02, -.012): box((.075, .5, .13), seat, .032, 3)
-                    if edge:
-                        with at(k * .144, 0, -.0515): box((.0035, .42, .003), edge, 0)
-                if s < 0:       # The one of the driver would stand in the picture
-                    with at(0, .37, .005): box((.23, .14, .09), seat, .035, 3)
-                    for k in (-.06, .06): tube([(k, .25, .01), (k, .33, .01)], .006, 'steel', 6)
-        if edge:
-            with at(U(s * .33), low + .302, .27): box((.28, .003, .003), edge, 0)
-    # Behind: a second row, or the wall right behind the seats, with its window
-    if not c.single:
-        for s in (1, -1):
-            with at(mid + s * .29, low + .22, back - .28): box((.52, .16, .42), seat, .04, 3)
-            with at(mid + s * .29, low + .5, back - .1, tilt=-10): box((.52, .5, .1), seat, .04, 3)
-            with at(mid + s * .29, low + .79, back - .05, tilt=-10): box((.24, .11, .07), seat, .03, 3)
+    for u, isDriver in ((0, True), (2 * mid, False)): front_seat(c, u, style, body, isDriver, low, back, belt)
+    if not c.single: bench(c, mid, style, low, back)
+    floor_(c, low, belt, back, style)
     with at(mid, (low + belt) / 2 + .02, back): box((c.wide * 2, belt - low + .06, .03), panel, .004)
     with at(mid, roof - .03, back): box((c.wide * 2, .07, .03), liner, .004)
     # The mirror in the middle
@@ -425,17 +575,83 @@ def finish(name, atlas, c, look, data):
     root['shell'] = {'mid': mid, 'wide': c.door, 'roof': c.v(c.roof) - .02, 'belt': c.v(z0) + .01, 'back': c.w(c.rear), 'post': c.w(post), 'foot': [c.w(x0), c.v(c.cowl) - .01, y0], 'head': [c.w(x1), c.v(z1) - .025, y1], 'wheel': [round(x, 4) for x in (*wheel.translation, *q)], 'rim': WHEEL[name], 'dash': [0, -.27, .03]}
     meshes = {k: [np.concatenate([a[i] for a in v]) for i in range(4)] for k, v in parts.items()}; atlas.save(f'{OUT}/{name}.webp')
     # What the driver never sees is still there for the light, but doesn't go into the game
-    keep = {k: np.ones(len(v[0]), bool) for k, v in meshes.items()}; keep['static'] = seen(*meshes['static'][:2]); print(name, 'seen', keep['static'].sum(), 'of', len(keep['static'])); uv = bake(name, meshes, keep); meshes = {k: [x[keep[k]] for x in v[:3]] + [uv[k]] for k, v in meshes.items()}
+    keep = {k: np.ones(len(v[0]), bool) for k, v in meshes.items()}; keep['static'] = seen(*meshes['static'][:2]); keep |= {k: turned_seen(meshes, k) for k in ('door_left', 'cushion_driver', 'cushion_other') if k in meshes}
+    keep |= {k: turning_seen(meshes, k) for k in meshes if k not in ('static', 'door_left', 'cushion_driver', 'cushion_other', 'head_rest')}
+    outside(name, c, meshes)
+    if '--room' in sys.argv: return
+    meshes.pop('head_rest', None); keep.pop('head_rest', None)      # For whoever looks in from outside. From the seat it would be in the way
+    print(name, 'seen', keep['static'].sum(), 'of', len(keep['static'])); uv = bake(name, meshes, keep); meshes = {k: [x[keep[k]] for x in v[:3]] + [uv[k]] for k, v in meshes.items()}
     write(name, meshes, c, root)
 
 WHEEL = {'s79': (.185, .0212), 'ridge': (.198, .0145), 's70': (.188, .0185), 'runner': (.187, .0178)}
 
-def seen(p, n):
+def turned(meshes, key):
+    """ The points of a part where they are in the cabin """
+    M = np.array(next((m for k, m, _ in NODES if k == key), Matrix())); p, n = meshes[key][:2]; return p @ M[:3, :3].T + M[:3, 3], n @ M[:3, :3].T
+def turned_seen(meshes, key):
+    p, n = turned(meshes, key); a, b = meshes['static'][:2]; return seen(np.concatenate([p, a]), np.concatenate([n, b]), only=len(p))[:len(p)]
+
+def turning_seen(meshes, key, slack=.62):
+    """ Of a part that moves: all but what looks away from the driver however it is turned. The wheel and the needles go all the way around, the rest tilts by up to 38 degrees """
+    p, n = meshes[key][:2]; M = np.array(next((m for k, m, _ in NODES if k == key), Matrix())); isRound = key == 'steering_wheel' or key.endswith('_needle')
+    flat = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); flat *= np.sign((flat * n.sum(1)).sum(1))[:, None]; flat /= np.linalg.norm(flat, axis=1, keepdims=True).clip(1e-12); middle = p.mean(1); out = np.zeros(len(p), bool)
+    for x, y, z in ((0, 0, 0), (.09, 0, 0), (-.09, 0, 0), (0, .09, 0), (0, -.09, 0), (0, 0, .09), (0, 0, -.09)):
+        eye = M[:3, :3].T @ (np.array((x, y, FACE + z)) - M[:3, 3])
+        for turn in np.arange(0, 2 * math.pi, math.pi / 18) if isRound else (0,):
+            e = np.array(((math.cos(turn), -math.sin(turn), 0), (math.sin(turn), math.cos(turn), 0), (0, 0, 1))) @ eye; way = e - middle; out |= (flat * way).sum(1) / np.linalg.norm(way, axis=1) > (-.12 if isRound else -slack)
+    return out
+
+def outside(name, c, meshes):
+    """ The same cabin for the eyes outside: without what is too small or hidden from every window, and with its light in the points """
+    moves = ('steering_wheel', 'gear_selector', 'accelerator_pedal', 'brake_pedal', 'cushion_driver', 'door_left'); (x0, y0, z0), (x1, y1, z1) = c.glass; W, V, U = c.w, c.v, c.u; belt, roof = V(z0) + .1, V(c.roof) - .08
+    P, N, M, B = [], [], [], []
+    for key, (p, n, m, g) in meshes.items():
+        a, b = turned(meshes, key); order = np.argsort(g, kind='stable'); size = {}
+        for k in np.unique(g): i = g == k; q = a[i].reshape(-1, 3); size[k] = np.linalg.norm(np.ptp(q, axis=0))
+        big = np.array([size[k] > .028 for k in g]) & ~np.isin(m, [ORDER.index(x) for x in ('stitch', 'thread', 'gap')])
+        P.append(a[big]); N.append(b[big]); M.append(m[big]); B.append(np.full(big.sum(), moves.index(key) + 1 if key in moves else 0))
+    P, N, M, B = map(np.concatenate, (P, N, M, B)); mid = U(0); post = W(c.eye[0] - .1); eyes = []
+    for s in (-1, 1):       # Through the side windows and the open door, through the windscreen, from behind
+        for w in np.linspace(W(x0) + .15, W(c.rear) - .1, 5):
+            for v in (belt, roof): eyes.append(Vector((mid + s * (c.wide + .02), v, w)))
+        eyes += [Vector((mid + s * (c.wide + .25), v, W(.25))) for v in (V(c.floor) + .3, belt)] + [Vector((mid + s * y0 * .6, V(z0) + .08, W(x0))), Vector((mid + s * y1 * .6, V(z1) - .06, W(x1)))]
+    on = seen(P, N, eyes, coarse=True); rest = np.flatnonzero(B != moves.index('door_left') + 1)       # Its own door is open while a tyre is mended
+    on[rest] |= seen(P[rest], N[rest], [Vector((mid - (c.wide + far) * (1 if U(0) > 0 else -1), V(c.floor) + high, W(x))) for far in (.12, .8) for high in (.55, .95) for x in (.0, .3, .6)], coarse=True); P, N, M, B = P[on], N[on], M[on], B[on]
+    # Light: how much of the sky is seen through the windows from each point
+    q = P.reshape(-1, 3); n = N.reshape(-1, 3); key = np.round(np.concatenate([q, n * .5], 1), 2 if False else 3); _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); tree = BVHTree.FromPolygons(q.tolist(), np.arange(len(q)).reshape(-1, 3).tolist()); r = np.random.default_rng(3); d = r.normal(size=(28, 3)); d /= np.linalg.norm(d, axis=1, keepdims=True); light = np.empty(len(first))
+    for i, k in enumerate(first):
+        a, b = q[k], n[k]; total = open_ = 0
+        for ray in d:
+            f = ray @ b; ray = ray if f > 0 else -ray; f = abs(f); total += f
+            if tree.ray_cast(Vector(a + b * .004), Vector(ray), 3)[0] is None: open_ += f * (1 if ray[1] > -.1 else .5)
+        light[i] = open_ / total
+    light = np.clip(light, 0, 1)[back.reshape(-1)]; colour = np.array([[int(v[0][i:i + 2], 16) for i in (1, 3, 5)] for v in MATS.values()], np.uint8)[np.repeat(M, 3)]; look = np.array([[v[2], v[3], 0, v[4]] for v in MATS.values()])[np.repeat(M, 3)]; bone = np.repeat(B, 3)
+    doc = {'asset': {'version': '2.0', 'generator': 'folio/scripts/interiors.py'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [], 'meshes': [], 'accessors': [], 'bufferViews': [], 'buffers': [{}], 'materials': [{'name': 'room'}]}; data = b''
+    def put(a, code, form, normal=False):
+        nonlocal data
+        doc['bufferViews'].append({'buffer': 0, 'byteOffset': len(data), 'byteLength': a.nbytes}); one = {'bufferView': len(doc['bufferViews']) - 1, 'componentType': code, 'count': len(a), 'type': form}
+        if normal: one['normalized'] = True
+        if form == 'VEC3': one['min'], one['max'] = a.min(0).tolist(), a.max(0).tolist()
+        doc['accessors'].append(one); data += a.tobytes(); data += b'\0' * (-len(data) % 4); return len(doc['accessors']) - 1
+    doc['nodes'].append({'name': 'room_root', 'translation': [round(c.eye[0] + FACE, 5), c.eye[2], -c.eye[1]], 'rotation': [0, -math.sqrt(.5), 0, math.sqrt(.5)], 'children': []})
+    for i, key in enumerate(('static',) + moves):
+        on = bone == i
+        if not on.any(): continue
+        F = Matrix() if not i else next(m for k, m, _ in NODES if k == key); I = np.array(F.inverted()); p = q[on] @ I[:3, :3].T + I[:3, 3]; m = n[on] @ I[:3, :3].T; rows = np.concatenate([np.round(p, 4), np.round(m, 2), colour[on] / 255., np.round(light[on], 2)[:, None], np.round(look[on], 2)], 1); _, f, b = np.unique(rows, axis=0, return_index=True, return_inverse=True); t, o, _ = F.decompose()
+        doc['meshes'].append({'name': key, 'primitives': [{'attributes': {'POSITION': put(p[f].astype(np.float32), 5126, 'VEC3'), 'NORMAL': put(m[f].astype(np.float32), 5126, 'VEC3'), 'COLOR_0': put(np.concatenate([colour[on][f], (light[on][f, None] * 255).round().astype(np.uint8)], 1), 5121, 'VEC4', True), 'COLOR_1': put((look[on][f] * 255).round().astype(np.uint8), 5121, 'VEC4', True)}, 'indices': put(b.reshape(-1).astype(np.uint32), 5125, 'SCALAR'), 'material': 0}]})
+        doc['nodes'].append({'name': key, 'mesh': len(doc['meshes']) - 1, 'translation': [round(v, 5) for v in t], 'rotation': [round(v, 6) for v in (o.x, o.y, o.z, o.w)]}); doc['nodes'][0]['children'].append(len(doc['nodes']) - 1)
+    doc['buffers'][0]['byteLength'] = len(data); text = json.dumps(doc).encode(); text += b' ' * (-len(text) % 4); path = f'{OUT}/{name}-room.glb'
+    open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(data)) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(data), b'BIN\0') + data)
+    tool = ROOT + '/folio/node_modules/.bin/gltf-transform'; subprocess.run([tool, 'simplify', path, path, '--ratio', '.4', '--error', '.0012'], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([ROOT + '/folio/node_modules/.bin/gltf-transform', 'draco', path, path, '--quantize-position', '13', '--quantize-normal', '8', '--quantize-color', '8'], check=True, stdout=subprocess.DEVNULL); print(name, 'room', len(P), 'triangles', os.path.getsize(path) // 1024, 'KB, light', light.mean().round(3))
+
+def seen(p, n, eyes=None, only=None, coarse=False):
     """ Which triangles of what stands still can be seen from the seat, wherever the head is """
-    tree = BVHTree.FromPolygons(p.reshape(-1, 3).tolist(), np.arange(len(p) * 3).reshape(-1, 3).tolist()); eyes = [Vector((x, y, FACE + z)) for x, y, z in ((0, 0, 0), (.045, 0, 0), (-.045, 0, 0), (0, .045, 0), (0, -.045, 0), (0, 0, .045), (0, 0, -.045))]
+    tree = BVHTree.FromPolygons(p.reshape(-1, 3).tolist(), np.arange(len(p) * 3).reshape(-1, 3).tolist()); eyes = eyes or [Vector((x, y, FACE + z)) for x, y, z in ((0, 0, 0), (.045, 0, 0), (-.045, 0, 0), (0, .045, 0), (0, -.045, 0), (0, 0, .045), (0, 0, -.045))]
     flat = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); flat *= np.sign((flat * n.sum(1)).sum(1))[:, None]; out = np.zeros(len(p), bool)
     for i, (t, f) in enumerate(zip(p, flat)):
-        size = np.linalg.norm(t[1] - t[0]) + np.linalg.norm(t[2] - t[0]); k = 3 if size < .1 else 6 if size < .5 else 14; f = Vector(f)
+        if only is not None and i >= only: break
+        size = np.linalg.norm(t[1] - t[0]) + np.linalg.norm(t[2] - t[0]); k = (2 if size < .1 else 4 if size < .5 else 8) if coarse else 3 if size < .1 else 6 if size < .5 else 14; f = Vector(f)
         spots = [Vector(t[0] * (1 - a - b) + t[1] * a + t[2] * b) for a in (np.arange(k) + .33) / k for b in (np.arange(k) + .33) / k if a + b < 1]
         for e in eyes:
             if f.dot(e - Vector(t[0])) <= 0: continue
@@ -723,9 +939,10 @@ def ridge(c, atlas):
             with at(roll=turn): ring([(.03, -.021), (.192, -.014), (.192, .014), (.03, .021)], [(.07, -.0065), (.15, -.0055), (.15, .0055), (.07, .0065)], -.004, .001, 'brushed', .0012)
         disc(.049, -.02, .006, 'brushed', 28, .003); disc(.034, .005, .011, 'steel', 24, .003); [screw(.0415 * math.cos(t), .0415 * math.sin(t), .006, .0036, 'chrome') for t in (math.pi / 3 * i for i in range(6))]
     for s in (1, -1):       # The crank of the window
-        u = c.u(s * (c.door - .03))
+        u = c.u(s * (c.door - .03)); part = on_door(c, s > 0); part.__enter__()
         with at(u, c.v(c.glass[0][2]) - .2, .3, turn=90 * s): disc(.016, -.004, .008, 'chrome', 12, .003); tube([(0, 0, .01), (.03, -.06, .014)], .005, 'chrome', 6); 
         with at(u + s * .02, c.v(c.glass[0][2]) - .262, .3 - s * .03 * s, turn=90 * s): disc(.009, -.004, .022, 'chrome', 10, .003)
+        part.__exit__(None, None, None)
     seam([(c.u(c.door) + .03, -.2665, .0005), (-.24, -.2665, .0005)], 'thread'); seam([(.24, -.2665, .0005), (c.u(-c.door) - .03, -.2665, .0005)], 'thread'); groove([(.64, -.285, .004), (.64, -.42, -.012)]); groove([(-.24, -.285, .004), (-.24, -.42, -.012)])
     shell(c, 'wine', 'cream', 'wine', 'winedark', 'wine', None, 'carpet', 'wine', 'chrome')
 
@@ -819,5 +1036,5 @@ if __name__ == '__main__':
     if '--grain' in sys.argv: grain(); sys.exit()
     names = [x for x in sys.argv[1:] if x in CARS] or list(BUILD); folder = sys.argv[sys.argv.index('--preview') + 1] if '--preview' in sys.argv else None
     for name in names:
-        bpy.ops.wm.read_factory_settings(use_empty=True); parts.clear(); NODES.clear(); SLOTS.clear(); CONTROLS.clear(); c = CARS[name]; ATLAS = Atlas(); ATLAS.signs(); BUILD[name](c, ATLAS); pedals(c); finish(name, ATLAS, c, LOOKS[name], {'wipers': wipers(c)}); print({k: sum(len(a[0]) for a in v) for k, v in parts.items()}, ATLAS.y)
+        bpy.ops.wm.read_factory_settings(use_empty=True); parts.clear(); NODES.clear(); SLOTS.clear(); CONTROLS.clear(); c = CARS[name]; ATLAS = Atlas(); ATLAS.signs(); c.name = name; BUILD[name](c, ATLAS); pedals(c); finish(name, ATLAS, c, LOOKS[name], {'wipers': wipers(c)}); print({k: sum(len(a[0]) for a in v) for k, v in parts.items()}, ATLAS.y)
         if folder: preview(name, folder)

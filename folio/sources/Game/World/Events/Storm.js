@@ -71,7 +71,8 @@ export class Storm extends Scene
             game.fog.far.value = Math.max(game.fog.near.value + 9, game.fog.far.value * (1 - air * 0.34))
             game.fog.near.value *= 1 - air * 0.6
         }
-        if(air > 0.05)
+        // A cloud only takes the sight
+        if(air > 0.05 && spec.air !== 'cloud')
             for(this.tick += delta * air; this.tick > 0.028; this.tick -= 0.028)
             {
                 const { x, z } = game.player.position, { angle } = trail.getPlace(metres), a = x + (Math.random() - 0.5) * 30, b = z + (Math.random() - 0.5) * 30

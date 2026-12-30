@@ -292,7 +292,8 @@ export class RoadFeel
 
         // The engine rocks in its mounts: slowly and wide at idle, quick and fine at work. A stab of the pedal tips the body against the shaft
         this.phase += delta * Math.PI * 2 * clamp(rpm / 60 * 0.75, 6, 17)
-        const wide = isRunning ? lerp(0.0055, 0.0028, clamp((rpm - 700) / 2200, 0, 1)) + load * 0.004 : 0
+        // Leaning over the open bay one sees the engine rock in its mounts, and the car stand still
+        const wide = isRunning && !this.trail.game.inspection?.hood.isOn ? lerp(0.0055, 0.0028, clamp((rpm - 700) / 2200, 0, 1)) + load * 0.004 : 0
         this.twist += (clamp(rise * 6, - 0.5, 1) * 0.02 + load * 0.006 - this.twist) * Math.min(1, delta * 7)
         shake.y = Math.sin(this.phase) * wide
         shake.roll = Math.sin(this.phase * 0.5) * wide * 0.8 - this.twist

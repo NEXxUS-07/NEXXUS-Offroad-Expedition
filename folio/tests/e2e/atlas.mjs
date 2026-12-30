@@ -8,7 +8,7 @@ import { open } from './kit.mjs'
  * button is that button, and the drawn trail is the real one
  */
 
-const PHONES = [ [ 568, 320 ], [ 640, 360 ], [ 844, 390 ], [ 390, 844 ], [ 360, 800 ] ], LAPTOPS = [ [ 1366, 768 ], [ 1024, 640 ] ]
+const PHONES = [ [ 568, 320 ], [ 640, 360 ], [ 740, 360 ], [ 915, 412 ], [ 844, 390 ] ], LAPTOPS = [ [ 1366, 768 ], [ 1024, 640 ] ]
 const { SHOTS } = process.env
 const keep = async (page, name) => { if(SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }) } }
 export const resize = async ({ page, run }, [ width, height ]) =>
@@ -63,10 +63,12 @@ export const atlas = async (isPhone) =>
     for(const size of isPhone ? PHONES : LAPTOPS)
     {
         await resize(kit, size)
-        for(const map of [ 'peak', 'amazon', 'safari', 'redrock' ])
+        for(const map of [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ])
         {
             await tap(`.offroad-panel .maps [data-map="${map}"]`)
             await page.waitForFunction((map) => document.querySelector('.atlas img').src.includes(`atlas-${map}`) && document.querySelector('.atlas img').complete, map)
+            // A pressed button is drawn a little smaller for a moment: measured once it is back
+            await page.waitForFunction(() => document.querySelector('.offroad-panel').getAnimations({ subtree: true }).every(({ playState, effect }) => playState !== 'running' || effect.getComputedTiming().iterations === Infinity))
             const what = `${size.join(' x ')}, ${map}`, { list, over, out } = await run(measure, '.offroad-panel button')
             assert.deepEqual(over, [], `${what}: one button on another`)
             assert.deepEqual(out, [], `${what}: outside of the screen`)
@@ -83,19 +85,20 @@ export const atlas = async (isPhone) =>
         assert.ok(seen.every(gap => gap >= - 1), `${size}: the last stage comes into sight, ${seen}`)
         await keep(page, `atlas-${size.join('x')}`)
     }
-    if(isPhone)
+    if(!isPhone)
     {
-        // Upright the picture can be folded away, and the list gets its place
+        // In a high, narrow window the picture can be folded away, and the list gets its place. Phones are played sideways only
+        await resize(kit, [ 600, 900 ])
         const high = () => run(() => document.querySelector('.offroad-panel .scroll').clientHeight), before = await high()
         await tap('.offroad-panel .fold')
         await page.waitForFunction((before) => document.querySelector('.offroad-panel .scroll').clientHeight > before, before)
         assert.equal(await page.getAttribute('.offroad-panel .fold', 'aria-expanded'), 'false')
         await tap('.offroad-panel .fold')
-        await resize(kit, [ 844, 390 ])
+        await resize(kit, [ 1366, 768 ])
     }
 
     // What the picture shows is what is chosen
-    for(const map of [ 'peak', 'amazon', 'safari', 'redrock' ])
+    for(const map of [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ])
     {
         await tap(`.offroad-panel .maps [data-map="${map}"]`)
         const { parts, names, on, picked } = await run(() =>
@@ -103,9 +106,10 @@ export const atlas = async (isPhone) =>
             const ways = [ ...document.querySelectorAll('.atlas .way') ], stages = [ ...document.querySelectorAll('.offroad-panel .stages button') ]
             return { parts: ways.length, on: ways.map(way => way.classList.contains('is-on')), picked: stages.findIndex(button => button.getAttribute('aria-pressed') === 'true'), names: stages.map(button => button.querySelector('span').firstChild.textContent.trim()) }
         })
-        assert.equal(parts, 4, `${map}: four stages drawn`)
+        assert.equal(parts, map === 'japan' ? 6 : 4, `${map}: all of its stages drawn`)
+        assert.equal(names.length, parts + 1)
         assert.equal(names.at(- 1), 'Whole trail')
-        assert.deepEqual(on, on.map((_, i) => picked === 4 || i === picked), `${map}: stage ${picked} in orange`)
+        assert.deepEqual(on, on.map((_, i) => picked === parts || i === picked), `${map}: stage ${picked} in orange`)
     }
 
     // Twice at once: one start
@@ -122,7 +126,7 @@ export const atlas = async (isPhone) =>
         return count
     })
     assert.equal(starts, 1, 'Started once')
-    kit.note = `${(isPhone ? PHONES : LAPTOPS).length} screens, four maps`
+    kit.note = `${(isPhone ? PHONES : LAPTOPS).length} screens, five maps`
     return kit
 }
 

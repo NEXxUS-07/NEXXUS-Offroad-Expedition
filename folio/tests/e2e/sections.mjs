@@ -12,6 +12,8 @@ import { events, together } from './events.mjs'
 import { homesky } from './homesky.mjs'
 import { cargo } from './cargo.mjs'
 import { hands } from './hands.mjs'
+import { driver, company } from './driver.mjs'
+import { again, invited } from './japan.mjs'
 import { traction } from './traction.mjs'
 import { crew } from './crew.mjs'
 import { mirrors } from './mirrors.mjs'
@@ -19,10 +21,18 @@ import { cabinWindow } from './window.mjs'
 import { entrance } from './entrance.mjs'
 import { mend } from './mend.mjs'
 import { lamps, names } from './lamps.mjs'
-import { brakes, entry, garage } from './standing.mjs'
+import { gearMouse } from './gears.mjs'
+import { lastcable, lasttree } from './lastcable.mjs'
+import { guardian, others, people, seat as storySeat, weather } from './signal.mjs'
+import { drive as turnedDrive, start as turnedStart, together as turnedTogether } from './turned.mjs'
+import { places as dashPlaces, readings } from './dash.mjs'
+import { back as homeBack, friendly as homeFriends, garage as homeGarage, hud as homeHud, visit as homeVisit } from './home.mjs'
+import { bay, cycles, quiet, trouble } from './bonnet.mjs'
+import { brakes, entry, fall, garage, tricks } from './standing.mjs'
 import { early, restore } from './start.mjs'
 import { first, friends, reach } from './friends.mjs'
 import { bank, contacts, grades, normals, slopes } from './ground.mjs'
+import { soft } from './soft.mjs'
 import { lock } from './lock.mjs'
 import { touch } from './touch.mjs'
 import { cabins as brokenCabins, missing, ride as brokenRide } from './faults.mjs'
@@ -39,7 +49,7 @@ import { budget, fallback, lights, maps, water, seat } from './scenery.mjs'
 import { creatures } from './creatures.mjs'
 import { hints, mouseGears } from './hints.mjs'
 
-const MAPS = [ 'peak', 'amazon', 'safari', 'redrock' ]
+const MAPS = [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ], LANDS = MAPS.filter(map => map !== 'peak'), CARS = [ 'ridge', 's70', 'runner', 's79' ]
 
 /**
  * Pages and menus
@@ -135,6 +145,24 @@ const map = async (isPhone) =>
         return { out: points.filter(({ x, y }) => x < 0 || x > 1 || y < 0 || y > 1).length, wide: Math.max(...points.map(({ x }) => x)) - Math.min(...points.map(({ x }) => x)), tall: Math.max(...points.map(({ y }) => y)) - Math.min(...points.map(({ y }) => y)), pins }
     })
     assert.equal(whole.out, 0, 'All of the land is in the window')
+    // The model itself: many colours where the lands are, and nothing painted over it
+    const seen = await run(() =>
+    {
+        const { relief } = game.map, { gl, canvas } = relief, colours = new Set(), pixel = new Uint8Array(4)
+        relief.isStill = false
+        relief.last = 1
+        relief.update(0.1)
+        for(let i = 1; i < 10; i++)
+            for(let j = 1; j < 10; j++)
+            {
+                gl.readPixels(canvas.width * i / 10, canvas.height * j / 10, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+                colours.add(pixel.join())
+            }
+        const { left, top, width, height } = canvas.getBoundingClientRect(), list = document.elementsFromPoint(left + width * 0.8, top + height * 0.7)
+        return { colours: colours.size, over: list.slice(0, list.indexOf(canvas)).filter(one => getComputedStyle(one).backgroundColor !== 'rgba(0, 0, 0, 0)').map(one => one.className) }
+    })
+    assert.ok(seen.colours > 25, `The model has ${seen.colours} colours`)
+    assert.deepEqual(seen.over, [], 'Nothing lies over the model')
     assert.ok(Math.max(whole.wide, whole.tall) > 0.9, `The land fills the window: ${whole.wide.toFixed(2)} × ${whole.tall.toFixed(2)}`)
     for(const [ i, a ] of whole.pins.entries())
         for(const b of whole.pins.slice(i + 1))
@@ -274,7 +302,7 @@ const allGames = async (isPhone) =>
     const press = (selector) => run((selector) => { document.querySelector(selector).click() }, selector)
     await press('.js-games-trigger')
     await page.waitForSelector('.games-panel.is-open')
-    for(const [ side, count ] of [ [ 'team', 8 ], [ 'solo', 12 ] ])
+    for(const [ side, count ] of [ [ 'team', 9 ], [ 'solo', 13 ] ])
     {
         await press(`.games-panel [data-filter="${side}"]`)
         const seen = await run(() => ({ tiles: [ ...document.querySelectorAll('.games-panel [data-game]') ].filter(tile => tile.offsetWidth).length, isWide: document.querySelector('.games-panel .sheet').getBoundingClientRect().right > innerWidth }))
@@ -473,7 +501,8 @@ const manoeuvres = async (cars) =>
             {
                 test.floor(0)
                 gear('A')
-                test.go(0.5, null, rate)
+                // At rest on its springs: braked while it still swings from being put down, one step more or less is another way
+                test.go(2, null, rate)
                 vehicle.chassis.physical.body.setLinvel({ x: 6, y: 0, z: 0 }, true)
                 car.items.forEach(wheel => wheel.spin = 6)
                 car.shaft = 6
@@ -490,6 +519,20 @@ const manoeuvres = async (cars) =>
                 test.go(3, null, rate)
                 return vehicle.position.x - from
             })
+            // In neutral on the level, at 11, 36 and 58 km/h: parts of its weight that hold it back, on ground that takes 0.014 and on none
+            o.coast = [ 0, 0.014 ].map((resist) => [ 1.5, 5, 8 ].map((speed) =>
+            {
+                test.floor(0, 0.9, resist)
+                gear('N')
+                // On its springs first
+                test.go(1)
+                vehicle.chassis.physical.body.setLinvel({ x: speed, y: 0, z: 0 }, true)
+                car.items.forEach(wheel => wheel.spin = speed)
+                test.go(0.2)
+                const from = vehicle.forwardSpeed
+                test.go(0.5)
+                return + ((from - vehicle.forwardSpeed) / 9.81).toFixed(4)
+            }))
             for(const name of [ 'getBase', 'getGround', 'getWater' ])
                 delete trail[name]
             delete trail.keep
@@ -506,6 +549,7 @@ const manoeuvres = async (cars) =>
         assert.ok(o.stands === 4 && o.shake < 0.01, `${car} stands still on four wheels: ${JSON.stringify(o)}`)
         assert.ok(o.speed > 25 && o.stopped < 0.5 && o.back < - 3, `${car} goes, stops and goes back: ${JSON.stringify(o)}`)
         assert.ok(o.roll < - 4, `${car} rolls back in neutral: ${JSON.stringify(o)}`)
+        assert.ok(o.coast[0].every((one) => one >= 0 && one < 0.012) && o.coast[1].every((one, i) => one > 0.008 && one < 0.014 + o.coast[0][i]), `${car} rolls on in neutral as its tyres and the air let it: ${JSON.stringify(o.coast)}`)
         assert.ok(o.crawl < 16 && o.held < 45 && o.free > o.held * 2, `${car} is held by its engine: ${JSON.stringify(o)}`)
         assert.ok(o.climb > 1.5 && o.again > 1.5, `${car} climbs: ${JSON.stringify(o)}`)
         assert.ok(o.twist >= 3 && o.lean < 12, `${car} twists: ${JSON.stringify(o)}`)
@@ -644,19 +688,37 @@ const extremeLost = async () =>
     return kit
 }
 
-// Other modes and Safari stay as they are
+// Other modes and Safari stay as they are. Without a course Safari is an expedition: with the ledges of its winch line, and nothing of Extreme
 const extremeOthers = async () =>
 {
+    const { COURSES } = await import('../../sources/data/extreme.js'), sides = [ - 2.3, - 1.5, - 0.7 ]
+    const own = { mode: 'explore', course: null, items: 0, rows: [ { kind: 'step', metres: 3482, high: 0.45, sides }, { kind: 'step', metres: 3492, high: 0.5, sides } ] }
     const kit = await open(), { run } = kit
+    // As they lie there. The sides of a ledge are sums of tenths
+    const look = () => run(() => { const { trail } = game.world, { rows } = trail.bed; return { mode: trail.run.mode, course: trail.extreme.course ?? null, items: trail.extreme.items.length, rows: rows && rows.map(({ sides, ...row }) => ({ ...row, ...sides && { sides: sides.map(side => Math.round(side * 1e6) / 1e6) } })) } })
     await kit.trail('safari', { mode: 'extreme' })
-    const safari = await run(() => { const { trail } = game.world; return { mode: trail.run.mode, rows: trail.bed.rows, items: trail.extreme.items.length } })
-    assert.deepEqual(safari, { mode: 'explore', rows: null, items: 0 })
+    assert.deepEqual(await look(), own)
+    // The same question with the ledges of a course in it, as well as with the own ones: it has to say no
+    for(const isAdded of [ true, false ])
+    {
+        await run(([ rows, isAdded ]) => { const { trail } = game.world; trail.bed.setRows([ ...isAdded ? trail.aids.rows : [], ...rows ]) }, [ COURSES.peak.rows, isAdded ])
+        const wrong = await look()
+        assert.equal(wrong.rows.length, isAdded ? 5 : 3)
+        assert.throws(() => { assert.deepEqual(wrong, own) }, { code: 'ERR_ASSERTION' })
+    }
+    await run(() => { const { trail } = game.world; trail.bed.setRows(trail.aids.rows) })
+    assert.deepEqual(await look(), own)
+    await run(() => { game.world.trail.stop() })
+    await over(kit)
+    // Counted drives have none of it, also where the winch line would be
+    await kit.trail('safari', { mode: 'skill' })
+    assert.deepEqual(await look(), { ...own, mode: 'skill', rows: null })
     await run(() => { game.world.trail.stop() })
     await over(kit)
     await kit.trail('peak', { mode: 'race' })
-    const race = await run(() => { const { trail } = game.world; return { rows: trail.bed.rows, items: trail.extreme.items.length, tows: trail.run.tows, same: trail.data === trail.map.data, cans: trail.run.cans } })
-    assert.ok(race.rows === null && race.items === 0 && race.tows > 0 && race.tows < 99 && race.same && race.cans === 2, JSON.stringify(race))
-    kit.note = 'Safari and the race as before'
+    const race = await run(() => { const { trail } = game.world; return { rows: trail.bed.rows, items: trail.extreme.items.length, tows: trail.run.tows, same: trail.data === trail.map.data, cans: trail.run.cans, line: trail.aids.hard } })
+    assert.ok(race.rows === null && race.line === null && race.items === 0 && race.tows > 0 && race.tows < 99 && race.same && race.cans === 2, JSON.stringify(race))
+    kit.note = 'Safari has the two ledges of its winch line, a course on top is noticed; points and the race as before'
     return kit
 }
 
@@ -719,25 +781,15 @@ const full = async (isPhone) =>
     await page.waitForFunction(() => document.fullscreenElement)
     if(isPhone)
     {
-        const hint = await run(async () =>
-        {
-            const { turnPhone } = game, wait = (ms) => new Promise(resolve => setTimeout(resolve, ms)), isOn = () => turnPhone.element.classList.contains('is-visible')
-            turnPhone.sideways = { matches: false }
-            turnPhone.ask()
-            const seen = [ isOn() ]
-            await wait(1500)
-            seen.push(isOn())
-            await wait(900)
-            return [ ...seen, isOn() ]
-        })
-        assert.deepEqual(hint, [ true, true, false ])
+        // Sideways there is no notice. Upright: see turned.mjs
+        assert.equal(await run(() => document.querySelector('.js-turn').checkVisibility()), false)
     }
     await run(() => { game.turnPhone.leave() })
     await page.waitForFunction(() => !document.fullscreenElement)
     await touch()
     await page.waitForTimeout(600)
     assert.equal(await isFull(), false)
-    kit.note = `full after the first ${isPhone ? 'touch, the notice stays two seconds' : 'click'}`
+    kit.note = `full after the first ${isPhone ? 'touch' : 'click'}`
     return kit
 }
 
@@ -931,7 +983,9 @@ const result = async (isPhone) =>
     await run(() => { game.world.trail.arriveFree() })
     await page.waitForSelector('.world .card.is-visible', { timeout: 20000 })
     await page.click('.world .card button:last-child')
-    await page.waitForFunction(() => game.isPanelOpen && !document.documentElement.classList.contains('is-result'))
+    // Home, on the motorcycle, with nothing in the way (home.mjs looks at all of the rest)
+    await page.waitForFunction(() => !game.world.trail.run && !game.physicalVehicle.isTruck && !game.overlay.mesh.visible && game.worlds.canMove && !document.documentElement.classList.contains('is-result'))
+    assert.deepEqual(await run(() => [ !!game.isPanelOpen, !!game.physicalVehicle.isTruck, !!game.worlds.current ]), [ false, false, false ])
     // An expedition was the whole trail
     assert.match(await run(() => game.world.trail.getWays({ map: 'amazon', stage: 0, vehicle: 'truck', mode: 'explore' })[0].label), /Safari/)
     return kit
@@ -1027,26 +1081,27 @@ const quick = async () =>
     return kit
 }
 
+// Whatever is new here also needs its place in shards.mjs: the unit test says what is missing there
 export const SECTIONS = {
     'landing laptop': () => landing(false), 'landing phone': () => landing(true), documents,
     'menu laptop': () => menu(false), 'menu phone': () => menu(true), 'map laptop': () => map(false), 'map phone': () => map(true), places, 'places by bike': () => arrive(false), 'places by car': () => arrive(true),
     'worlds 1': () => worlds([ 'scanner', 'camera', 'vault' ]), 'worlds 2': () => worlds([ 'sea', 'rooftop' ]), 'games 1': () => games([ 'canyon', 'crown' ]), 'games 2': () => games([ 'moto' ]), 'all games laptop': () => allGames(false), 'all games phone': () => allGames(true),
     ...Object.fromEntries(MAPS.flatMap(name => [ [ `${name} day`, () => offroad(name, false) ], [ `${name} night`, () => offroad(name, true) ] ])),
     'cars 1': () => manoeuvres([ 'ridge' ]), 'cars 2': () => manoeuvres([ 's70' ]), 'cars 3': () => manoeuvres([ 'runner' ]), 'cars 4': () => manoeuvres([ 's79' ]),
-    'extreme rules': extremeRules, 'extreme lost': extremeLost, 'extreme others': extremeOthers, 'full laptop': () => full(false), 'full phone': () => full(true), 'extreme peak': () => extremeEnd('peak'), 'extreme amazon': () => extremeEnd('amazon'), 'extreme redrock': () => extremeEnd('redrock'),
+    'extreme rules': extremeRules, 'extreme lost': extremeLost, 'extreme others': extremeOthers, 'turned start': turnedStart, 'turned drive': turnedDrive, 'turned friends': turnedTogether, 'full laptop': () => full(false), 'full phone': () => full(true), 'extreme peak': () => extremeEnd('peak'), 'extreme amazon': () => extremeEnd('amazon'), 'extreme redrock': () => extremeEnd('redrock'),
     'result laptop': () => result(false), 'result phone': () => result(true), steady, boxes,
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `grades ${car}`, () => grades(car) ], [ `contacts ${car}`, () => contacts(car) ], [ `slopes ${car}`, () => slopes(car) ], [ `bank ${car}`, () => bank(car, { lines: [ - 1.15, 0 ], seeds: [ 1, 2 ] }) ] ])),
+    ...Object.fromEntries(CARS.flatMap(car => [ [ `grades ${car}`, () => grades(car) ], [ `contacts ${car}`, () => contacts(car) ], [ `slopes ${car}`, () => slopes(car) ], [ `soft ${car}`, () => soft(car, MAPS) ], [ `bank ${car}`, () => bank(car, { lines: [ - 1.15, 0 ], seeds: [ 1, 2 ] }) ] ])),
     'touch peak': () => touch('peak', [ 1, 3, 5, 10 ]), 'touch amazon': () => touch('amazon'), 'touch redrock': () => touch('redrock'), 'touch safari': () => touch('safari'), quick,
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `cabin ${car}`, () => cabin(car) ], [ `switches ${car}`, () => switches(car) ], [ `cockpit ${car}`, () => cockpit(car) ], [ `cockpit maps ${car}`, () => cockpitMaps(car) ] ])), 'cabin ways': cabinWays, ...Object.fromEntries([ [ 'ridge', 'safari' ], [ 's70', 'amazon' ], [ 'runner', 'redrock' ], [ 's79', 'peak' ] ].map(([ car, map ]) => [ `seat hints ${car} ${map}`, () => seatHints(car, map) ])), 'cabin phone': cabinPhone, 'cabin sounds laptop': () => cabinSounds(false), 'cabin sounds phone': () => cabinSounds(true),
+    ...Object.fromEntries(CARS.flatMap(car => [ [ `cabin ${car}`, () => cabin(car) ], [ `switches ${car}`, () => switches(car) ], [ `cockpit ${car}`, () => cockpit(car) ], [ `cockpit maps ${car}`, () => cockpitMaps(car) ] ])), 'cabin ways': cabinWays, ...Object.fromEntries([ [ 'ridge', 'safari' ], [ 's70', 'amazon' ], [ 'runner', 'redrock' ], [ 's79', 'peak' ] ].map(([ car, map ]) => [ `seat hints ${car} ${map}`, () => seatHints(car, map) ])), 'cabin phone': cabinPhone, 'cabin sounds laptop': () => cabinSounds(false), 'cabin sounds phone': () => cabinSounds(true),
     lock, winch, recovery, 'convoy panel': convoyPanel, worker, dashboard, memory,
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ `screen laptop ${car}`, () => screenLaptop(car) ], [ `screen phone ${car}`, () => screenPhone(car) ] ])),
-    'faults ride': brokenRide, 'faults files': brokenCabins, 'faults missing': missing, 'panels own': panels, ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map((car, i) => [ `turning ${car}`, () => turning(car, [ 'peak', 'amazon', 'safari', 'redrock' ][i], i % 2 === 1) ])),
+    ...Object.fromEntries(CARS.flatMap(car => [ [ `screen laptop ${car}`, () => screenLaptop(car) ], [ `screen phone ${car}`, () => screenPhone(car) ] ])),
+    'faults ride': brokenRide, 'faults files': brokenCabins, 'faults missing': missing, 'panels own': panels, ...Object.fromEntries(CARS.map((car, i) => [ `turning ${car}`, () => turning(car, MAPS[i], i % 2 === 1) ])),
     ...Object.fromEntries(MAPS.flatMap(map => [ [ `ways ${map}`, () => waysPlaces(map) ], [ `points ${map}`, () => points(map) ] ])), 'ways split': split, 'ways voices': voices,
-    ...Object.fromEntries([ 'safari', 'amazon', 'redrock' ].map(map => [ `wildlife ${map}`, () => wildlife(map) ])),
+    ...Object.fromEntries(LANDS.map(map => [ `wildlife ${map}`, () => wildlife(map) ])),
     'contacts normals': normals,
     ...Object.fromEntries(MAPS.map((map, i) => [ `reverse ${i + 1}`, () => reverse(map) ])),
     'realism-hints laptop': () => hints(false, 'redrock', 'runner'), 'realism-hints phone': () => hints(true, 'peak', 's70'), 'mouse gears': () => mouseGears(),
-    ...Object.fromEntries([ 'safari', 'amazon', 'redrock' ].map(map => [ `realism-animals ${map}`, () => creatures(map) ])),
+    ...Object.fromEntries(LANDS.map(map => [ `realism-animals ${map}`, () => creatures(map) ])),
     // Each car and each map once on a laptop and once on a phone
     'realism-maps laptop peak': () => maps('peak', 'ridge'), 'realism-maps laptop safari': () => maps('safari', 's70'), 'realism-maps phone amazon': () => maps('amazon', 's79', true), 'realism-maps phone redrock': () => maps('redrock', 'runner', true),
     'realism-seat safari': () => seat('safari', 's70', 812), 'realism-seat amazon': () => seat('amazon', 's79', 900),
@@ -1058,31 +1113,39 @@ export const SECTIONS = {
     'welcome first laptop': () => visit(false), 'welcome first phone': () => visit(true), 'welcome news laptop': () => news(false), 'welcome news phone': () => news(true), 'welcome back laptop': () => back(false), 'welcome back phone': () => back(true),
     'practice peak': () => practice('peak', 'Steep climb'), 'practice redrock': () => practice('redrock', 'Rock slabs', true),
     'start restore laptop': () => restore(false), 'start restore phone': () => restore(true), 'start early laptop': () => early(false), 'start early phone': () => early(true),
-    ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock' ].flatMap(map => [ [ 'ridge', 'runner' ], [ 's70', 's79' ] ].map((cars, i) => [ `winchline ${map} ${i + 1}`, () => winchline(map, cars) ]))), 'winchline practice': () => winchdrill('peak'),
-    ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock' ].map(map => [ `events ${map}`, () => events(map) ])), 'events together': together, 'events phone': () => events('redrock', true),
+    ...Object.fromEntries(MAPS.flatMap(map => [ [ 'ridge', 'runner' ], [ 's70', 's79' ] ].map((cars, i) => [ `winchline ${map} ${i + 1}`, () => winchline(map, cars) ]))), 'winchline practice': () => winchdrill('peak'),
+    ...Object.fromEntries(MAPS.map(map => [ `events ${map}`, () => events(map) ])), 'events together': together, 'events phone': () => events('redrock', true),
     'terrain mud': mud, 'terrain river': current, 'terrain alive': alive,
     'rockfall peak': () => rockfall('peak'), 'rockfall redrock': () => rockfall('redrock'),
-    ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock' ].map(map => [ `landmarks ${map}`, () => clear(map) ])),
+    ...Object.fromEntries(MAPS.map(map => [ `landmarks ${map}`, () => clear(map) ])),
     'homesky laptop': () => homesky(), 'homesky phone': () => homesky(true),
     'sounds entrance': entrance,
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `cabin window ${car}`, () => cabinWindow(car) ])),
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `cargo ${car}`, () => cargo(car) ])),
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `cabin hands ${car}`, () => hands(car) ])),
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `traction ${car}`, () => traction(car) ])),
-    ...Object.fromEntries([ 'amazon', 'safari', 'redrock' ].map(map => [ `crew ${map}`, () => crew(map) ])),
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `cabin mirrors ${car}`, () => mirrors(car) ])),
+    ...Object.fromEntries(CARS.map(car => [ `cabin window ${car}`, () => cabinWindow(car) ])),
+    ...Object.fromEntries(CARS.map(car => [ `cargo ${car}`, () => cargo(car) ])),
+    ...Object.fromEntries(CARS.map(car => [ `cabin hands ${car}`, () => hands(car) ])),
+    ...Object.fromEntries(CARS.map(car => [ `driver ${car}`, () => driver(car) ])), 'driver phone': () => driver('ridge', true), 'driver others': company,
+    'japan again': again, 'japan friends': invited,
+    ...Object.fromEntries(CARS.map(car => [ `traction ${car}`, () => traction(car) ])),
+    ...Object.fromEntries(LANDS.map(map => [ `crew ${map}`, () => crew(map) ])),
+    ...Object.fromEntries(CARS.map(car => [ `cabin mirrors ${car}`, () => mirrors(car) ])),
     'lamps laptop': () => lamps(false), 'lamps phone': () => lamps(true), 'names laptop': () => names(false), 'names phone': () => names(true),
     'mend laptop': () => mend(false, 'ridge', 'peak'), 'mend phone': () => mend(true, 's79', 'redrock'),
     'damage laptop': () => damage(false), 'damage phone': () => damage(true), 'damage cars laptop': () => damageCars(false), 'damage cars phone': () => damageCars(true),
     'atlas laptop': () => atlas(false), 'atlas phone': () => atlas(true), 'parking phone': parking,
     'winch rules ridge': () => rules('ridge'), 'winch rules s79': () => rules('s79'), 'winch seen ridge': () => seen('ridge', 'peak'), 'winch seen s70': () => seen('s70', 'redrock'), 'winch seen runner': () => seen('runner', 'safari', true), 'winch seen s79': () => seen('s79', 'amazon', true),
-    'standing entry laptop': () => entry(false), 'standing entry phone': () => entry(true),
-    'standing garage laptop': () => garage(false), 'standing garage phone': () => garage(true), 'standing brakes peak': () => brakes('peak', 'ridge'), 'standing brakes amazon': () => brakes('amazon', 's70'), 'standing brakes safari': () => brakes('safari', 'runner'), 'standing brakes redrock': () => brakes('redrock', 's79'),
+    'gears ridge': () => gearMouse('ridge', 'peak'), 'gears runner': () => gearMouse('runner', 'amazon'), 'gears s70': () => gearMouse('s70', 'safari'), 'gears s79': () => gearMouse('s79', 'redrock'),
+    'standing tricks ridge runner': () => tricks('ridge', 'runner'), 'standing tricks s70 s79': () => tricks('s70', 's79'), 'standing tricks bike': () => tricks('bike'), 'standing entry laptop': () => entry(false), 'standing entry phone': () => entry(true),
+    ...Object.fromEntries([ [ 'ridge', 'peak' ], [ 'runner', 'amazon' ], [ 's70', 'safari' ], [ 's79', 'redrock' ], [ 'ridge', 'japan' ] ].map(([ car, map ]) => [ `instruments ${car} ${map}`, () => readings(car, map) ])), 'instruments laptop': () => dashPlaces(false), 'instruments phone': () => dashPlaces(true),
+    ...Object.fromEntries([ ...new Set(MAPS) ].map(map => [ `home ${map}`, () => homeBack(map) ])), 'home friends': homeFriends, 'home garage': homeGarage, 'home visit': homeVisit, 'home hud laptop': () => homeHud(false), 'home hud phone': () => homeHud(true),
+    'signal guardian laptop': () => guardian(false), 'signal guardian phone': () => guardian(true), 'signal others': others, 'signal seat': storySeat, 'signal weather': weather, 'signal people': people,
+    ...Object.fromEntries(CARS.flatMap(car => [ 0, 1 ].map(half => [ `last cable ${car} ${half + 1}`, () => lastcable([ car ], half) ]))), 'last tree': () => lasttree([ 'ridge', 's70', 'runner', 's79' ]),
+    'bonnet laptop ridge s79': () => bay(false, 'ridge', 's79'), 'bonnet phone s70 runner': () => bay(true, 's70', 'runner'), 'bonnet trouble': trouble, 'bonnet cycles': cycles, 'bonnet quiet': quiet,
+    'standing fall': fall, 'standing garage laptop': () => garage(false), 'standing garage phone': () => garage(true), 'standing brakes peak': () => brakes('peak', 'ridge'), 'standing brakes amazon': () => brakes('amazon', 's70'), 'standing brakes safari': () => brakes('safari', 'runner'), 'standing brakes redrock': () => brakes('redrock', 's79'),
     'sharpness laptop': () => sharpness(false), 'sharpness phone': () => sharpness(true),
     'realism-settings laptop': settings(false), 'realism-settings phone': settings(true),
     'realism-underbody laptop': underbody(false, 'peak', [ 'ridge', 's70' ]), 'realism-underbody phone': underbody(true, 'redrock', [ 'runner', 's79' ]),
-    // Before a release only, no job of GitHub asks for these: every car on every map, day and night, on a laptop and on a phone. All lines of the bank. Twenty changes
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => MAPS.flatMap((map, i) => [ false, true ].flatMap(isNight => [ false, true ].map(isPhone => [ `round ${car} ${i + 1} ${isNight ? 'dark' : 'light'} ${isPhone ? 'thumb' : 'mouse'}`, () => offroad(map, isNight, car, isPhone) ]))))),
-    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `shore ${car}`, () => bank(car) ])), twenty: changes,
+    // Before a release only, see RELEASE in shards.mjs, no job of GitHub asks for these: every car on every map, day and night, on a laptop and on a phone. All lines of the bank. Twenty changes
+    ...Object.fromEntries(CARS.flatMap(car => MAPS.flatMap((map, i) => [ false, true ].flatMap(isNight => [ false, true ].map(isPhone => [ `round ${car} ${i + 1} ${isNight ? 'dark' : 'light'} ${isPhone ? 'thumb' : 'mouse'}`, () => offroad(map, isNight, car, isPhone) ]))))),
+    ...Object.fromEntries(CARS.map(car => [ `shore ${car}`, () => bank(car) ])), twenty: changes,
     'friends first': first, 'friends reach': reach, 'friends direct': () => friends({ hasThird: true }), 'friends 100 ms': () => friends({ trip: 100, shake: 30, loss: 0.02 }), 'friends 250 ms': () => friends({ trip: 250, shake: 60, loss: 0.02 }), 'friends relay': () => friends({ isSlow: true })
 }

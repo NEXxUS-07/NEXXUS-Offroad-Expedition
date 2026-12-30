@@ -1,5 +1,5 @@
 // What scripts/atlas.py draws from: the ground, the trail and the animals of a land, out of the running game (the test build).
-//     node scripts/atlas.mjs <folder> <peak | amazon | safari | redrock>
+//     node scripts/atlas.mjs <folder> <peak | amazon | safari | redrock | japan>
 import fs from 'node:fs'
 import path from 'node:path'
 import { open } from '../tests/e2e/kit.mjs'

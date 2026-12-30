@@ -16,11 +16,16 @@ export const HERDS = {
     rhino: { neck: [ 0.95, 1.1 ], poll: [ 1.2, 1.15 ], nose: [ 1.98, 0.6 ], belly: 0.46, drinks: true, eats: true },
     warthog: { neck: [ 0.3, 0.5 ], poll: [ 0.45, 0.6 ], nose: [ 0.84, 0.33 ], belly: 0.29, drinks: true, eats: true, lies: true },
     capybara: { neck: [ 0.42, 0.55 ], poll: [ 0.55, 0.72 ], nose: [ 0.98, 0.6 ], belly: 0.23, drinks: true, eats: true, lies: true },
+    sika: { neck: [ 0.4, 0.86 ], poll: [ 0.6, 1.2 ], nose: [ 0.84, 1.08 ], belly: 0.61, drinks: true, eats: true, lies: true },
     ram: { neck: [ 0.4, 0.9 ], poll: [ 0.62, 1.25 ], nose: [ 0.9, 1.07 ], belly: 0.58, drinks: true, eats: true, lies: true },
     lioness: { neck: [ 0.4, 0.9 ], poll: [ 0.75, 1.12 ], nose: [ 1.08, 1.05 ], belly: 0.56, drinks: true, lies: true },
     cheetah: { neck: [ 0.42, 0.85 ], poll: [ 0.7, 1.08 ], nose: [ 0.97, 1.05 ], belly: 0.6, lies: true },
     hyena: { neck: [ 0.4, 0.9 ], poll: [ 0.62, 1.05 ], nose: [ 0.9, 0.93 ], belly: 0.49, drinks: true, lies: true },
     jaguar: { neck: [ 0.42, 0.85 ], poll: [ 0.7, 1.05 ], nose: [ 0.97, 1.05 ], belly: 0.55, drinks: true, lies: true },
+    fox: { neck: [ 0.2, 0.42 ], poll: [ 0.31, 0.56 ], nose: [ 0.48, 0.52 ], belly: 0.28, drinks: true, lies: true },
+    tanuki: { neck: [ 0.17, 0.3 ], poll: [ 0.27, 0.37 ], nose: [ 0.42, 0.33 ], belly: 0.15, drinks: true, eats: true, lies: true },
+    boar: { neck: [ 0.34, 0.62 ], poll: [ 0.5, 0.6 ], nose: [ 0.86, 0.41 ], belly: 0.4, drinks: true, eats: true, lies: true },
+    bear: { neck: [ 0.42, 0.72 ], poll: [ 0.62, 0.86 ], nose: [ 0.91, 0.79 ], belly: 0.37, drinks: true, eats: true, lies: true },
     coyote: { neck: [ 0.32, 0.65 ], poll: [ 0.5, 0.87 ], nose: [ 0.76, 0.8 ], belly: 0.42, drinks: true, lies: true }
 }
 

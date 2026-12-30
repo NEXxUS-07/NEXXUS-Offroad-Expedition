@@ -88,7 +88,7 @@ export class TrailBed
 
     getKind(metres)
     {
-        const { data, map, length } = this.trail, part = data.parts.find(([ , from, to ]) => metres >= from && metres <= to)
+        const { map, length } = this.trail, part = this.trail.getPart(metres)
         this.isStepped = part?.[0] === 'Rock steps'
         return part ? KINDS[part[0]] : map.isRound && metres > length * 0.94 ? 'snow' : map.ground ?? 'dirt'
     }
@@ -307,7 +307,7 @@ export class TrailBed
     // Stones of two shapes and a root
     build()
     {
-        const { isMobile } = this.game.quality, most = MOST[isMobile ? 0 : 1], land = { peak: 'peak', amazon: 'jungle', safari: 'savanna', redrock: 'redrock' }[this.map]
+        const { isMobile } = this.game.quality, most = MOST[isMobile ? 0 : 1], land = { peak: 'peak', amazon: 'jungle', safari: 'savanna', redrock: 'redrock', japan: 'japan' }[this.map]
         this.meshes?.forEach(mesh => { mesh.removeFromParent(); mesh.geometry.dispose() })
         const add = (geometry, material, count) =>
         {

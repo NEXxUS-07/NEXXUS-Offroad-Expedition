@@ -3,21 +3,25 @@ import { open } from './kit.mjs'
 
 const CARS = [ 'ridge', 's70', 'runner', 's79' ]
 
+// In a storm the lightning hunts whoever stands still and throws the bike into the air. That is the game, but not what is measured here
+export const calm = (run) => run(() => { const { lightnings } = game.world; Object.defineProperty(lightnings, 'canHunt', { get: () => false }); lightnings.create = lightnings.strike = () => {} })
+
 /**
  * The garage of the headquarters: everything that could move the car, and it stands. Real keys, a real mouse and real fingers
  */
 export const garage = async (isPhone) =>
 {
     const kit = await open({ isPhone, hash: '#skip', isDrawn: true }), { page, run } = kit, press = async (name) => { const button = page.locator(`[data-inspect=${name}]`); isPhone ? await button.tap() : await button.click() }
+    await calm(run)
     const place = () => run(() => { const { x, y, z } = game.physicalVehicle.chassis.physical.body.translation(), q = game.physicalVehicle.chassis.physical.body.rotation(); return [ x, y, z, q.x, q.y, q.z, q.w ] })
     const enter = async () => { assert.equal(await run(() => game.inspection.open()), true); await page.waitForFunction(() => game.studio.progress === 1) }
     const chosen = await run(() => { game.view.chase.getHasLeft(); return { graphics: game.quality.choice ?? null, view: game.view.chase.carView } })
     await enter()
     const at = await place(), same = async (where) => assert.deepEqual(await place(), at, where)
 
-    // Nothing but the five buttons, in this order, and the way out
+    // Nothing but the six buttons, in this order, and the way out
     const seen = await run(getSeen)
-    assert.deepEqual(seen, [ 'close', 'horn', 'radio', 'station', 'seat', 'under' ])
+    assert.deepEqual(seen, [ 'close', 'horn', 'radio', 'station', 'seat', 'under', 'bonnet' ])
 
     // Gas, reverse, steering, jump, gears, from the keys
     const gear = await run(() => game.world.trail.gear)
@@ -98,12 +102,21 @@ export const garage = async (isPhone) =>
     await page.waitForTimeout(200)
     const look = await run(() => ({ yaw: game.view.chase.look.yaw, pitch: game.view.chase.look.pitch, acts: game.world.trail.kit.cabin.item.controls.map(({ act }) => act).filter(act => game.inspection.allows(act)) }))
     assert.ok(look.yaw <= 2.1 && look.pitch <= 0.4 && look.acts.includes('horn') && ![ 'gear', 'winch', 'brake', 'lock', 'tow', 'start', 'lights' ].some(act => look.acts.includes(act)), JSON.stringify(look))
-    assert.deepEqual(await run(getSeen), [ 'close', 'horn', 'radio', 'station', 'seat', 'under' ], 'Also from the seat')
+    assert.deepEqual(await run(getSeen), [ 'close', 'horn', 'radio', 'station', 'seat', 'under', 'bonnet' ], 'Also from the seat')
     // From the seat below the car, and out with the same button
     await press('under')
-    await page.waitForFunction(() => game.view.chase.front === 1 && game.view.chase.seated === 'underbody', null, { timeout: 40000 })
-    await page.waitForTimeout(300)
-    const below = await run(() => ({ y: game.view.camera.position.y - game.physicalVehicle.position.y, active: [ ...document.querySelectorAll('.inspection .is-active') ].map(({ dataset }) => dataset.inspect) }))
+    // Out of the seat first, half a second of the game: "front" and "seated" are there from the first image on. Then it stays low, image after image
+    await page.waitForFunction(() => game.view.chase.front === 1 && game.view.chase.seated === 'underbody' && game.world.trail.kit.cabin.board.amount === 0, null, { timeout: 40000 })
+    const below = await run(async () =>
+    {
+        const heights = []
+        for(let i = 0; i < 12; i++)
+        {
+            await new Promise(resolve => { game.ticker.wait(1, resolve) })
+            heights.push(game.view.camera.position.y - game.physicalVehicle.position.y)
+        }
+        return { y: Math.max(...heights), active: [ ...document.querySelectorAll('.inspection .is-active') ].map(({ dataset }) => dataset.inspect) }
+    })
     assert.ok(below.y < 0.1 && below.active.join() === 'under', JSON.stringify(below))
     await press('under')
     await page.waitForFunction(() => game.studio.progress === 1)
@@ -124,38 +137,67 @@ export const garage = async (isPhone) =>
         await page.keyboard.down('KeyW')
         await run(() => { game.inspection.leave() })
         await page.keyboard.down('KeyW')            // As a key that is held repeats itself
-        const moved = await run(() => new Promise((resolve) => { const from = game.physicalVehicle.position.clone(); let most = 0, n = 0; const look = () => { most = Math.max(most, game.physicalVehicle.position.distanceTo(from)); ++n < 40 ? requestAnimationFrame(look) : resolve(most) }; look() }))
+        const { moved, way } = await run(() => new Promise((resolve) => { const from = game.physicalVehicle.position.clone(), way = []; let most = 0, n = 0; const look = () => { const { position } = game.physicalVehicle; most = Math.max(most, position.distanceTo(from)); way.push([ ...position.toArray().map((v, i) => +(v - from.getComponent(i)).toFixed(3)), game.player.accelerating, game.screens.name ].join()); ++n < 40 ? requestAnimationFrame(look) : resolve({ moved: most, way: [ from.toArray(), ...way.filter((_, i) => i % 5 === 0) ] }) }; look() }))
         await page.keyboard.up('KeyW')
-        assert.ok(moved < 0.04, `${car} moves ${moved} when it is let go`)
+        assert.ok(moved < 0.04, `${car} moves ${moved} when it is let go: ${JSON.stringify(way)}`)
         fall.push(moved)
     }
     await enter()
     const after = await run(() => ({ fuel: game.world.trail.fuel, damage: game.world.trail.damage }))
     assert.deepEqual(after, before, 'No fuel and no damage')
 
-    // On the small screen upright too
+    // On the small screen too
     if(isPhone)
     {
         await run(() => document.fullscreenElement && document.exitFullscreen())
         await page.waitForFunction(() => !document.fullscreenElement)
-        await page.setViewportSize({ width: 390, height: 760 })
+        await page.setViewportSize({ width: 640, height: 360 })
         await page.waitForTimeout(300)
         const boxes = await run(() => [ ...document.querySelectorAll('.inspection .row button:not([hidden]), .studio-close') ].map(element => element.getBoundingClientRect()).map(({ left, right, top, bottom }) => [ left, right, top, bottom ]))
-        assert.ok(boxes.every(([ left, right, top, bottom ]) => left >= 0 && right <= 390 && top >= 0 && bottom <= 760), JSON.stringify(boxes))
+        assert.ok(boxes.every(([ left, right, top, bottom ]) => left >= 0 && right <= 640 && top >= 0 && bottom <= 360), JSON.stringify(boxes))
     }
 
     // In and out again and again: nothing is left behind
     const count = () => run(() => ({ bodies: game.physics.world.bodies.len(), colliders: game.physics.world.colliders.len(), geometries: game.rendering.renderer.info.memory.geometries, textures: game.rendering.renderer.info.memory.textures }))
-    const first = await count()
-    for(let i = 0; i < 5; i++)
+    // The island around it is still loading for a while: whatever was there before the car has its say, but five visits in a row have to add
+    // nothing at all. What leaves something behind each time never gets there
+    const counts = [ await count() ], isStill = () => counts.length > 5 && counts.slice(- 5).every(one => JSON.stringify(one) === JSON.stringify(counts.at(- 6)))
+    while(!isStill() && counts.length < 26)
     {
         await run(() => { game.inspection.leave() })
         await enter()
+        counts.push(await count())
     }
-    const last = await count()
-    assert.ok(last.bodies === first.bodies && last.colliders === first.colliders && last.geometries <= first.geometries + 1 && last.textures <= first.textures + 1, JSON.stringify([ first, last ]))
+    assert.ok(isStill() && counts.at(- 1).bodies === counts[0].bodies && counts.at(- 1).colliders === counts[0].colliders, JSON.stringify([ counts[0], ...counts.slice(- 6) ]))
 
-    // 30 seconds of the engine, with blows from outside. Then it drives like before
+    // From the seat below the car once more, by the clock of the test: images of 17, 33 and 125 milliseconds, each time low within 0.6 s of the game, and it stays there
+    await press('seat')
+    await page.waitForFunction(() => game.studio.progress === 0 && game.world.trail.kit.cabin.isShown, null, { timeout: 40000 })
+    const drops = await run(() =>
+    {
+        const out = [], getHeight = () => game.view.camera.position.y - game.physicalVehicle.position.y
+        for(const rate of [ 60, 30, 8 ])
+        {
+            game.inspection.seat === 'interior' || game.inspection.look('interior')
+            test.go(3, null, rate)
+            const { isShown } = game.world.trail.kit.cabin, from = getHeight()
+            game.inspection.look('underbody')
+            let time = 0, low = null, most = - Infinity
+            test.go(3 * Math.max(1, 30 / rate), () =>
+            {
+                time += game.ticker.delta
+                const height = getHeight()
+                low === null ? height < 0.1 && (low = time) : most = Math.max(most, height)
+            }, rate)
+            out.push({ rate, isShown, from, low, most, end: getHeight() })
+        }
+        game.inspection.look('underbody')
+        return out
+    })
+    for(const { isShown, from, low, most } of drops)
+        assert.ok(isShown && from > 0.1 && low !== null && low < 0.6 && most < 0.1, JSON.stringify(drops))
+
+    // 30 seconds of the engine, with blows from outside. Then the bike rides like before
     const stood = await run(() =>
     {
         const vehicle = game.physicalVehicle, { body } = vehicle.chassis.physical, from = { ...body.translation() }
@@ -190,6 +232,7 @@ const getSeen = () => [ ...document.querySelectorAll('.game button, .game [role=
 export const entry = async (isPhone) =>
 {
     const kit = await open({ isPhone, hash: '#skip', isDrawn: true }), { page, run } = kit, notes = []
+    await calm(run)
     const hold = async (...keys) => { for(const key of keys) await page.keyboard.down(key) }, drop = async (...keys) => { for(const key of keys) await page.keyboard.up(key) }
     const press = async (selector) => { const button = page.locator(selector); isPhone ? await button.tap() : await button.click() }
     // What is drawn, after all that moves it. Metres and degrees at most since "watch"
@@ -225,8 +268,8 @@ export const entry = async (isPhone) =>
     await page.waitForFunction(() => game.studio.mode === 'offroad' && game.studio.progress === 1, null, { timeout: 60000 })
     const picker = await run(() => ({ gas: game.player.accelerating, steer: game.player.steering, screen: game.screens.name, theta: game.studio.theta }))
     assert.deepEqual([ picker.gas, picker.steer, picker.screen ], [ 0, 0, 'garage' ])
-    // Braked to a stop by itself first, with the gas still held: that takes images, not seconds
-    await page.waitForFunction(() => { const { x, z } = game.physicalVehicle.chassis.physical.body.linvel(); return Math.hypot(x, z) < 0.02 }, null, { timeout: 30000 })
+    // Braked to a stop by itself first, with the gas still held: that takes images, not seconds, and the springs settle a little longer
+    await page.waitForFunction(() => { const { x, z } = game.physicalVehicle.chassis.physical.body.linvel(); return Math.hypot(x, z) < 0.005 }, null, { timeout: 30000 })
     const settled = await run(() => { const { x, z } = game.player.position; return [ x, z ] })
     await page.waitForTimeout(2500)
     const stays = await run(([ x, z ]) => ({ metres: Math.hypot(game.player.position.x - x, game.player.position.z - z), theta: game.studio.theta }), settled)
@@ -234,18 +277,48 @@ export const entry = async (isPhone) =>
     const isChoice = (names) => names.filter(name => !/^(close|back|Before|Next|Colour \d|sign|around|go)$/.test(name))
     assert.deepEqual(isChoice(await run(getSeen)), [], 'Nothing of the driving over the choice')
 
-    // To the car itself, with files that take three seconds. It is held at once, and a step back in the middle leaves everything as it was
-    await run(() => { const load = game.inspection.load; game.inspection.load = async (car) => { await new Promise(resolve => setTimeout(resolve, 1500)); return load.call(game.inspection, car) } })
+    // To the car itself, with files that come when the test lets them. It is held at once, and a step back in the middle leaves everything as it was
+    await run(() => { const load = game.inspection.load; window.files = []; game.inspection.load = async (car) => { await new Promise(resolve => { files.push(resolve) }); return load.call(game.inspection, car) } })
+    // Every image: how far from where it was held, how far in one image, and what gas and steering say
+    await run(() =>
+    {
+        window.track = () => { const { x, y, z } = game.physicalVehicle.chassis.physical.body.translation(); window.tracked = { from: [ x, y, z ], last: [ x, y, z ], most: 0, jumps: [], rolled: 0, gas: 0, images: 0 } }
+        game.ticker.events.on('tick', () =>
+        {
+            if(!window.tracked)
+                return
+            const { x, y, z } = game.physicalVehicle.chassis.physical.body.translation(), at = [ x, y, z ], { player } = game, way = Math.hypot(...at.map((value, i) => value - tracked.last[i]))
+            // Put somewhere else in one image, or rolled there
+            way > 0.5 ? tracked.jumps.push(way) : tracked.rolled += way
+            Object.assign(tracked, { last: at, most: Math.max(tracked.most, Math.hypot(...at.map((value, i) => value - tracked.from[i]))), gas: Math.max(tracked.gas, Math.abs(player.accelerating), Math.abs(player.steering)), images: tracked.images + 1 })
+        }, 998)
+    })
+    const images = async (count) => { const from = await run(() => tracked.images); await page.waitForFunction((until) => tracked.images >= until, from + count); return run(() => { const { most, jumps, rolled, gas } = tracked; return { most, jumps, rolled, gas, phase: game.inspection.phase, files: files.length } }) }
     await hold('KeyW')
     await press('.ride-garage .around')
-    await page.waitForFunction(() => game.inspection.phase === 'entering')
-    const still = await run(async () => { const { x, y, z } = game.physicalVehicle.position, { player } = game; let most = 0, gas = 0; const end = performance.now() + 900; while(performance.now() < end) { await new Promise(requestAnimationFrame); const { x: a, y: b, z: c } = game.physicalVehicle.position; most = Math.max(most, Math.hypot(a - x, b - y, c - z)); gas = Math.max(gas, Math.abs(player.accelerating), Math.abs(player.steering)) } return { most, gas, phase: game.inspection.phase } })
-    assert.deepEqual(still, { most: 0, gas: 0, phase: 'entering' }, 'Held while the files come')
+    await page.waitForFunction(() => game.inspection.phase === 'entering' && files.length === 1)
+    await run(() => { track() })
+    assert.deepEqual(await images(20), { most: 0, jumps: [], rolled: 0, gas: 0, phase: 'entering', files: 1 }, 'Held while the files come')
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => game.inspection.phase === 'closed')
+    // The files of the one that was left come late: nobody is taken back
+    await run(() => { files.shift()() })
     await page.waitForTimeout(1200)
-    const back = await run(() => ({ phase: game.inspection.phase, isFree: game.physicalVehicle.chassis.physical.body.isDynamic(), filters: [ ...game.inputs.filters ], mode: game.studio.mode, state: game.player.state, gas: game.player.accelerating }))
-    assert.deepEqual(back, { phase: 'closed', isFree: true, filters: [ 'wandering' ], mode: null, state: 1, gas: 0 }, 'A step back')
+    const back = await run(() => ({ phase: game.inspection.phase, isFree: game.physicalVehicle.chassis.physical.body.isDynamic(), filters: [ ...game.inputs.filters ], mode: game.studio.mode, state: game.player.state, gas: game.player.accelerating, jumps: tracked.jumps }))
+    assert.deepEqual(back, { phase: 'closed', isFree: true, filters: [ 'wandering' ], mode: null, state: 1, gas: 0, jumps: [] }, 'A step back')
+
+    // In once more with the gas held, and this time they come: in one step to its place in front of the garage, and it rolls nowhere
+    await run(() => { game.inspection.open() })
+    await page.waitForFunction(() => game.inspection.phase === 'entering' && files.length === 1)
+    await run(() => { track() })
+    assert.deepEqual(await images(10), { most: 0, jumps: [], rolled: 0, gas: 0, phase: 'entering', files: 1 }, 'Held once more')
+    await run(() => { files.shift()() })
+    await page.waitForFunction(() => game.inspection.phase === 'parked')
+    const placed = await images(20), place = await run(() => { const { x, z } = game.physicalVehicle.chassis.physical.body.translation(); return Math.hypot(x - game.inspection.place.x, z - game.inspection.place.z) })
+    assert.ok(placed.jumps.length === 1 && placed.rolled < 0.001 && placed.gas === 0 && placed.phase === 'parked' && place < 0.001, `One step to its place: ${JSON.stringify([ placed, place ])}`)
+    notes.push(`put ${placed.jumps[0].toFixed(1)} m, rolled ${(placed.rolled * 1000).toFixed(2)} mm`)
+    await run(() => { game.inspection.leave(); window.tracked = null; game.inspection.load = game.inspection.constructor.prototype.load })
+    await page.waitForFunction(() => game.studio.progress === 0)
     await drop('KeyW', 'KeyD')
 
     // Again, and twice at once: one garage
@@ -253,7 +326,7 @@ export const entry = async (isPhone) =>
     assert.deepEqual(opened, [ true, false ])
     await page.waitForFunction(() => game.studio.progress === 1)
     await page.waitForTimeout(500)
-    assert.deepEqual(await run(getSeen), [ 'close', 'horn', 'radio', 'station', 'seat', 'under' ])
+    assert.deepEqual(await run(getSeen), [ 'close', 'horn', 'radio', 'station', 'seat', 'under', 'bonnet' ])
     await run(() => { watch() })
     // Ten seconds of everything, also from a gamepad and the thumbs
     const { gas } = await run(() => { window.most = 0; game.ticker.events.on('tick', () => { most = Math.max(most, Math.abs(game.player.accelerating), Math.abs(game.player.steering)) }, 5); return { gas: 0 } })
@@ -271,28 +344,48 @@ export const entry = async (isPhone) =>
     assert.deepEqual([ stood.most, stood.phase, stood.gear, stood.lights, stood.isRunning, stood.modal, gas ], [ 0, 'parked', 'N', 0, false, false, 0 ], JSON.stringify(stood))
     notes.push(`stood ${(stood.metres * 1000).toFixed(2)} mm, ${stood.degrees.toFixed(3)}°`)
 
-    // Out with the cross, with the gas still held: it stays until everything was let go, then it drives
-    await run(() => { window.left = game.physicalVehicle.position.clone() })
+    // Out with the cross, with the gas still held: the bike stands where one left it until everything was let go, then it rides
     await press('.studio-close')
     await page.waitForFunction(() => game.inspection.phase === 'closed' && game.studio.progress === 0)
+    await run(() => { window.left = game.physicalVehicle.position.clone() })
     await page.waitForTimeout(1500)
     const held = await run(() => ({ way: game.physicalVehicle.position.distanceTo(left), gas: game.player.accelerating, filters: [ ...game.inputs.filters ] }))
     assert.ok(held.way < 0.06 && held.gas === 0 && held.filters.join() === 'wandering', JSON.stringify(held))
     await drop('KeyW', 'KeyA')
     await page.waitForTimeout(200)
     await hold('KeyW')
-    await page.waitForFunction(() => game.physicalVehicle.position.distanceTo(left) > 1, null, { timeout: 30000 })
+    // By the clock of the game, and without the pictures: the engine cranks 1.1 s first, and a computer that draws one image a second got no further than that in
+    // half a minute. A metre within three seconds, whatever it draws
+    const gone = await run(async () =>
+    {
+        const { rendering, ticker, physicalVehicle: vehicle, player, world: { trail } } = game, { render } = rendering, isOwn = Object.hasOwn(rendering, 'render')
+        rendering.render = () => {}
+        let time = 0, gas = 0
+        for(; time < 3 && vehicle.position.distanceTo(left) <= 1; time += ticker.delta)
+        {
+            await new Promise(resolve => { ticker.wait(1, resolve) })
+            gas = Math.max(gas, player.accelerating)
+        }
+        isOwn ? rendering.render = render : delete rendering.render
+        return { way: vehicle.position.distanceTo(left), time, gas, isTruck: vehicle.isTruck || trail.truck.isOn, isHeld: vehicle.handbrake, filters: [ ...game.inputs.filters ], focus: document.activeElement?.tagName }
+    })
+    assert.ok(gone.way > 1 && gone.gas === 1 && !gone.isTruck && !gone.isHeld && gone.filters.join() === 'wandering', `The bike rides away: ${JSON.stringify(gone)}`)
+    notes.push(`away after ${gone.time.toFixed(1)} s`)
     await drop('KeyW')
 
-    // Now in a car: its key brings the same choice, and again nothing of the car lies over it
+    // On the motorcycle the key opens its own garage. The place in front of the hall brings the choice of cars again, and nothing lies over it
     await run(() => { game.physicalVehicle.chassis.physical.body.setLinvel({ x: 0, y: 0, z: 0 }, true) })
     await page.keyboard.press('KeyG')
+    await page.waitForFunction(() => game.studio.mode === 'garage' && game.studio.progress === 1, null, { timeout: 60000 })
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !game.studio.mode && game.studio.progress === 0 && game.inputs.filters.has('wandering'), null, { timeout: 60000 })
+    assert.ok(await run(() => { game.physicalVehicle.xzSpeed = 0; return game.world.headquarters.press('garage') }))
     await page.waitForFunction(() => game.studio.mode === 'offroad' && game.studio.progress === 1, null, { timeout: 60000 })
     assert.deepEqual(isChoice(await run(getSeen)), [], 'Nothing of the car over the choice')
     await press('.ride-garage .go')
     await page.waitForFunction(() => document.querySelector('.offroad-panel.is-open'))
     await page.waitForTimeout(300)
-    const panel = await run(() => ({ screen: game.screens.name, over: [ '.brake-sign', '.ride-bike', '.cockpit', '.car-kit', '.minimap' ].filter(name => document.querySelector(name)?.checkVisibility({ checkVisibilityCSS: true })) }))
+    const panel = await run(() => ({ screen: game.screens.name, over: [ '.brake-sign', '.cockpit', '.car-kit', '.minimap' ].filter(name => document.querySelector(name)?.checkVisibility({ checkVisibilityCSS: true })) }))
     assert.deepEqual(panel, { screen: 'panel', over: [] })
     await press('.offroad-panel .close')
     await page.waitForFunction(() => game.screens.name === 'drive')
@@ -469,5 +562,76 @@ export const brakes = async (map, car) =>
     assert.ok(o.fast > 4 && !o.cut.isParked && o.key && o.still[0] && Math.abs(o.still[1]) < 0.2, say)
     assert.deepEqual([ o.pulled, o.stall, o.air, o.menu, o.isFine ], [ [ false, false ], false, false, [ false, true ], true ], say)
     kit.note = `${map} ${car}: held at ${o.real.filter(({ isHeld }) => isHeld).length} of 11 places, up to ${Math.max(...o.real.filter(({ isHeld }) => isHeld).map(({ way }) => way))} m; 12°: neutral ${o.neutral.way} m, off ${o.off.way} m; ice 18° ${o.ice.way} m; start on 12°: ${o.start.map(({ back }) => back).join(', ')} m`
+    return kit
+}
+
+// Q, the right stick of a gamepad and a second jump are tricks of the motorcycles. A car stays on its wheels, and leaves the ground only by
+// itself
+export const tricks = async (...cars) =>
+{
+    const kit = await open({ width: 200, height: 120 }), { run, page } = kit, seen = {}
+    const press = (what) => run(async (what) =>
+    {
+        const { stunts, inputs, physicalVehicle: vehicle } = game, { body } = vehicle.chassis.physical, key = what === 'stick' ? 'Gamepad.r3' : 'Keyboard.KeyQ'
+        test.pads = {}
+        test.go(1.5)
+        const from = body.translation().y
+        let up = 0, high = 0
+        if(what !== 'nothing')
+            inputs.start(key, 1, true)
+        up = body.linvel().y
+        for(let i = 0; i < 40; i++)
+        {
+            test.go(0.05)
+            i === 2 && what !== 'nothing' && inputs.end(key)
+            up = Math.max(up, body.linvel().y)
+            high = Math.max(high, body.translation().y - from)
+        }
+        return { up: +up.toFixed(2), high: +high.toFixed(2), trick: stunts.active?.title ?? null, wheels: vehicle.wheels.inContactCount }
+    }, what)
+    for(const car of cars.filter(car => car !== 'bike'))
+    {
+        // The drive before it is over first, and the clock goes on by itself: nothing starts while it stands
+        car === cars[0] || await run(() => { test.pads = {}; game.world.trail.stop(); const { time } = test, begun = performance.now(); test.time = null; game.rendering.renderer.setAnimationLoop(() => game.ticker.update(time + performance.now() - begun)) })
+        await kit.trail('peak', { car, vehicle: 'truck' })
+        seen[car] = { nothing: await press('nothing'), key: await press('key'), stick: await press('stick') }
+        for(const what of [ 'key', 'stick' ])
+        {
+            const { up, high, trick, wheels } = seen[car][what]
+            assert.ok(up < 0.3 && high < 0.06, `${car}, ${what}: ${up} m/s upwards, ${high} m high`)
+            assert.deepEqual([ trick, wheels ], [ null, 4 ], `${car}, ${what}`)
+        }
+    }
+    if(cars.includes('bike'))
+    {
+        await kit.trail('peak', { vehicle: 'bike' })
+        for(const what of [ 'key', 'stick' ])
+        {
+            const { up, high } = (seen.bike ??= {})[what] = await press(what)
+            assert.ok(up > 5 && high > 1.5, `The motorcycle jumps with the ${what}: ${up} m/s, ${high} m`)
+        }
+    }
+    kit.note = JSON.stringify(seen)
+    return kit
+}
+
+// In while the bike is still in the air, as right after a start on a slow computer, and out again: it stands on the ground, and doesn't fall once more
+export const fall = async () =>
+{
+    const kit = await open({ hash: '#skip', isDrawn: true }), { page, run } = kit
+    await calm(run)
+    await page.waitForFunction(() => { const { x, y, z } = game.physicalVehicle.chassis.physical.body.linvel(); return game.physicalVehicle.wheels.inContactCount === 4 && Math.hypot(x, y, z) < 0.2 }, null, { timeout: 40000 })
+    const out = await run(async () =>
+    {
+        game.view.chase.getHasLeft()
+        const vehicle = game.physicalVehicle, { body } = vehicle.chassis.physical, { x, y, z } = body.translation(), at = { x, y: y + 1.2, z }
+        vehicle.moveTo({ ...at, clone() { return { ...at } } }, 0)
+        const isOpen = game.inspection.open()
+        await new Promise(resolve => { const look = () => game.studio.progress === 1 ? resolve() : requestAnimationFrame(look); look() })
+        game.inspection.leave()
+        return { isOpen, stood: y, put: body.translation().y }
+    })
+    assert.ok(out.isOpen && Math.abs(out.put - out.stood) < 0.06, JSON.stringify(out))
+    kit.note = `put back ${((out.put - out.stood) * 100).toFixed(1)} cm from where it stood`
     return kit
 }

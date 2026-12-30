@@ -20,6 +20,7 @@ const ICONS = {
     jungle: '<path d="M12 21c0-5 .5-8 2-11M14 10c-4-4-8-3-11 0 3-1 6-1 8 1M14 10c-1-4 1-6 6-7-1 3-2 5-4 6 3-1 5 1 5 5-2-2-4-3-7-4"/>',
     safari: '<path d="M12 21c.5-4 .5-6 0-9M12 14l-5-4M12 13l5-3M3 9c1-4 5-5 9-5s8 1 9 5c-3 1-5 .5-6 0-2 1-4 1-6 0-1 .5-3 1-6 0M7 21h10"/>',
     redrock: '<path d="M2 20h20M4 20V11c0-5 3.500-8 8-8s8 3 8 8v9M9 20v-7c0-2 1-3.500 3-3.500s3 1.500 3 3.500v7"/>',
+    japan: '<path d="M3 20V11l4-3 5 3 5-3 4 3v9M3 14h18M9 20v-4h6v4M12 8V3M9.500 5h5"/>',
     globe: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.500"/><path d="M12 12v.1"/>',
     peak: '<path d="M2 20 9.500 6l4 7 2.500-4L22 20zM9.500 6v-4l4 1.500-4 1.500"/>', sea: '<path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 13c3-3 6 3 9 0s6 3 9 0M3 18c3-3 6 3 9 0s6 3 9 0"/>', crown: '<path d="M3 8l4.500 4L12 5l4.500 7L21 8l-2 11H5z"/>'
 }
@@ -47,6 +48,7 @@ export class Map
         { name: 'Amazon', icon: 'jungle', game: 'trail', map: 'amazon', respawnName: 'amazon', isNew: true, offset: { x: 0.03, y: 0.24 } },
         { name: 'Safari', icon: 'safari', game: 'trail', map: 'safari', respawnName: 'safari', isNew: true, isFar: true, offset: { x: 0, y: 0.02 } },
         { name: 'Red Rock', icon: 'redrock', game: 'trail', map: 'redrock', respawnName: 'redrock', isNew: true, isFar: true, offset: { x: 0, y: 0.02 } },
+        { name: 'Japan Expedition', icon: 'japan', game: 'trail', map: 'japan', respawnName: 'japan', isNew: true, isFar: true, offset: { x: 0, y: 0 } },
         { name: 'Airfield', respawnName: 'airfield', offset: { x: 0.03, y: 0 } },
         { name: 'Lighthouse', respawnName: 'lighthouse', offset: { x: 0, y: 0 } },
         { name: 'Project worlds', icon: 'portal', respawnName: 'worlds', offset: { x: -0.005, y: 0.02 } },
@@ -69,7 +71,6 @@ export class Map
         this.sheet = this.element.querySelector('.js-map-sheet')
         this.near = { scale: 1, x: 0, y: 0 }
 
-        this.setTrigger()
         this.setInputs()
 
         this.modal.events.on('open', () =>
@@ -231,9 +232,9 @@ export class Map
     // The island with the jungle, or all of the map: "extent" metres from edge to edge
     setView(isWhole)
     {
-        const { whole } = this.game.terrain
+        const { whole, all } = this.game.terrain
         this.isWhole = isWhole
-        this.extent = isWhole ? whole.size : whole.near
+        this.extent = isWhole ? all.size : whole.near
         this.element.classList.toggle('is-whole', isWhole)
         for(const { element, offset, ...item } of this.locations.items)
         {
@@ -481,6 +482,7 @@ export class Map
     {
         this.texture = {}
         this.texture.element = this.element.querySelector('.js-texture')
+        this.texture.japan = this.element.querySelector('.js-texture-japan')
         this.texture.previousUrl = null
 
         this.texture.element.addEventListener('load', () =>
@@ -490,29 +492,17 @@ export class Map
         
         this.texture.update = () =>
         {
-            const url = this.game.dayCycles.intervalEvents.get('night').inInterval ? 'ui/map/whole-night.webp?cb=2' : 'ui/map/whole-day.webp?cb=2'
+            const isNight = this.game.dayCycles.intervalEvents.get('night').inInterval, url = isNight ? 'ui/map/whole-night.webp?cb=2' : 'ui/map/whole-day.webp?cb=2'
 
             if(url !== this.texture.previousUrl)
             {
                 this.texture.element.classList.remove('is-visible')
                 this.texture.previousUrl = url
                 this.texture.element.src = url
+                this.element.classList.toggle('is-night', isNight)
+                this.texture.japan.src = isNight ? 'ui/map/japan-night.webp?cb=3' : 'ui/map/japan-day.webp?cb=3'
             }
         }
-    }
-
-    setTrigger()
-    {
-        const element = this.game.domElement.querySelector('.js-map-trigger')
-        
-        element.addEventListener('click', (event) =>
-        {
-            this.game.modals.open('map')
-        })
-        element.addEventListener('keydown', (event) =>
-        {
-            event.preventDefault()
-        })
     }
 
     setInputs()

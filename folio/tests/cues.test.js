@@ -5,7 +5,7 @@ import { MESSAGES, PARTS, POCKETS } from '../sources/data/cues.js'
 import { CuePlan, getAhead, getDensity, getMessage, getOpacity, getPlaces, SHOWN } from '../sources/Game/World/cue-math.js'
 
 const read = (name) => JSON.parse(fs.readFileSync(new URL(`../sources/data/${name}.json`, import.meta.url)))
-const MAPS = { peak: read('trail'), amazon: read('amazon'), safari: read('safari'), redrock: read('redrock') }
+const MAPS = { peak: read('trail'), amazon: read('amazon'), safari: read('safari'), redrock: read('redrock'), japan: read('japan') }
 const CAR = { speed: 30, gas: 0.9, slip: 0, isLow: false, lamps: false }
 
 // Drives a plan with a steady clock: [ time, id ] of what came
@@ -22,12 +22,12 @@ const drive = (plan, { from = 0, speed = 8, seconds, start = 0, step = 1 / 60, .
     return came
 }
 
-test('Every part of all four maps has a word, or is known to need none', () =>
+test('Every part of all five maps has a word, or is known to need none', () =>
 {
     for(const [ map, { parts, points } ] of Object.entries(MAPS))
     {
         for(const [ name ] of parts)
-            assert.ok(PARTS[name] || [ 'Arch', 'Gravel', 'Steep climb' ].includes(name), `${map}: ${name}`)
+            assert.ok(PARTS[name] || [ 'Arch', 'Gravel', 'Steep climb', 'Stone street', 'Old gravel', 'Old ballast' ].includes(name), `${map}: ${name}`)
         const places = getPlaces({ parts, points, pockets: POCKETS[map].places })
         assert.ok(places.some(({ kind }) => kind === 'low'), `${map}: no way down`)
         assert.equal(new Set(places.map(({ id }) => id)).size, places.length)

@@ -150,12 +150,18 @@ export class Head
             this.push = [ 0, 0, 0 ]
             return this.at
         }
+        return this.press(delta, speed.map((value, i) => (value - last[i]) / delta), reach)
+    }
+
+    // The same from what already is a push: metres a second more in one second, in the seat
+    press(delta, push, reach = 1)
+    {
         const soft = 1 - Math.exp(- delta * 9)
         for(let i = 0; i < 3; i++)
-            this.push[i] += (clamp((speed[i] - last[i]) / delta, - 25, 25) - this.push[i]) * soft
+            this.push[i] += (clamp(push[i], - 25, 25) - this.push[i]) * soft
         this.rest = Math.min(this.rest + delta, 0.1)
         const step = 1 / 240
-        for(; this.rest >= step; this.rest -= step)
+        for(; this.rest >= step - 1e-9; this.rest -= step)
             for(let i = 0; i < 3; i++)
             {
                 this.speed[i] += (- this.push[i] * 0.32 * reach - this.at[i] * 150 - this.speed[i] * 19) * step

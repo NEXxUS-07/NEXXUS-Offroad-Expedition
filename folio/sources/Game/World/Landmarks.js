@@ -1,3 +1,4 @@
+import { getKit, isKit, KIT, KIT_SIZES } from '../../data/kit.js'
 import * as THREE from 'three/webgpu'
 import { attribute, color, cross, dFdx, dFdy, Fn, mix, normalWorldGeometry, positionWorld, smoothstep, texture, uniform, uv, varying, vec3, vec4 } from 'three/tsl'
 import { Game } from '../Game.js'
@@ -6,30 +7,39 @@ import { Warmup } from '../Warmup.js'
 import { sandstone } from '../Worlds/redrocks.js'
 import { loadPictures, pictures, sendPicture } from './Wild.js'
 import { soaked } from './Wet.js'
+import { JAPAN } from '../../data/lands.js'
 
 const STEP = 3                                  // Metres between two points of a trail
 const NEAR = 70, CLIFF = 130, BACK = 5          // Where the light version takes over, that of the heads in the cliff, and how much closer the full one comes back
+const CLOSE = { house: 40, house2: 40, workshop: 45 }        // The houses of a street stand so close that only some can be the full ones
 const STAY = 6                                  // Seconds after which a map that was left is thrown away
 const PEAK = { x: 213, z: - 128, radius: 135 }
-const ORIGIN = { x: 120, y: - 3.3, z: 0 }       // The lands lie around the island turned by half a circle, see Worlds/Land.js
+const ORIGIN = { x: 120, y: - 3.3, z: 0 }, getOrigin = (name) => name === 'japan' ? JAPAN : ORIGIN       // The lands lie around the island turned by half a circle, see Worlds/Land.js
 
 // Simple shapes of the data that the models take the place of
-const REPLACED = { peak: [ 'trailGate', 'cabin', 'tent' ], amazon: [ 'trailGate', 'hut', 'canoe' ], safari: [ 'trailGate', 'tent', 'tower', 'mound' ], redrock: [ 'trailGate', 'tent' ] }
+const REPLACED = { peak: [ 'trailGate', 'cabin', 'tent' ], amazon: [ 'trailGate', 'hut', 'canoe' ], safari: [ 'trailGate', 'tent', 'tower', 'mound' ], redrock: [ 'trailGate', 'tent' ], japan: [ 'trailGate' ] }
 // Not in front of a large building, one should see it
-const TREES = [ 'fir', 'sapling', 'pine', 'gum', 'birch', 'kapok', 'jungle', 'acai', 'banana', 'bamboo', 'acacia', 'juniper', 'pinyon' ]
+const TREES = [ 'fir', 'sapling', 'pine', 'gum', 'birch', 'kapok', 'jungle', 'acai', 'banana', 'bamboo', 'acacia', 'juniper', 'pinyon', 'cedar', 'cedar2', 'maple', 'maple2', 'grove', 'grove2', 'broadleaf', 'lowpine' ]
+const LARGE = { hero: 6, mill: 6, temple: 34, station: 6 }      // How many metres in front of it
 // Moss, dust or snow on what looks up
-const COVER = { peak: '#e9f0f8', amazon: '#5c7032', safari: '#bf9a6a', redrock: '#c98f68' }
+const COVER = { peak: '#e9f0f8', amazon: '#5c7032', safari: '#bf9a6a', redrock: '#c98f68', japan: '#5b6f33' }
 
 // Half of the width, metres to the back and to the front. The ground there is kept free of plants, and the floor is laid on it
 const SIZES = {
     peak: { hero: [ 6.2, 4.6, 6 ] },
     amazon: { hero: [ 6.2, 3.6, 6.4 ], hut: [ 2.9, 2.6, 4.9 ], dock: [ 1.4, 8.6, 1.7 ], canoe: [ 2.4, 0.6, 0.6 ] },
     safari: { hero: [ 6, 4.4, 6.6 ], tower: [ 1.9, 1.9, 2.4 ], camp: [ 2.7, 2, 2 ], stores: [ 1.5, 0.9, 0.9 ] },
-    redrock: { hero: [ 5.3, 3.2, 5.6 ], windpump: [ 1.7, 1.7, 1.7 ], camp: [ 2.7, 2.4, 1.8 ], rockfall: [ 2.4, 1.9, 2.1 ], relief: [ 29.5, 17, 5 ] }
+    redrock: { hero: [ 5.3, 3.2, 5.6 ], windpump: [ 1.7, 1.7, 1.7 ], camp: [ 2.7, 2.4, 1.8 ], rockfall: [ 2.4, 1.9, 2.1 ], relief: [ 29.5, 17, 5 ] },
+    japan: {
+        house: [ 4.9, 4.2, 4.6 ], house2: [ 4.2, 4.2, 5.2 ], mill: [ 7.2, 5.6, 4.9 ], workshop: [ 5.1, 3.9, 5 ], teashed: [ 2.8, 2.4, 2.6 ], temple: [ 6.6, 5.3, 15 ],
+        keeperhut: [ 2.7, 1.5, 1.9 ], portaloffice: [ 3.1, 1.9, 3.6 ], forestryhut: [ 4, 1.8, 3.6 ], station: [ 5.6, 3.7, 2.8 ], relaymast: [ 1.5, 1.5, 1.5 ], camp: [ 2.7, 2.4, 1.8 ],
+        portal: [ 9.6, 1.6, 2.4 ], portal2: [ 9.6, 1.6, 2.4 ], lantern: [ 0.5, 0.5, 0.5 ], shrine: [ 1.05, 0.95, 2.1 ], torii: [ 2, 0.4, 0.4 ], lanternpost: [ 0.5, 0.4, 0.5 ], mirror: [ 0.4, 0.4, 0.4 ], railcart: [ 2.8, 1, 1 ], pole: [ 0.5, 0.5, 0.5 ]
+    }
 }
 
 // At which metre of the trail, how many metres to its side, and how far turned away from looking at it. "floor" is the height: of the road, the
-// highest or the lowest ground below, the ground in front of the stairs, the water, or that in the middle. scripts/landmarks.py makes the parts
+// highest or the lowest ground below, the ground in front of the stairs, the water, that in the middle, or so many metres above the road.
+// scripts/landmarks.py makes the parts
 const PLACES = {
     peak: [
         [ 'start', 22 ], [ 'hero', 303, 13, 0, 'top' ],
@@ -42,8 +52,36 @@ const PLACES = {
     redrock: [
         [ 'start', 63 ], [ 'hero', 5943, - 19.5, 0, 'top' ], [ 'windpump', 5924, 12, 0.6 ], [ 'relief', 3045, 0, 0, 'low' ],
         ...[ [ 282, 7.4 ], [ 741, - 7.4 ], [ 1227, - 7.4 ], [ 1668, 7.4 ], [ 2568, 7.4 ], [ 3513, 8.2 ], [ 4854, - 7.4 ], [ 5700, 7.4 ], [ 6582, 7.4 ], [ 7437, - 8.2 ], [ 8112, 7.4 ] ].map(([ metres, side ]) => [ 'rockfall', metres, side, metres, 'low' ])
+    ],
+    japan: [
+        [ 'start', 21 ],
+        // The village: house by house on both sides of the stone street, some with the gable to it. The mill at the bridge with its wheel in the river
+        [ 'house', 38, - 10.9, 0.02, 'top' ], [ 'house2', 48.1, - 12, - 0.04, 'top' ], [ 'house', 58.3, - 11, 0.06, 'top' ], [ 'house2', 69, - 11.3, - 1.59, 'top' ], [ 'house2', 78.4, - 11.8, 0.04, 'top' ], [ 'house', 88.1, - 10.9, - 0.06, 'top' ],
+        [ 'house', 99.5, - 11.7, 1.59, 'top' ], [ 'house', 109.8, - 11, - 0.04, 'top' ], [ 'house2', 119.7, - 12.3, 0.06, 'top' ], [ 'house', 129.2, - 11.2, - 0.02, 'top' ], [ 'house2', 139.8, - 10.5, - 1.53, 'top' ], [ 'house2', 148.5, - 12, - 0.06, 'top' ],
+        [ 'house', 159.2, - 11, 0.02, 'top' ], [ 'house', 168.8, - 12, 1.53, 'top' ], [ 'house', 178.9, - 11.2, 0.06, 'top' ], [ 'house2', 188.6, - 11.5, - 0.02, 'top' ], [ 'house', 198.5, - 11.4, 0.04, 'top' ], [ 'house2', 209.9, - 10.7, - 1.63, 'top' ],
+        [ 'house2', 221.6, - 12.3, 0.02, 'top' ], [ 'house', 233.5, - 11.2, - 0.04, 'top' ], [ 'house', 247.4, - 11.2, 1.63, 'top' ], [ 'house', 260.8, - 11.4, - 0.02, 'top' ], [ 'house2', 272.9, - 11.7, 0.04, 'top' ], [ 'house', 284.6, - 11.7, - 0.06, 'top' ],
+        [ 'house2', 297, - 10.8, - 1.55, 'top' ], [ 'house2', 307.4, - 11.5, - 0.04, 'top' ], [ 'house', 318.1, - 11.4, 0.06, 'top' ],
+        [ 'workshop', 62, 11.2, - 0.03 ],
+        [ 'house2', 40, 11.5, 0.02, 'top' ], [ 'house', 49.8, 11.4, - 0.04, 'top' ], [ 'house2', 73.6, 10.7, 1.63, 'top' ], [ 'house', 85.3, 11.7, - 0.02, 'top' ], [ 'house2', 103.4, 11.8, 0.04, 'top' ], [ 'house', 114, 10.9, - 0.06, 'top' ],
+        [ 'house2', 125, 12, 0.02, 'top' ], [ 'house', 136.1, 11, - 0.04, 'top' ], [ 'house2', 148.5, 11.3, 1.63, 'top' ], [ 'house', 159.9, 11.2, - 0.02, 'top' ], [ 'house2', 170.7, 11.5, 0.04, 'top' ], [ 'house', 181.5, 11.4, - 0.06, 'top' ],
+        [ 'house2', 191.8, 11.7, 0.02, 'top' ], [ 'house', 202.5, 11.7, - 0.04, 'top' ], [ 'house2', 213.1, 10.8, 1.63, 'top' ], [ 'house', 222.7, 10.9, - 0.02, 'top' ], [ 'house2', 232.2, 12, 0.04, 'top' ], [ 'house', 241.3, 11, - 0.06, 'top' ],
+        [ 'house2', 252.7, 12.3, 0.02, 'top' ], [ 'house', 262.1, 11.2, - 0.04, 'top' ], [ 'house2', 272.4, 10.5, 1.63, 'top' ], [ 'house', 281.7, 11.4, - 0.02, 'top' ], [ 'house2', 291, 11.7, 0.04, 'top' ], [ 'house', 301.7, 11.7, - 0.06, 'top' ],
+        [ 'house2', 311.3, 11.8, 0.02, 'top' ], [ 'house', 320.9, 10.9, - 0.04, 'top' ],
+        [ 'mirror', 302, 6.4 ], [ 'mill', 383.75, - 15.2, 0.07, 0.2 ],
+        // Their arms across the way, the lines along it: Japan.js hangs them up
+        ...[ [ 104, - 5.6 ], [ 150, - 5.6 ], [ 182, 5.6 ], [ 228, - 5.6 ], [ 286, 5.6 ], [ 330, - 6.2 ], ...Array.from({ length: 11 }, (_, i) => [ 392 + i * 48, 6.6 ]) ].map(place => [ 'pole', ...place, Math.PI / 2 ]),
+        [ 'teashed', 1759, 8.8 ], [ 'keeperhut', 3958, - 8.6, 0.1 ], [ 'temple', 4038, - 41, 0.38, 'top' ],
+        // A hall one drives towards, up on the left before the first tunnel, with steps down the slope. Small shrines beside the way
+        [ 'temple', 4396.5, - 35.4, - 0.63, 6.5 ], ...[ [ 1330, 9 ], [ 2604, 9 ], [ 3896, 9 ], [ 4246, 10.4 ] ].map(place => [ 'shrine', ...place ]), [ 'torii', 1330, 6.4 ], [ 'torii', 4246, 6.8 ],
+        ...[ [ 31, - 6 ], [ 174, - 5.5 ], [ 3992, - 5.4 ], [ 4012, - 5.4 ], [ 4072, - 5.4 ], [ 4098, - 5.4 ], [ 4128, - 5.4 ], [ 4160, - 5.4 ], [ 4404, - 5 ], [ 4404, 5 ] ].map(place => [ 'lantern', ...place ]),
+        ...[ [ 64, - 5.5 ], [ 131, 5.5 ], [ 218, 5.5 ], [ 278, - 5.5 ], [ 4196, - 5.4 ], [ 4232, - 5.4 ], [ 4270, - 5.4 ], [ 4310, - 5.4 ], [ 4350, - 5.4 ], [ 4386, - 5.2 ] ].map(place => [ 'lanternpost', ...place ]),
+        // Both ends of each tunnel. The far one looks the other way
+        [ 'portal', 4422 ], [ 'portal', 4503, 0, Math.PI ], [ 'portal2', 5400 ], [ 'portal2', 5511, 0, Math.PI ], [ 'portal2', 5700 ], [ 'portal2', 6012, 0, Math.PI ],
+        [ 'portaloffice', 5049.5, 10.6 ], [ 'railcart', 5252, - 7.4, 0.04 ], [ 'forestryhut', 7060, - 9.6, 0.08 ], [ 'station', 11970, 14.6, - 0.12, 'road' ], [ 'relaymast', 11958, 13.2 ]
     ]
 }
+// The wheel of the mill turns on a shaft in its left wall: where that is from the middle of the mill, HUB in scripts/landmarks.py
+const HUB = [ - 5.25, - 1.6, 0.3 ]
 // The cliff stands across the way out of a slot, where the trail bends: at x, z of the land, looking at who comes. Seen from metre 3009 to 3081
 const RELIEF = { x: 312, z: - 480, angle: 135 / 180 * Math.PI, up: 5.4 }
 
@@ -79,7 +117,7 @@ export const getPlaces = (name, data, getHeight) =>
         const { x, z, angle } = place, [ wide = 0, back = 0, front = 0 ] = SIZES[name][part] ?? [], cos = Math.cos(angle), sin = Math.sin(angle)
         const at = (across, along) => getHeight(x + cos * across + sin * along, z - sin * across + cos * along)
         const all = [ - 1, - 0.5, 0, 0.5, 1 ].flatMap(i => [ - back, - back / 2, 0, front / 2, front ].map(along => at(i * wide, along)))
-        const y = floor === 'road' ? place.y : floor === 'top' ? Math.max(...all) - 0.12 : floor === 'low' ? Math.min(...all) - 0.08 : floor === 'slope' ? (Math.min(...all) * 2 + at(0, 0)) / 3 - 0.13 : floor === 'foot' ? at(0, front)
+        const y = typeof floor === 'number' ? place.y + floor : floor === 'road' ? place.y : floor === 'top' ? Math.max(...all) - 0.12 : floor === 'low' ? Math.min(...all) - 0.08 : floor === 'slope' ? (Math.min(...all) * 2 + at(0, 0)) / 3 - 0.13 : floor === 'foot' ? at(0, front)
             : floor === 'water' ? Math.max(at(0, 0) - 0.05, river.reduce((best, point) => { const away = Math.hypot(point[0] - x, point[1] - z); return away < best.away ? { away, y: point[2] } : best }, { away: Infinity }).y) : at(0, 0) - 0.12
         list.push({ part, x, y: y + (place.up ?? 0), z, angle, scale, metres })
     }
@@ -90,8 +128,13 @@ export const getPlaces = (name, data, getHeight) =>
         if(part === 'start' && name !== 'peak')
             place.angle = Math.atan2(points[metres / STEP][1] - points[metres / STEP + 2][1], points[metres / STEP + 2][0] - points[metres / STEP][0])
         if(part !== 'relief')
-            place.angle += side ? (side > 0 ? Math.PI : 0) + turn : - Math.PI / 2
+            place.angle += side ? (side > 0 ? Math.PI : 0) + turn : turn - Math.PI / 2
         add(part, place, floor, 1, metres)
+        if(part === 'mill')
+        {
+            const { x, y, z, angle } = list.at(- 1), cos = Math.cos(angle), sin = Math.sin(angle)
+            list.push({ part: 'wheel', x: x + cos * HUB[0] + sin * HUB[2], y: y + HUB[1], z: z - sin * HUB[0] + cos * HUB[2], angle, scale: 1, metres })
+        }
     }
     // A gate at every cache, just behind the line. The boards of World/TrailGates.js hang in some of them
     for(const metres of checks)
@@ -126,6 +169,8 @@ export const getPlaces = (name, data, getHeight) =>
             const around = [ 0, 1, 2, 3, 4, 5, 6, 7 ].map(k => getHeight(place.x + Math.cos(k * Math.PI / 4) * scale, place.z + Math.sin(k * Math.PI / 4) * scale))
             list.push({ part: 'mound', ...place, y: Math.min(...around) - 0.1, scale, metres: i * STEP })
         }
+    if(KIT[name])
+        list.push(...getKit(name, data, getPlace, getHeight, (x, z) => !inside(x, z)))
     list.anchors = anchors
     list.camps = (CAMPS[name] ?? []).map(([ metres, side ]) => getPlace(metres, side))
     kept.set(name, list)
@@ -135,7 +180,7 @@ export const getPlaces = (name, data, getHeight) =>
 // On the ground of a building, or less than "more" metres from it. "ahead": where one looks at it from
 const isInside = (name, { part, x: placeX, z: placeZ, angle }, x, z, more, ahead = 0) =>
 {
-    const size = SIZES[name][part], dx = x - placeX, dz = z - placeZ, cos = Math.cos(angle), sin = Math.sin(angle), across = dx * cos - dz * sin, along = dx * sin + dz * cos
+    const size = SIZES[name][part] ?? KIT_SIZES[part.replace(/_[abc]$/, '')], dx = x - placeX, dz = z - placeZ, cos = Math.cos(angle), sin = Math.sin(angle), across = dx * cos - dz * sin, along = dx * sin + dz * cos
     return !!size && Math.abs(across) < size[0] + more && along > - size[1] - more && along < size[2] + more + ahead
 }
 
@@ -153,7 +198,7 @@ export const isCleared = (name, places, type, x, z) =>
     if(places.camps.some(camp => Math.hypot(camp.x - x, camp.z - z) < ROOM))
         return true
     const isTree = TREES.includes(type)
-    return places.some(place => place.part === 'hero' && isTree ? isInside(name, place, x, z, 4, 6) : isInside(name, place, x, z, 0.7))
+    return places.some(place => LARGE[place.part] && isTree ? isInside(name, place, x, z, 4, LARGE[place.part]) : isInside(name, place, x, z, 0.7))
 }
 
 /**
@@ -271,7 +316,7 @@ export class Landmarks
             Object.assign(this, { name, files, picture, stone, loading: null })
             const { data } = trail.maps[name], land = name === 'peak' ? null : worlds.getLand(name)
             const places = getPlaces(name, data, land ? (x, z) => land.sample(x, z) : (x, z) => terrain.getHeight(x, z))
-            this.places = land ? places.map(({ x, y, z, angle, ...rest }) => ({ ...rest, x: ORIGIN.x - x, y: ORIGIN.y + y, z: ORIGIN.z - z, angle: angle + Math.PI })) : [ ...places ]
+            this.places = land ? places.map(({ x, y, z, angle, ...rest }) => ({ ...rest, x: getOrigin(name).x - x, y: ORIGIN.y + y, z: getOrigin(name).z - z, angle: angle + Math.PI })) : [ ...places ]
             this.parts = {}
             model.scene.traverse((child) =>
             {
@@ -283,8 +328,11 @@ export class Landmarks
             this.cliff = this.parts.relief ? this.getCliffMaterial(stone) : null
             this.known = - 1
             this.follow()
+            this.setKit()
             for(const part in this.parts)
             {
+                if(isKit(part))
+                    continue
                 const isFar = part.endsWith('-far'), kind = part.replace('-far', ''), count = Math.max(1, this.places.filter(place => place.part === kind).length, kind === 'camp' ? trail.maps[name].checks.length + 3 : 0)
                 const { geometry, matrix } = this.parts[part], mesh = new THREE.InstancedMesh(geometry, kind === 'relief' ? this.cliff : this.material, count)
                 // The file keeps small numbers, the place of a part says how large they are
@@ -297,7 +345,7 @@ export class Landmarks
                 this.items.push({ mesh, kind, isFar })
             }
             this.setColliders()
-            new Warmup().draw(this.items.map(({ mesh }) => mesh))
+            new Warmup().draw([ ...this.items, ...this.kit ].map(({ mesh }) => mesh))
             this.wait = 0
         }
         catch(error)
@@ -310,6 +358,45 @@ export class Landmarks
         {
             if(this.loading === name)
                 this.loading = null
+        }
+    }
+
+    // Many small pieces along the road: each is looked at on its own, close by and far away have their own shapes
+    setKit()
+    {
+        const { culling, scene } = this.game, { object } = this
+        this.kit = []
+        for(const part in this.parts)
+        {
+            const places = isKit(part) && !/[-_]far$/.test(part) ? this.places.filter(place => place.part === part) : []
+            if(!places.length)
+                continue
+            const matrices = new Float32Array(places.length * 16)
+            places.forEach(({ x, y, z, angle }, i) =>
+            {
+                object.position.set(x, y, z)
+                object.rotation.y = angle
+                object.scale.setScalar(1)
+                object.updateMatrix()
+                object.matrix.toArray(matrices, i * 16)
+            })
+            for(const [ file, isFar ] of [ [ part, false ], [ `${part}_far`, true ], [ `${part}-far`, true ] ])
+            {
+                if(!this.parts[file])
+                    continue
+                const { geometry, matrix } = this.parts[file], mesh = new THREE.InstancedMesh(geometry, this.material, places.length)
+                geometry.applyMatrix4(matrix)
+                geometry.computeBoundingSphere()
+                mesh.castShadow = !isFar
+                mesh.receiveShadow = true
+                mesh.frustumCulled = false
+                mesh.name = `kit ${file}`
+                scene.add(mesh)
+                const reach = geometry.boundingSphere.center.length() + geometry.boundingSphere.radius
+                const item = culling.add([ { mesh, attribute: mesh.instanceMatrix } ], matrices, new Float32Array(places.length).fill(reach))
+                item[isFar ? 'from' : 'to'] = this.game.quality.isMobile ? 22 : 34
+                this.kit.push({ mesh, item })
+            }
         }
     }
 
@@ -371,6 +458,15 @@ export class Landmarks
             mesh.geometry.dispose()
             mesh.dispose()
         }
+        for(const { mesh, item } of this.kit ?? [])
+        {
+            this.game.culling.items.delete(item)
+            this.game.culling.owners.delete(mesh.instanceMatrix.array)
+            scene.remove(mesh)
+            mesh.geometry.dispose()
+            mesh.dispose()
+        }
+        this.kit = []
         this.items = []
         this.material?.dispose()
         this.cliff?.dispose()
@@ -405,7 +501,7 @@ export class Landmarks
         const eye = view.camera.position, end = fog.far.value + 8
         for(const place of this.places)
         {
-            const away = Math.hypot(place.x - eye.x, place.z - eye.z), edge = place.part === 'relief' ? CLIFF : NEAR
+            const away = Math.hypot(place.x - eye.x, place.z - eye.z), edge = place.part === 'relief' ? CLIFF : (CLOSE[place.part] ?? NEAR) * (CLOSE[place.part] && this.game.quality.isMobile ? 0.65 : 1)
             place.level = wanted !== this.name || away > end + (SIZES[this.name][place.part]?.[0] ?? 6) ? 0 : away < edge - (place.level === 1 ? BACK : 0) ? 2 : 1
         }
         for(const { mesh, kind, isFar } of this.items)

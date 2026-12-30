@@ -209,8 +209,8 @@ export const alive = async () =>
         }
         // Dust from dry tracks. A cloudburst washes it off
         truck.coat.dust = 0.05
-        test.put(700)
-        test.drive(790, 20)
+        test.put(685)
+        test.drive(790, 25)
         out.dust = truck.coat.dust
         // Grass under the tyres of the last metres, and none beside them
         const { field } = game.world.grass.bend, { items } = v.car, rear = items.filter(wheel => wheel.inContact).map(({ point }) => field.get(point.x, point.z).lie)

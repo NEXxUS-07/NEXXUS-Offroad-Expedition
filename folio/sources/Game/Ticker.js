@@ -13,6 +13,7 @@ export class Ticker
         this.elapsed = 0
         this.last = 0               // Clock of the browser
         this.owed = 0               // Time kept back to even out the images
+        this.isHeld = false         // A phone upright: nothing goes on
         this.isFrozen = false       // Photos: only the camera and the drawing go on
         this.delta = 1 / 60
         this.maxDelta = 1 / 30
@@ -35,10 +36,12 @@ export class Ticker
 
     update(elapsed)
     {
-        this.game.core.monitor.begin()
         const elapsedSeconds = elapsed / 1000
         const real = Math.max(0, elapsedSeconds - this.last)
         this.last = elapsedSeconds
+        if(this.hold())
+            return
+        this.game.core.monitor.begin()
         // Up to a second: with less, a device that needs longer for an image waited minutes for its start. A tab that was away skips no more than that
         this.real = Math.min(real, 1)
         this.delta = this.getEven(Math.min(real, this.maxDelta))
@@ -66,36 +69,66 @@ export class Ticker
         this.elapsedScaledUniform.value = this.elapsedScaled
         this.deltaScaledUniform.value = this.deltaScaled
 
-        this.updateWaits()
-        // The physics has its own pace, between the callbacks before 3 and the others
-        const { tick } = this.events.callbacks, { core } = this.game, { monitor } = core
-        let isStepped = false
-        for(const order in tick)
+        try
         {
-            if(!isStepped && order >= 3)
+            this.updateWaits()
+            // The physics has its own pace, between the callbacks before 3 and the others
+            const { tick } = this.events.callbacks, { core } = this.game, { monitor } = core
+            let isStepped = false
+            for(const order in tick)
             {
-                isStepped = true
-                const start = monitor.isTiming ? performance.now() : 0
-                this.steps.run()
-                start && monitor.time(this.steps, 3, start)
-            }
-            const list = tick[order]
-            for(let i = 0; i < list.length; i++)
-            {
-                const callback = list[i], start = monitor.isTiming ? performance.now() : 0
-                try
+                if(!isStepped && order >= 3)
                 {
-                    callback()
-                    start && monitor.time(callback, order, start)
+                    isStepped = true
+                    const start = monitor.isTiming ? performance.now() : 0
+                    try
+                    {
+                        this.steps.run()
+                        start && monitor.time(this.steps, 3, start)
+                    }
+                    catch(error)
+                    {
+                        core.guard.failStep(this.steps, error)
+                    }
                 }
-                catch(error)
+                const list = tick[order]
+                for(let i = 0; i < list.length; i++)
                 {
-                    if(core.guard.fail(list[i], error))
-                        list.splice(i--, 1)
+                    const callback = list[i], start = monitor.isTiming ? performance.now() : 0
+                    try
+                    {
+                        callback()
+                        start && monitor.time(callback, order, start)
+                    }
+                    catch(error)
+                    {
+                        if(core.guard.fail(callback, error))
+                            list.splice(i--, 1)
+                    }
                 }
             }
         }
-        monitor.end()
+        // The next image is measured from here, whatever happened in this one
+        finally
+        {
+            this.game.core.monitor.end()
+        }
+    }
+
+    // The time that goes by meanwhile is nobody's: the first image afterwards follows the last one before
+    hold()
+    {
+        const isHeld = !!this.game.turnPhone?.isHeld
+        if(isHeld !== this.isHeld)
+        {
+            this.isHeld = isHeld
+            this.owed = 0
+            // Begun upright there was no sound yet when the phone was turned
+            isHeld && globalThis.dispatchEvent?.(new Event('blur'))
+            // A photo keeps them still for itself
+            this.isFrozen || (isHeld ? gsap.globalTimeline.pause() : gsap.globalTimeline.resume())
+        }
+        return isHeld
     }
 
     // The clock trembles a little from image to image, which shows as small jerks. Even steps hide it, without losing time
@@ -122,7 +155,7 @@ export class Ticker
         for(const order of [ 0, 7, 14, 20, 996, 998, 999 ])
         {
             for(const callback of callbacks[order] ?? [])
-                callback()
+                try { callback() } catch(error) { this.game.core.guard.fail(callback, error) }
             if(order === 7)
                 Game.getInstance().studio?.follow()
         }
@@ -137,9 +170,10 @@ export class Ticker
 
             if(wait[0] === 0)
             {
-                wait[1]()
+                // Out of the list first: one that fails is not asked again, and the others still come
                 this.waits.splice(i, 1)
                 i--
+                try { wait[1]() } catch(error) { this.game.core.errors.add('wait', error) }
             }
         }
     }

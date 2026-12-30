@@ -3,10 +3,14 @@ u(n)
     unquote('calc(var(--u) * ' + n + ')')
 
 pane()
-    background var(--panel)
-    box-shadow inset 0 0 0 1px var(--panel-line)
+    background var(--dark)
+    box-shadow inset 0 0 0 1px #bfc3c766
     color var(--text)
     text-shadow 0 1px 2px #000000b3
+
+metal()
+    background var(--dark)
+    box-shadow inset 0 0 0 1px #bfc3c78c, inset 0 1px 0 #ffffff40, 0 2px 6px #00000059
 
 .trail,
 .cockpit
@@ -51,352 +55,7 @@ pane()
             outline 2px solid #ffceca
             outline-offset 1px
 
-    .cluster
-        position absolute
-        right calc(18px + env(safe-area-inset-right))
-        bottom calc(18px + env(safe-area-inset-bottom))
-        width u(372)
-        box-sizing border-box
-        display grid
-        grid-template-columns u(96) 1fr u(138)
-        border-radius u(18)
-        overflow hidden
-        z-index 1
-        pointer-events auto
-        pane()
-
-        > div:not(.main):not(.more)
-            position relative
-            padding u(8) u(6) u(7)
-            text-align center
-
-            & + div:not(.main)
-                border-left 1px solid #ff950029
-
-            > small
-                display block
-
-    .tanks
-        display grid
-        grid-template-columns 1fr 1fr
-
-        > div
-            display flex
-            flex-direction column
-            align-items center
-
-        b
-            font-size u(13)
-            font-weight 900
-            white-space nowrap
-
-            small
-                font-size u(9)
-
-    // The parts that were hit, beside the bar
-    .tanks > div
-        position relative
-
-        svg
-            display none
-            position absolute
-            right u(1)
-            top u(24)
-            width u(13)
-            height u(13)
-            color #ffd9b0
-
-            &[data-state='worn'],
-            &[data-state='bent'],
-            &[data-state='gone']
-                display block
-
-            &[data-state='bent']
-                color #ff9500
-
-            &[data-state='gone']
-                color #ff4d3d
-
-        svg + svg
-            top u(44)
-
-    .tube
-        display block
-        box-sizing border-box
-        width u(17)
-        height u(62)
-        margin u(5) 0 u(6)
-        padding u(3)
-        border-radius u(9)
-        background #000000a6
-
-        i
-            display block
-            height 100%
-            border-radius u(6)
-            background linear-gradient(#ffb866, #ff6b00)
-            transform-origin 50% 100%
-            transition transform 0.2s
-
-            &.is-low
-                background #ff4d3a
-                animation cockpit-low 0.8s ease-in-out infinite
-
-        &.is-car i:not(.is-low)
-            background #8fd35f
-
-    .speedo
-        svg
-            display block
-            width u(108)
-            height u(94)
-            margin u(1) auto 0
-
-        path
-            fill none
-            stroke #ffffff30
-            stroke-width 4
-
-            &.is-red
-                stroke #ff4d3a59
-
-            &.is-lit
-                stroke var(--amber)
-
-            &.is-red.is-lit
-                stroke #ff4d3a
-
-        .is-slipping .is-lit
-            stroke #ff4d3a
-
-        p
-            position absolute
-            left 0
-            right 0
-            top u(45)
-            margin 0
-
-            b
-                display block
-                font-size u(34)
-                font-weight 900
-                line-height 1
-
-    .tows
-        position absolute
-        left 0
-        right 0
-        bottom u(6)
-        font-size u(11)
-        color var(--amber)
-
-    // Left slot low range, right slot the rest
-    .gate
-        position relative
-        width u(130)
-        height u(88)
-        margin u(4) auto u(-6)
-        transform scale(0.86)
-        transform-origin 50% 0
-
-        &.is-held
-            box-shadow 0 0 0 1px #ff9500
-        border-radius u(12)
-        background #0000006b
-        box-shadow inset 0 0 0 1px #ff950040
-        pointer-events auto
-        touch-action none
-        cursor pointer
-
-        &:focus-visible
-            outline 2px solid #ffceca
-
-        u
-            position absolute
-            top u(13)
-            width u(13)
-            height u(62)
-            left u(39)
-            border-radius u(7)
-            background #000000cc
-
-            &:nth-child(2)
-                left u(78)
-
-            &:nth-child(3)
-                top u(38)
-                left u(42)
-                width u(46)
-                height u(12)
-
-        b
-            position absolute
-            width u(30)
-            font-size u(15)
-            line-height u(18)
-            color #ffffffc4
-            text-align center
-
-            &.is-on
-                color var(--amber)
-
-            &.at-lt, &.at-rt
-                top u(10)
-
-            &.at-lm, &.at-rm
-                top u(35)
-
-            &.at-lb, &.at-rb
-                top u(60)
-
-            &.at-lt, &.at-lm, &.at-lb
-                left u(6)
-
-            &.at-rt, &.at-rm, &.at-rb
-                right u(6)
-
-        .track
-            position absolute
-            left u(45.5)
-            top u(19.5)
-            width u(39)
-            height u(49)
-
-            i
-                position absolute
-                left 100%
-                top 0
-                width u(23)
-                height u(23)
-                margin u(-11.5)
-                border-radius 50%
-                background radial-gradient(circle at 35% 30%, #ffffff, #d8cdbd 60%, #8e8375)
-                box-shadow 0 3px 5px #000a
-                transition left 0.12s, top 0.12s
-
-    .state
-        display block
-        font-size u(13)
-        font-weight 900
-        text-transform uppercase
-        color #fff4e0cc
-
-    .main
-        grid-column 1 / -1
-        display grid
-        grid-template-columns repeat(4, 1fr)
-        border-top 1px solid #ff950033
-
-        button
-            position relative
-            display flex
-            align-items center
-            justify-content center
-            gap u(6)
-            height u(35)
-            padding 0 0 u(4)
-            font-size u(12)
-            text-transform uppercase
-
-            & + button
-                border-left 1px solid #ff950029
-
-            &::after
-                content ''
-                position absolute
-                left 14%
-                right 14%
-                bottom u(3)
-                height u(3)
-                border-radius u(2)
-                background #ffffff26
-
-            &.is-on
-                color var(--amber)
-
-                &::after
-                    background var(--amber)
-                    box-shadow 0 0 8px var(--amber)
-
-            &.is-brake.is-on
-                color #ff6152
-
-                svg
-                    color #ff6152
-
-                &::after
-                    background #ff4d3a
-                    box-shadow 0 0 8px #ff4d3a
-
-            // The line is what the winch has left
-            &.is-winch::after
-                background linear-gradient(var(--amber), var(--amber)) no-repeat #ffffff26
-                background-size calc(var(--charge, 1) * 100%) 100%
-
-    svg
-        width u(19)
-        height u(19)
-        flex none
-        pointer-events none
-        color var(--amber)
-        filter drop-shadow(0 1px 1px #000000b3)
-
-    .main kbd
-        display none
-
-    // Which differentials are locked
-    [data-locks]:not([data-locks=''])::after
-        content attr(data-locks)
-        position absolute
-        right u(3)
-        top u(1)
-        padding 0 u(3)
-        border-radius u(4)
-        background var(--amber)
-        color #2a2523
-        font-size u(9)
-        text-shadow none
-
-    .more
-        grid-column 1 / -1
-        display grid
-        grid-template-columns repeat(6, 1fr)
-        border-top 1px solid #ff950033
-
-        button
-            display flex
-            align-items center
-            justify-content center
-            position relative
-            gap u(6)
-            height u(30)
-
-            & + button
-                border-left 1px solid #ff950029
-
-            &.is-on
-                color var(--amber)
-
-                &.is-white:not(.is-high)
-                    color #fff6e0
-
-                &[data-act=hazard]
-                    animation hazard 0.706s steps(1) infinite
-
-    .main,
-    .more
-        button
-            transition background-color 0.1s
-
-            html:not(.is-mode-touch) &:hover
-                background var(--card)
-
-            &:active
-                background #ffffff2b
-
-            &.is-needed
-                animation cockpit-blink 0.9s ease-in-out infinite
-
+    // The instruments and switches: cluster.styl
     kbd
         min-width u(18)
         box-sizing border-box
@@ -408,10 +67,13 @@ pane()
         text-align center
         text-shadow none
 
+    svg
+        width u(19)
+        height u(19)
+        flex none
+        pointer-events none
+
     // Where to hook on
-    // In the cabin the dashboard itself has the dials and switches: see World/Cabin.js
-    html.is-in-cabin:not(.is-mode-touch) & .cluster
-        display none
 
     // What the hand is on
     .reach
@@ -665,106 +327,151 @@ html:not(.is-mode-touch) .trail.is-car
         font-weight 800
         color #ffd9b0d9
 
+    .top
+        font-family "Barlow Condensed", "Nunito", sans-serif
+        font-weight 600
+
+    // Four words and the way, side by side. The width never changes with what they say
     .way
-        width u(410)
-        padding u(8) u(18) u(11)
-        border-radius u(18)
-        pane()
+        width u(420)
+        padding u(9) u(16) u(12)
+        border-radius u(16)
+        metal()
 
     .row
-        gap u(12)
+        display grid
+        grid-template-columns 1.75fr 1.1fr .85fr 1.15fr
+        gap 0
+
+        .cell
+            text-align center
+
+        > .cell
+            border-left 1px solid #bfc3c78c
 
     .cell
-        font-size u(21)
-        font-weight 900
+        font-size u(23)
+        font-weight 700
+        line-height 1
+        color #ffffff
 
         b
             font-size inherit
+            font-weight inherit
 
         small
             display block
-            margin-top u(2)
-            font-size u(11)
+            margin-top u(4)
+            font-size u(11.5)
+            font-weight 600
+            line-height 1
+            letter-spacing 0.09em
+            color #ffffffe6
             text-transform uppercase
 
+    .place > span
+        color var(--on)
+
     .day
-        gap u(10)
+        gap 0
+
+        .cell
+            flex 1
 
     .arc
-        width u(46)
-        height u(24)
+        width u(50)
+        height u(28)
+        flex none
 
         &::before,
         i
-            height u(46)
+            height u(50)
 
         &::before
-            border 2px dotted #ffffff8c
+            inset u(3) u(3) auto
+            height u(44)
+            border 2px dotted #ffffffa6
 
         i::before
-            left u(17)
+            left u(18)
             top u(-1)
-            width u(13)
-            height u(13)
+            width u(14)
+            height u(14)
 
     .line
-        height u(6)
+        height u(8)
         margin-top u(10)
-        border-radius u(3)
-        background #0000006b
+        border-radius u(4)
 
-        .fill
-            border-radius u(3)
-            background var(--amber)
-
-            &::after
-                content ''
-                position absolute
-                right u(-7)
-                top u(-4)
-                width u(14)
-                height u(14)
-                border-radius 50%
-                background var(--cream)
+        .fill::after
+            right u(-7)
+            top u(-3)
+            width u(14)
+            height u(14)
 
         .marks i
+            top u(1.5)
             width u(5)
-            height u(6)
+            height u(5)
+            margin-left u(-2.5)
 
         .dots i
-            top u(-2)
+            top u(-1)
             width u(10)
             height u(10)
 
     .strip
         display flex
-        width u(250)
-        height u(22)
-        margin u(5) auto 0
-        border-radius u(13)
+        width u(264)
+        height u(24)
+        margin u(6) auto 0
+        border-radius u(12)
         overflow hidden
-        pane()
+        metal()
 
         .window
             flex 1
-
-            > div
-                font-size u(15)
+            font-size u(16)
 
         b
-            line-height u(22)
-            color var(--cream)
-
-            &:nth-child(8n + 7)
-                color var(--amber)
+            line-height u(24)
 
         .heading
             display block
+            position relative
             width u(82)
             text-align center
-            font-size u(12)
-            line-height u(22)
-            border-left 1px solid #ffffff24
+            font-size u(15)
+            line-height u(24)
+
+            &::before
+                content ''
+                position absolute
+                left 0
+                top 22%
+                bottom 22%
+                width 1px
+                background #bfc3c78c
+
+    .quest
+        margin-top u(6)
+        max-width u(330)
+        border-radius u(10)
+        metal()
+
+        b
+            font-size u(15)
+            font-weight 600
+
+        small
+            font-size u(10.5)
+            font-weight 600
+            letter-spacing 0.04em
+            color var(--soft)
+            text-transform uppercase
+
+        span, time
+            font-size u(14)
 
     .close
         right auto
@@ -1006,7 +713,7 @@ html:not(.is-mode-touch) .trail.is-car
     // Two cans on the roof, only when they are needed
     .tools
         right calc(22px + env(safe-area-inset-right))
-        bottom calc(30px + env(safe-area-inset-bottom) + var(--u) * 205)
+        bottom calc(30px + env(safe-area-inset-bottom) + var(--u) * 254)
 
         .fuel
             position relative
@@ -1028,40 +735,9 @@ html:not(.is-mode-touch) .car-kit.is-visible
 html.is-in-car:not(.is-mode-touch) .minimap
     --size clamp(128px, 17.5vh, 200px)
 
-    .camera,
-    .fps
-        width 38px
-        height 38px
-
-    .camera:not(.drone):not(.photo-button):not(.garage-button):not(.plane-button):not(.seat-button):not(.axles-button)
-        left calc(var(--size) * 0.64)
-        top calc(var(--size) * -0.17)
-
-    .drone
-        left calc(var(--size) * 0.9)
-        top calc(var(--size) * 0.06)
-
-    .seat-button
-        left calc(var(--size) * 1.03)
-        top calc(var(--size) * 0.38)
-
-    .axles-button
-        left calc(var(--size) * 0.36)
-        top calc(var(--size) * -0.25)
-
-    .fps
-        left calc(var(--size) * 0.88)
-        top calc(var(--size) * 0.76)
-
-    .camera:not(.is-active)
-        background #181818c7
-        box-shadow inset 0 0 0 1px #ff95006b
-        color #ffb066
-
 // The round buttons at the top right, as light as the rest
 html.is-in-car:not(.is-mode-touch)
     .menu-trigger .button-inner,
-    .map-trigger .button-inner,
     .party-trigger
         background #181818c7
         box-shadow inset 0 0 0 1px #ff95006b
@@ -1143,7 +819,7 @@ html.is-mode-touch.is-picking-winch .car-kit
 @media (orientation: portrait)
     html.is-mode-touch .trail .warn,
     html.is-mode-touch .trail .cue
-        top calc(212px + env(safe-area-inset-top))
+        top calc(222px + env(safe-area-inset-top))
 
 // Leave the trail
 .leave-run
@@ -1259,16 +935,6 @@ html:not(.is-mode-touch) .trail.is-car .frame
 
     &[data-locks="3"]::after
         border-color var(--amber)
-
-// Icons in orange, the text beside them stays white. On: orange behind it
-html:not(.is-mode-touch) .cockpit
-    .main button.is-on,
-    .more button.is-on
-        background #ff6b0033
-        color var(--text)
-
-    .main button.is-brake.is-on
-        background #ff4d3a2e
 
 // Roll, pitch, wheels and air. The car is the one that was chosen, a shape made from its model, and stands on ground that leans with it
 .trail.is-car .panel
@@ -1712,7 +1378,7 @@ html.is-mode-touch .cockpit
     .line-out
         left calc(12px + env(safe-area-inset-left))
         right auto
-        top calc(106px + env(safe-area-inset-top))
+        top calc(124px + env(safe-area-inset-top))
         width 196px
         margin 0
 
@@ -1735,9 +1401,6 @@ html.is-mode-touch:has(.crew .board:not([hidden])) .cockpit
 
     > button:first-child
         flex 1
-
-.more .radio
-    border-left 1px solid #ff950029
 
 .cockpit .more .radio .station,
 .car-kit .radio .station
@@ -1786,8 +1449,8 @@ html.is-mode-touch .cockpit .cluster
     display contents
     pointer-events none
 
-    .shifter > small, .shifter > .state
-        display none
+    .shifter > small, .shifter > .state, .shifter > .how
+        display none !important
 
     .shifter
         position absolute
@@ -1795,8 +1458,11 @@ html.is-mode-touch .cockpit .cluster
         right calc(12px + env(safe-area-inset-right))
         bottom calc(144px + env(safe-area-inset-bottom))
         width max-content
+        height auto
+        margin 0
         padding 0
-        border none
+        background none
+        box-shadow none
         pointer-events auto
 
         @media (max-height: 350px)
@@ -1807,13 +1473,11 @@ html.is-mode-touch .cockpit .cluster
             bottom calc(20vh + 142px + env(safe-area-inset-bottom))
 
     .gate
-        margin 0
-        transform none
-        background #1818188c
-        box-shadow inset 0 0 0 1px #ff95008c
+        width u(130)
+        height u(94)
 
         b
-            text-shadow 0 1px 2px #000000
+            font-size u(16)
 
 html.is-mode-touch .trail .tools
     right calc(176px + env(safe-area-inset-right))
@@ -1954,7 +1618,7 @@ html.is-mode-touch .trail .quest
         padding-left 7px
 
     @media (orientation: portrait)
-        max-width 210px
+        max-width unquote('min(210px, calc(100vw - 180px))')
 
 // Held for long as the pedals are: no text gets marked, nothing pops up
 .car-kit,
@@ -1995,7 +1659,7 @@ html.is-mode-touch .trail .quest
     .all
         position absolute
         left 12px
-        top 108px
+        top 124px
         width 40px
         height 40px
         padding 0
@@ -2164,7 +1828,7 @@ html.is-cockpit-clean
     // What comes up for a moment stands below the map, not on the wheel and the switches
     .trail .quest-act
         left calc(60px + env(safe-area-inset-left))
-        top calc(152px + env(safe-area-inset-top))
+        top calc(168px + env(safe-area-inset-top))
         bottom auto
         min-width 0
         padding 7px 13px 9px
@@ -2191,7 +1855,7 @@ html.is-cockpit-clean
         height auto
         left calc(60px + env(safe-area-inset-left))
         right auto
-        top calc(110px + env(safe-area-inset-top))
+        top calc(124px + env(safe-area-inset-top))
         bottom auto
         width auto
         margin 0
@@ -2211,12 +1875,6 @@ html.is-cockpit-clean
                 bottom calc(112px + env(safe-area-inset-bottom))
 
         .gate
-            background #14141459
-            box-shadow inset 0 0 0 1px #f4efe633
-
-            u
-                background #00000080
-
             b.is-on
                 animation cockpit-gear 0.4s ease-out
 
@@ -2371,6 +2029,10 @@ html.is-cockpit-clean
         width auto
         background #141414eb
 
+        // Upright the pedals and the slider stand higher: above them, where the gears are
+        @media (orientation: portrait)
+            bottom calc(20vh + 142px + env(safe-area-inset-bottom))
+
         .tabs
             display grid
             grid-template-rows repeat(3, 44px)
@@ -2447,6 +2109,11 @@ html.is-cockpit-clean
 // It is there twice otherwise
 html.has-gear-copy .cockpit .cluster .shifter
     visibility hidden
+
+// Upright the large screen is wider than the gears: the tools beside it make room
+@media (orientation: portrait)
+    html.is-mode-touch.has-gear-copy .trail .tools
+        right calc(231px + env(safe-area-inset-right))
 
 // The parking brake, or the automatic one: on the brake button, and from the seat beside the gears. See showBrake() in World/CarKit.js
 .cockpit .is-brake[data-sign]

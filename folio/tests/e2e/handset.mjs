@@ -60,6 +60,25 @@ export const turning = async (car, map, isLeft) =>
         if(step === 'small')
             size = size[0] === 740 ? [ 863, 412 ] : [ 740, 360 ]
         const [ width, height ] = step === 'upright' ? [ size[1], size[0] ] : size
+        // Upright nobody drives: the clock stands, and the hands are off
+        if(step === 'upright')
+        {
+            const was = await state()
+            await page.setViewportSize({ width, height })
+            await page.waitForFunction(() => game.ticker.isHeld)
+            const held = await state()
+            await page.waitForTimeout(150)
+            const still = await state(), where = `${car} ${step} ${i}`
+            assert.equal(still.clock, held.clock, `${where}: the clock runs`)
+            assert.deepEqual([ still.view, still.isShown, still.gear, still.opened, still.paused ], [ 'interior', true, 'L', [], false ], where)
+            assert.ok(was.isFine && still.isFine && await run(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('.js-turn')), where)
+            if(isHeld)
+            {
+                await up(1)
+                await up(2)
+            }
+            continue
+        }
         await turn(width, height, step === 'flip')
         const now = await state(), where = `${car} ${step} ${i}`
         assert.ok(Math.abs(now.aspect - width / height) < 0.01 && now.canvas[0] === width && now.canvas[1] === height && now.isFine, `${where}: the picture is ${now.aspect} of ${width / height}`)

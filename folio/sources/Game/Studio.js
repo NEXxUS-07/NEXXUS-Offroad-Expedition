@@ -83,7 +83,7 @@ export class Studio
     setStage()
     {
         const pointers = new Map()
-        let distance = 0
+        let distance = 0, tap = 0, way = 0
         const spread = () =>
         {
             const [ a, b ] = [ ...pointers.values() ]
@@ -96,6 +96,7 @@ export class Studio
             this.isTouched = this.mode !== 'offroad'
             this.swipe = this.drag = 0
             this.since = performance.now()
+            way = pointers.size > 1 ? 99 : 0
             if(pointers.size === 2)
                 distance = spread()
         })
@@ -107,6 +108,7 @@ export class Studio
             const x = event.clientX - pointer.x, y = event.clientY - pointer.y
             pointer.x = event.clientX
             pointer.y = event.clientY
+            way += Math.abs(x) + Math.abs(y)
             if(pointers.size === 1 && this.mode === 'offroad')
             {
                 // One car at a time: a swipe brings the next
@@ -122,7 +124,7 @@ export class Studio
             else if(pointers.size === 2)
             {
                 const next = spread()
-                this.radius = clamp(this.radius * distance / Math.max(1, next), 3.2, 16)
+                this.radius = clamp(this.radius * distance / Math.max(1, next), this.least, 16)
                 distance = next
                 this.lift = clamp(this.lift + y * 0.004, - 1, 2.5)
             }
@@ -130,7 +132,15 @@ export class Studio
         for(const type of [ 'pointerup', 'pointercancel', 'lostpointercapture' ])
             this.stage.addEventListener(type, (event) =>
             {
-                if(!pointers.delete(event.pointerId) || this.mode !== 'offroad')
+                if(!pointers.delete(event.pointerId))
+                    return
+                // Twice on the same spot: the camera goes back to where it began
+                if(this.mode === 'inspect' && type === 'pointerup' && way < 12 && performance.now() - this.since < 300)
+                {
+                    performance.now() - tap < 380 && this.game.inspection.hood.isOn && this.game.inspection.hood.reset()
+                    tap = performance.now()
+                }
+                if(this.mode !== 'offroad')
                     return
                 const { swipe } = this, isFast = performance.now() - this.since < 280
                 this.swipe = this.drag = 0
@@ -140,7 +150,7 @@ export class Studio
         this.stage.addEventListener('wheel', (event) =>
         {
             event.preventDefault()
-            this.radius = clamp(this.radius * (1 + clamp(event.deltaY, - 100, 100) * 0.0015), 3.2, 16)
+            this.radius = clamp(this.radius * (1 + clamp(event.deltaY, - 100, 100) * 0.0015), this.least, 16)
         }, { passive: false })
     }
 
@@ -198,6 +208,12 @@ export class Studio
         })
     }
 
+    // As near as fingers and wheel may bring it
+    get least()
+    {
+        return this.mode === 'inspect' && this.game.inspection.hood.isOn ? 1 : 3.2
+    }
+
     get isRoom()
     {
         return this.mode === 'garage' || this.mode === 'offroad'
@@ -221,9 +237,6 @@ export class Studio
         const { menu, inputs, reveal, view, physicalVehicle: vehicle, ticker } = this.game
         if(this.mode === mode || reveal.step !== 2 || view.cinematic.active)
             return
-        // The key and the button of the garage, in a car: the one for cars
-        if(mode === 'garage' && this.game.world.trail?.truck.isOn && !this.game.world.trail.run)
-            return void import('./World/OffroadPanel.js').then(({ OffroadPanel }) => { OffroadPanel.showGarage() })
         const isBusy = view.chase.isRacing || !!this.game.world.arena?.mode
         if(mode !== 'photo' && isBusy)
         {
@@ -293,7 +306,8 @@ export class Studio
 
     close(isBack = true)
     {
-        if(!this.mode)
+        // Nobody walks away from an open bonnet: it comes down first
+        if(!this.mode || isBack && this.mode === 'inspect' && this.game.inspection.hood.leaves())
             return
         const { inputs, view, ticker } = this.game
         this.hideResult()
@@ -365,8 +379,7 @@ export class Studio
         if(this.mode === 'inspect')
         {
             // Around the whole car, not into it and not away from it
-            this.radius = clamp(this.radius, 4.6, 10)
-            this.phi = clamp(this.phi, 0.35, 1.52)
+            this.game.inspection.hood.isOn ? this.game.inspection.hood.limit(this) : Object.assign(this, { radius: clamp(this.radius, 4.6, 10), phi: clamp(this.phi, 0.35, 1.52) })
         }
         const { theta, phi } = this.eased
         const isPortrait = camera.aspect < 1
@@ -374,6 +387,9 @@ export class Studio
         const aside = this.mode === 'garage' ? radius * (isPortrait ? 0.16 : 0.2) : 0
         this.target.copy(this.showroom.isOn ? this.showroom.position : player.position)
         this.target.y += (this.showroom.isOn ? 0.2 : 0.35) + this.lift
+        // Closer and closer to the engine, as one leans over it
+        if(this.mode === 'inspect')
+            this.game.inspection.hood.approach(this.target, chase.reduced)
         this.offset.setFromSphericalCoords(radius, phi, theta)
         const { showroom } = this
         const room = showroom.isOn ? 1 : (this.mode === 'inspect' ? this.game.inspection : chase).getRoom(this.target, this.offset, radius)

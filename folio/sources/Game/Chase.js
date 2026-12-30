@@ -49,6 +49,7 @@ export class Chase
         this.below = new UnderView(this.game)
         this.front = 0
         this.far = 0
+        this.scenic = 0         // How much of the lower view of Japan, set by Worlds/Japan.js
         this.under = 0          // How much of the views 'low' and 'spot'
         this.above = 0
         this.look = { yaw: 0, pitch: 0, rest: 0, touch: null }      // Turned by hand, all the way around
@@ -395,14 +396,16 @@ export class Chase
         // Low and close below a roof
         const roof = isCar ? this.game.world?.trail?.roof ?? 0 : 0
         const radius = lerp(lerp(lerp(lerp(12, 7, zoom) * (isCar ? 1.14 : 1), lerp(14.6, 8.5, zoom), this.far) * (1 - this.under * 0.3) * (1 - this.above * 0.12), lerp(9.5, 6.5, zoom), roof), lerp(22, 14, zoom) + Math.sin(this.time * 0.8) * 0.5, this.drone)
+        // In Japan lower and closer behind the car: one looks along the road, up to the mountains
+        const scenic = this.scenic * (isCar ? this.far : 0) * (1 - roof) * (1 - this.drone)
         const ahead = lerp(lerp(2.5, 3.4, this.far) - this.above * 2.6, 4, this.drone) * p * (isCar && vehicle.forwardSpeed < - 0.6 ? 0.3 : 1)
-        const phi = clamp(lerp(lerp(lerp(this.phi, Math.PI * 0.35, this.far) + this.under * 0.12 - this.above * 0.85, Math.PI * 0.425, roof), Math.PI * 0.21, this.drone) + look.pitch, 0.35, 1.62)
+        const phi = clamp(lerp(lerp(lerp(this.phi, Math.PI * 0.35, this.far) + this.under * 0.12 - this.above * 0.85, Math.PI * 0.425, roof), Math.PI * 0.21, this.drone) + scenic * Math.PI * 0.062 + look.pitch, 0.35, 1.62)
         this.target.copy(focus)
         this.target.x -= Math.sin(this.yaw + this.orbit + look.yaw) * ahead
         this.target.z -= Math.cos(this.yaw + this.orbit + look.yaw) * ahead
-        this.target.y = lerp(focus.y, this.height + 1.3, p)
+        this.target.y = lerp(focus.y, this.height + 1.3 + scenic * 0.75, p)
 
-        this.offset.setFromSphericalCoords(lerp(spherical.radius.current, radius + ahead, p), lerp(spherical.phi, phi, p), this.theta)
+        this.offset.setFromSphericalCoords(lerp(spherical.radius.current, radius * (1 - scenic * 0.2) + ahead, p), lerp(spherical.phi, phi, p), this.theta)
         let room = 1
         let isLow = false
         if(p === 1)

@@ -4,7 +4,7 @@
     display none
     position absolute
     left calc(18px + env(safe-area-inset-left))
-    top calc(18px + env(safe-area-inset-top) + var(--u) * 176)
+    top calc(18px + env(safe-area-inset-top) + var(--u) * 184)
     flex-direction column
     align-items flex-start
     gap calc(var(--u) * 5)
@@ -127,7 +127,13 @@ html.is-mode-touch .trail .flow
 
     // Upright the gauges and the mission are there: under them
     @media (orientation: portrait)
-        top calc(146px + env(safe-area-inset-top))
+        top calc(174px + env(safe-area-inset-top))
+
+    // Small and wide: between the menu and the gears, side by side
+    @media (orientation: landscape) and (max-width: 760px)
+        top calc(60px + env(safe-area-inset-top))
+        flex-direction row-reverse
+        align-items center
 
     .goal
         font-size 10px
@@ -238,7 +244,6 @@ html.is-mending
     .stick,
     .ride-buttons,
     .ride-slider,
-    .map-trigger,
     .party-trigger,
     .trail > :not(.warn):not(.cue)
         opacity 0

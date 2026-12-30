@@ -17,7 +17,7 @@ export const MESSAGES = {
 }
 
 export const PARTS = {
-    River: 'depth', Creek: 'depth',
+    River: 'depth', Creek: 'depth', Spillway: 'depth', 'Wet roots': 'ease', 'Wet stone': 'ease', Clay: 'steady', 'Clay hole': 'steady', 'Clay ruts': 'centre', Tunnel: 'centre', Ridge: 'level', Washout: 'level',
     Ice: 'ease', Snow: 'ease', Roots: 'ease', 'Leaf track': 'ease',
     Sand: 'steady', 'Deep sand': 'steady', Mud: 'steady', 'Mud hole': 'steady', Swamp: 'steady',
     Ledges: 'crawl', 'Rock steps': 'crawl', 'Rock garden': 'crawl', 'Rock slabs': 'crawl', Logs: 'crawl', Twist: 'crawl', 'Hot tub': 'crawl', 'Cross axle': 'crawl', Crest: 'crawl',
@@ -32,5 +32,6 @@ export const POCKETS = {
     peak: { far: 30, colours: [ '#e3e9f2', '#c3cfdf' ], wind: 1.1, places: [ [ 520, 640 ], [ 1430, 1575 ] ] },
     amazon: { far: 30, colours: [ '#dbe4d3', '#b3c5b6' ], wind: 0.35, places: [ [ 296, 392 ], [ 1180, 1290 ], [ 2262, 2390 ] ] },
     safari: { far: 32, colours: [ '#e0b27c', '#c08a58' ], wind: 1.9, places: [ [ 1080, 1200 ], [ 3352, 3470 ], [ 5030, 5170 ] ] },
-    redrock: { far: 38, colours: [ '#e2b094', '#b98570' ], wind: 0.8, places: [ [ 1720, 1850 ], [ 4540, 4660 ], [ 5570, 5710 ] ] }
+    redrock: { far: 38, colours: [ '#e2b094', '#b98570' ], wind: 0.8, places: [ [ 1720, 1850 ], [ 4540, 4660 ], [ 5570, 5710 ] ] },
+    japan: { far: 32, colours: [ '#dfe6e4', '#b4c4c2' ], wind: 0.45, places: [ [ 1990, 2110 ], [ 7300, 7440 ], [ 10520, 10640 ] ] }
 }

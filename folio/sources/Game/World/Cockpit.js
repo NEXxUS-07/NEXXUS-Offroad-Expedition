@@ -1,12 +1,16 @@
+import { GearMouse } from '../Inputs/GearMouse.js'
 import * as THREE from 'three/webgpu'
 import { KN } from './Recovery/Line.js'
 import gsap from 'gsap'
 import { Menu } from '../Menu.js'
+import { Inputs } from '../Inputs/Inputs.js'
 import { Game } from '../Game.js'
 import { clamp } from '../utilities/maths.js'
 import { getFairlead } from './Recovery/hooks.js'
+import { Tacho } from './Tacho.js'
+import { blink } from './Lamps.js'
+import { getMode, getState } from '../utilities/dial.js'
 
-const TICKS = 27, TOP = 70          // Of the speedometer, km/h
 const LOADS = 14                    // Lights of the load of the winch
 const DOTS = 24                     // Points to hook on to, shown at once
 const NEAR = 5
@@ -41,10 +45,10 @@ export class Cockpit
         this.at = 0
         this.point = new THREE.Vector3()
         this.element = this.game.domElement.querySelector('.js-cockpit')
+        this.tacho = new Tacho(this.element.querySelector('.speedo'), this.trail)
         this.ui = Object.fromEntries([ ...this.element.querySelectorAll('[data-dash]') ].map(child => [ child.dataset.dash, child ]))
         this.acts = Object.fromEntries([ ...this.element.querySelectorAll('[data-act]') ].map(child => [ child.dataset.act, child ]))
         this.text = {}
-        this.setDial()
         this.setLever()
         this.setPicker()
         this.setLine()
@@ -54,16 +58,6 @@ export class Cockpit
     /**
      * Setup
      */
-    setDial()
-    {
-        this.ui.dial.innerHTML = Array.from({ length: TICKS }, (_, i) =>
-        {
-            const angle = (- 120 + i / (TICKS - 1) * 240) * Math.PI / 180, x = Math.sin(angle), y = - Math.cos(angle)
-            return `<path d="M${(x * 39).toFixed(1)} ${(y * 39).toFixed(1)}L${(x * 48).toFixed(1)} ${(y * 48).toFixed(1)}"/>`
-        }).join('')
-        this.ticks = [ ...this.ui.dial.children ]
-    }
-
     setLever()
     {
         const { gate } = this.ui
@@ -186,8 +180,7 @@ export class Cockpit
             { name: 'engine', categories: [ 'wandering', 'racing' ], keys: [ 'Keyboard.KeyI' ] },
             { name: 'tilt', categories: [ 'wandering', 'racing' ], keys: [ 'Keyboard.KeyY' ] }
         ])
-        // Shift and the mouse: the wheel, or the left button for the next gear and the right one for the gear before. With the right one held
-        // the lever goes where the mouse goes, through the same gate as on the dashboard
+        // Shift and the mouse: see Inputs/GearMouse.js
         const change = (step) =>
         {
             const { gear } = trail, at = SHIFTS.indexOf(gear), next = SHIFTS[clamp(at + step, 0, SHIFTS.length - 1)]
@@ -195,64 +188,12 @@ export class Cockpit
         }
         // A panel or the menu came up in the middle: what the mouse does from then on is for that
         const isCovered = () => this.game.isPanelOpen || this.game.inspection.isOn || this.game.modals.current?.isOpen || this.game.menu.state === Menu.OPEN || this.game.menu.state === Menu.OPENING
-        const isShifting = (event) => event.shiftKey && kit.isOn && !isCovered()
-        let rolled = 0, last = 0, hand = null, held = - Infinity
-        addEventListener('wheel', (event) =>
-        {
-            if(!isShifting(event))
-                return
-            event.preventDefault()
-            event.stopImmediatePropagation()
-            // A mouse gives one step, a touchpad many small ones
-            const now = performance.now(), by = event.deltaY || event.deltaX
-            rolled = now - last > 250 || rolled * by < 0 ? by : rolled + by
-            last = now
-            if(Math.abs(rolled) < 40 || now - (this.shifted ?? 0) < 130)
-                return
-            this.shifted = now
-            change(rolled < 0 ? 1 : - 1)
-            rolled = 0
-        }, { passive: false, capture: true })
-        addEventListener('mousedown', (event) =>
-        {
-            if(!isShifting(event) || event.button === 1 || event.target.closest?.('button, a, input, [role=slider]'))
-                return
-            event.preventDefault()
-            event.stopImmediatePropagation()
-            if(event.button !== 2)
-                return change(1)
-            hand = { x: 0, y: 0, hasMoved: false }
-            this.ui.gate.classList.add('is-held')
-        }, true)
-        addEventListener('mousemove', (event) =>
-        {
-            if(!hand)
-                return
-            // Let go outside of the window
-            if(!(event.buttons & 2) || !kit.isOn || isCovered())
-                return drop(false)
-            event.stopImmediatePropagation()
-            hand.x += event.movementX
-            hand.y += event.movementY
-            const way = Math.abs(hand.x) > 46 ? [ Math.sign(hand.x), 0 ] : Math.abs(hand.y) > 30 ? [ 0, Math.sign(hand.y) ] : null
-            if(!way)
-                return
-            hand.x = hand.y = 0
-            hand.hasMoved = true
-            const next = getNeighbour(trail.gear, ...way)
-            next === trail.gear || trail.setGear(next)
-        }, true)
-        const drop = (isClick) =>
-        {
-            const { hasMoved } = hand
-            hand = null
-            this.ui.gate.classList.remove('is-held')
-            held = performance.now()
-            isClick && !hasMoved && change(- 1)
-        }
-        addEventListener('mouseup', (event) => { if(hand && event.button === 2) { event.stopImmediatePropagation(); drop(kit.isOn && !isCovered()) } }, true)
-        addEventListener('blur', () => { hand && drop(false) })
-        addEventListener('contextmenu', (event) => { (isShifting(event) || hand || performance.now() - held < 300) && event.preventDefault() }, true)
+        this.gearMouse = new GearMouse({
+            isFree: () => kit.isOn && !isCovered(),
+            change, move: (x, y) => { const next = getNeighbour(trail.gear, x, y); next === trail.gear || trail.setGear(next) },
+            hold: (isHeld) => { this.ui.gate.classList.toggle('is-held', isHeld) },
+            getShifted: () => this.shifted ?? 0, setShifted: (now) => { this.shifted = now }
+        })
         inputs.events.on('engine', ({ active }) => { if(active && kit.isOn) kit.turnKey() })
         inputs.events.on('tilt', ({ active }) => { if(active && trail.run) trail.foldTilt() })
 
@@ -520,39 +461,33 @@ export class Cockpit
     {
         const { ui, acts, trail, kit } = this
         this.isPicking && this.updatePicker()
+        // On a phone and from the seat it is not there
+        this.game.inputs.mode === Inputs.MODE_TOUCH || kit.cabin.isShown || this.tacho.turn()
+        // With the lamps outside, to the picture
+        if(this.blink !== blink.value)
+            acts.hazard.classList.toggle('is-lit', (this.blink = blink.value) > 0)
         this.tick = (this.tick ?? 0) - this.game.ticker.delta
         // The lever goes with the hand
         if(this.tick > 0 && this.gear === this.trail.gear)
             return
         this.tick = 0.08
         this.updateLine()
-        const { physicalVehicle: vehicle, view, player } = this.game
+        const { physicalVehicle: vehicle, view } = this.game
         const { box } = trail, speed = Math.round(box.kmh), isOff = !kit.isRunning
         this.set('speed', String(speed))
-        // Red from where this gear ends
-        const end = box.top
-        if(end !== this.end)
-        {
-            this.end = end
-            this.ticks.forEach((tick, i) => { tick.classList.toggle('is-red', end > 0 && i / (TICKS - 1) * TOP >= end - 1) })
-        }
-        const lit = Math.round(Math.min(1, speed / TOP) * (TICKS - 1)), slip = vehicle.ground.slip > 0.2
-        if(lit !== this.lit || slip !== this.slip)
-        {
-            this.lit = lit
-            this.slip = slip
-            this.ticks.forEach((tick, i) => { tick.classList.toggle('is-lit', speed > 0 && i <= lit) })
-            ui.dial.classList.toggle('is-slipping', slip)
-        }
         const lock = [ '', 'C', 'C+R', 'All' ][trail.locks]
         if(acts.lock.dataset.locks !== lock)
             acts.lock.dataset.locks = lock
-        ui.fuel.style.transform = `scaleY(${trail.fuel.toFixed(2)})`
+        this.tacho.update(kit.isRunning)
+        ui.fuel.style.transform = `scaleX(${trail.fuel.toFixed(2)})`
         ui.fuel.classList.toggle('is-low', trail.fuel < 0.25)
+        ui.tank.classList.toggle('is-low', trail.fuel < 0.25)
         this.set('flow', box.flow.toFixed(1))
         const whole = 1 - trail.damage
-        ui.hurt.style.transform = `scaleY(${whole.toFixed(2)})`
-        ui.hurt.classList.toggle('is-low', whole < 0.4)
+        ui.hurt.style.transform = `scaleX(${whole.toFixed(2)})`
+        if(ui.hurt.dataset.state !== getState(whole))
+            ui.hurt.dataset.state = getState(whole)
+        ui.body.classList.toggle('is-low', whole < 0.4)
         for(const [ name, value ] of Object.entries(trail.parts))
         {
             const state = value < 0.08 ? '' : value < 0.3 ? 'worn' : value < 0.65 ? 'bent' : 'gone'
@@ -563,6 +498,9 @@ export class Cockpit
 
         const gear = GEARS[trail.gear], { chase } = view
         this.set('state', kit.starting > 0 ? 'Starting' : isOff ? 'Off' : trail.heat === 'weak' ? 'Overheated' : trail.heat ? 'Hot' : vehicle.handbrake ? 'Parked' : box.waits ? 'Stop first' : trail.gear === 'N' ? gear.name : trail.gear === 'R' ? trail.isLow ? 'Reverse low' : gear.name : `${trail.isLow ? 'Low' : 'Auto'} · ${box.gear + 1}`)
+        const note = isOff || trail.heat === 'weak' || box.waits ? 'danger' : kit.starting > 0 || trail.heat || vehicle.handbrake ? 'true' : ''
+        if(note !== (ui.state.dataset.note ?? ''))
+            note ? ui.state.dataset.note = note : delete ui.state.dataset.note
         // Blinks until it is really in
         ui.gate.classList.toggle('is-waiting', !!box.waits)
         if(this.gear !== trail.gear)
@@ -579,9 +517,10 @@ export class Cockpit
                 this.letters[name].classList.toggle('is-on', name === this.gear)
         }
         this.set('camera', chase.isDrone ? 'Drone' : { far: 'Trail', close: 'Close', low: 'Low', spot: 'Above', wheel: 'Wheels', underbody: 'Axles', front: 'Bonnet', interior: 'Cabin' }[chase.carView])
-        this.set('key', isOff ? 'Start' : 'Engine')
+        this.set('key', 'Engine')
         const { run } = trail
-        this.set('tows', run ? run.drill ? 'Practice' : run.mode === 'explore' ? 'Expedition' : run.mode === 'extreme' ? run.tows ? 'Practice' : 'Extreme' : `Tows ${run.tows}` : 'Free ride')
+        this.set('mode', getMode({ run }))
+        this.set('tows', run && !run.drill && (run.mode === 'race' || run.mode === 'skill') ? `${run.tows} tow${run.tows === 1 ? '' : 's'}` : '')
         const states = { ...this.getStates(), view: chase.isFront || chase.isDrone }
         for(const name in states)
             acts[name].classList.toggle('is-on', !!states[name])
@@ -589,6 +528,10 @@ export class Cockpit
         acts.lights.classList.toggle('is-high', kit.lights > 1)
         acts.lights.classList.toggle('is-white', kit.fog === 'white')
         acts.hazard.setAttribute('aria-pressed', kit.isHazard)
+        acts.start.classList.toggle('is-critical', trail.heat === 'weak')
+        acts.view.classList.toggle('is-trail', !chase.isDrone && chase.carView === 'far')
+        // No other car in reach: nothing to tie the rope to
+        acts.tow.classList.toggle('is-out', !kit.rope.near && !kit.rope.partner)
         acts.tow.classList.toggle('is-needed', !!kit.rope.near && !kit.rope.partner)
         acts.winch.classList.toggle('is-needed', trail.stuck > 1.6 && !trail.winch.isOn && !this.isPicking)
         acts.winch.style.setProperty('--charge', trail.winch.charge.toFixed(2))

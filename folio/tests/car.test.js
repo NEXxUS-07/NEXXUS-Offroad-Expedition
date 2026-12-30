@@ -126,6 +126,17 @@ test('in the air it opens, and the landing does not close it by itself', () =>
     step(1 / 60)
     assert.equal(box.isHeld, false)
 })
+test('letting out the line at the back opens it, and it stays open when the drum stops', () =>
+{
+    const { box, step } = make()
+    step(1 / 60)
+    assert.equal(box.isHeld, true)
+    step(1 / 60, { isLet: true })
+    assert.equal(box.isHeld, false)
+    step(1 / 60)
+    assert.equal(box.isHeld, false)
+})
+
 test('neutral and a steep hill open it, a stalled engine does not', () =>
 {
     const { box, trail, step } = make()

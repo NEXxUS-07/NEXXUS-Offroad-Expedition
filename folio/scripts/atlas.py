@@ -1,7 +1,7 @@
 """
-The four illustrated maps of the atlas: each land seen from high above and a little from the south, in ink and flat colours, from the ground,
+The five illustrated maps of the atlas: each land seen from high above and a little from the south, in ink and flat colours, from the ground,
 the water and the trails of the game itself. Animals are the models of the game, drawn from the side.
-    python folio/scripts/atlas.py <folder with world-<map>.json> [peak amazon safari redrock]
+    python folio/scripts/atlas.py <folder with world-<map>.json> [peak amazon safari redrock japan]
 The json files are written by scripts/atlas.mjs. Writes world/ui/map/atlas-<map>.webp and sources/data/atlas.json: where the trail runs on
 each picture, stage by stage, in parts of 1000 from the upper left corner.
 """
@@ -18,7 +18,8 @@ LANDS = {
     'peak': dict(tilt=.8, lift=.8, drop=.1, paper=(233, 214, 184), sea=(121, 178, 178), low=(163, 178, 110), high=(158, 132, 116), top=(248, 248, 246)),
     'amazon': dict(tilt=.88, lift=1.1, drop=.02, paper=(232, 220, 180), sea=(112, 182, 176), low=(126, 160, 78), high=(92, 134, 66), top=(150, 170, 96)),
     'safari': dict(tilt=.88, lift=1.0, drop=.02, paper=(243, 220, 164), sea=(116, 186, 184), low=(236, 190, 92), high=(214, 146, 74), top=(192, 116, 66)),
-    'redrock': dict(tilt=.88, lift=1.1, drop=.02, paper=(240, 212, 172), sea=(108, 176, 182), low=(226, 142, 88), high=(200, 96, 58), top=(236, 168, 116))
+    'redrock': dict(tilt=.88, lift=1.1, drop=.02, paper=(240, 212, 172), sea=(108, 176, 182), low=(226, 142, 88), high=(200, 96, 58), top=(236, 168, 116)),
+    'japan': dict(tilt=.88, lift=.7, drop=.02, paper=(236, 224, 190), sea=(108, 176, 182), low=(112, 150, 84), high=(86, 124, 74), top=(176, 172, 116))
 }
 smooth = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
 mix = lambda a, b, t: tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
@@ -30,7 +31,7 @@ class Sheet:
         # Finer than it was read, for even borders
         self.N = 840; h = Image.fromarray(np.array(data['h'], 'f4').reshape(data['N'], data['N'])); self.h = np.array(h.resize((self.N, self.N), Image.BICUBIC)); self.cx, self.cz, self.half = data['cx'], data['cz'], data['half']
         self.s = W / 2 / self.half; self.points = np.array(data['points'], float); self.base = np.percentile(self.points[:, 2], 2)
-        self.image = Image.new('RGB', (W * K, W * K), self.land['sea' if name == 'redrock' else 'paper']); self.d = ImageDraw.Draw(self.image)
+        self.image = Image.new('RGB', (W * K, W * K), self.land['sea' if name in ('redrock', 'japan') else 'paper']); self.d = ImageDraw.Draw(self.image)
         self.route = np.array([self.at(x, z, h) for x, z, h in self.points])
     # As on the big map of the game: + x is right, + z is down
     def at(self, x, z, h=None):
@@ -58,8 +59,8 @@ def colours(sheet, water):
     # What belongs to other lands stays paper
     p = sheet.points; own = np.full((n, n), 1e9)
     for q in p[::3]: own = np.minimum(own, (X - q[0]) ** 2 + (Z - q[1]) ** 2)
-    own = np.sqrt(own); reach = {'peak': 34, 'amazon': 62, 'safari': 62, 'redrock': 90}[sheet.name]; angle = np.arctan2(Z, X - EAST); inner = far < np.interp(angle, *ring(p, reach)) if sheet.name != 'peak' else np.zeros((n, n), bool)
-    sea = water & ~inner if sheet.name == 'redrock' else np.zeros((n, n), bool); other = (inner | (own > reach + (rough - .5) * 26)) & ~sea; water = water & ~other
+    own = np.sqrt(own); reach = {'peak': 34, 'amazon': 62, 'safari': 62, 'redrock': 90, 'japan': 150}[sheet.name]; angle = np.arctan2(Z, X - EAST); inner = far < np.interp(angle, *ring(p, reach)) if sheet.name != 'peak' else np.zeros((n, n), bool)
+    sea = water & ~inner if sheet.name in ('redrock', 'japan') else np.zeros((n, n), bool); other = (inner | (own > reach + (rough - .5) * 26)) & ~sea; water = water & ~other
     paper = np.array(land['paper'], float) * (.97 + rough[..., None] * .05); c = np.where(other[..., None], paper, c)
     c = np.where(water[..., None], np.array(land['sea'], float) * (1.02 + (noise(5, 9)[..., None] - .5) * .05), c); return c, other, own, X, Z, water
 
@@ -109,6 +110,17 @@ def butte(sheet, x, y, s):
     for k in (.52, .68, .82): sheet.line([(x - s * .38, y - s * k), (x - s * .05, y - s * (k - .03)), (x + s * .32, y - s * (k + .01))], tone(c, .62), .9)
 def arch(sheet, x, y, s):
     c = (214, 108, 64); t = np.linspace(0, math.pi, 14); p = [(x - math.cos(a) * s * .8, y - math.sin(a) * s * .95) for a in t] + [(x + math.cos(a) * s * .42, y - math.sin(a) * s * .62) for a in t]; sheet.poly(p, c, 1); sheet.line([(x - math.cos(a) * s * .62, y - math.sin(a) * s * .8) for a in t[2:-2]], tone(c, .7), .9)
+def cedar(sheet, x, y, s):
+    g = [(46, 88, 62), (56, 102, 68), (40, 78, 58)][sheet.rand.integers(3)]; sheet.line([(x, y), (x, y - s * .3)], (112, 70, 48), s * .1)
+    for k in range(4): b, r = .14 + k * .2, .22 - k * .042; sheet.poly([(x - r * s, y - b * s), (x - r * s * .5, y - (b + .2) * s), (x, y - (b + .34) * s), (x + r * s * .5, y - (b + .2) * s), (x + r * s, y - b * s), (x, y - (b - .05) * s)], tone(g, .88 + k * .09), .6)
+def maple(sheet, x, y, s):
+    g = [(214, 88, 44), (228, 134, 48), (194, 62, 44)][sheet.rand.integers(3)]; sheet.line([(x, y), (x, y - s * .5)], (92, 62, 46), s * .08)
+    for a, b, r in ((-.24, .52, .24), (.25, .54, .23), (0, .74, .29)): blob(sheet, x + a * s, y - b * s, r * s, tone(g, .86 + .22 * (b > .7)), 11, .8)
+def bamboo(sheet, x, y, s):
+    for a, b in ((-.2, .84), (0, 1.), (.2, .88)): e = (x + a * s + s * .08, y - b * s); sheet.line([(x + a * s * .8, y), (x + a * s, y - b * s * .7), e], (122, 146, 62), s * .05); [sheet.poly([(e[0], e[1] + k * s * .16), (e[0] + d * s * .2, e[1] + k * s * .16 + s * .07), (e[0] + d * s * .05, e[1] + k * s * .16 + s * .06)], (150, 178, 74), .4) for k in range(3) for d in (-1, 1)]
+def farmhouse(sheet, x, y, s):
+    sheet.poly([(x - s * .46, y), (x - s * .46, y - s * .3), (x + s * .46, y - s * .3), (x + s * .46, y)], (232, 218, 186), .9); [sheet.line([(x + a * s, y), (x + a * s, y - s * .3)], (96, 62, 42), 1.4) for a in (-.3, -.1, .1, .3)]
+    sheet.poly([(x - s * .68, y - s * .26), (x - s * .4, y - s * .46), (x - s * .24, y - s * .78), (x + s * .24, y - s * .78), (x + s * .4, y - s * .46), (x + s * .68, y - s * .26)], (82, 86, 92), 1); sheet.line([(x - s * .27, y - s * .79), (x + s * .27, y - s * .79)], (58, 60, 66), s * .07); [sheet.line([(x + a * s, y - s * .74), (x + a * 2.1 * s, y - s * .3)], (112, 116, 122), .7) for a in (-.2, -.1, 0, .1, .2)]
 def lodge(sheet, x, y, s, c=(150, 98, 60), roof=(92, 62, 48), stilts=False):
     y0 = y - (s * .3 if stilts else 0)
     if stilts: [sheet.line([(x + a * s, y), (x + a * s, y0)], wide=1.4) for a in (-.42, -.1, .2, .5)]
@@ -154,7 +166,7 @@ def draw(name, data, whole):
     edges(sheet, other & ~water, (150, 116, 84), .9)
     route = sheet.route; free = []; rand = sheet.rand
     def clear(q, y0, room, among=True): return np.hypot(route[:, 0] - q, route[:, 1] - y0).min() > room and (not among or all(math.hypot(q - a, y0 - b) > (room + r) * .62 for a, b, r in free)) and 22 < q < W - 22 and 30 < y0 < W - 14
-    things = []; own_land = ~other & ~water & (own < {'peak': 46, 'amazon': 60, 'safari': 60, 'redrock': 80}[name]); js, is_ = np.nonzero(own_land)
+    things = []; own_land = ~other & ~water & (own < {'peak': 46, 'amazon': 60, 'safari': 60, 'redrock': 80, 'japan': 120}[name]); js, is_ = np.nonzero(own_land)
     def spread(count, room, make, where=None, tries=9000):
         done = 0
         for _ in range(tries):
@@ -171,13 +183,18 @@ def draw(name, data, whole):
         spread(4, 20, lambda q, y, h: lodge(sheet, q, y, 34, (176, 128, 78), (150, 120, 60), True)); spread(170, 14, lambda q, y, h: leafy(sheet, q, y, 33)); spread(70, 12, lambda q, y, h: palm(sheet, q, y, 30))
     if name == 'safari': spread(64, 15, lambda q, y, h: acacia(sheet, q, y, 31)); spread(60, 10, lambda q, y, h: rock(sheet, q, y, 13, (190, 142, 96)))
     if name == 'redrock': spread(5, 21, lambda q, y, h: arch(sheet, q, y, 30)); spread(30, 17, lambda q, y, h: butte(sheet, q, y, 28)); spread(60, 9, lambda q, y, h: rock(sheet, q, y, 13, (204, 112, 74)))
+    if name == 'japan':
+        first, last = route[60], route[-1]; [things.append((first[1] + b, lambda q, y, h: farmhouse(sheet, q, y, 44), first[0] + a, 0)) for a, b in ((-34, 44), (26, 50))]; things.append((last[1] + 34, lambda q, y, h: farmhouse(sheet, q, y, 40), last[0] + 46, 0))
+        metre = lambda x, z: 3 * int(np.hypot(sheet.points[:, 0] - x, sheet.points[:, 1] - z).argmin()); part = lambda a, b: lambda h, x, z: a <= metre(x, z) <= b
+        spread(70, 13, lambda q, y, h: bamboo(sheet, q, y, 27), part(1500, 3700)); spread(120, 12, lambda q, y, h: cedar(sheet, q, y, 32), part(6900, 10200)); spread(34, 13, lambda q, y, h: maple(sheet, q, y, 27)); spread(60, 13, lambda q, y, h: leafy(sheet, q, y, 27), part(0, 7000)); spread(40, 12, lambda q, y, h: pine(sheet, q, y, 27), part(9900, 12000)); spread(30, 9, lambda q, y, h: rock(sheet, q, y, 12, (150, 150, 144)))
     for y, make, q, h in sorted(things, key=lambda t: t[0]): make(q, y, h)
     # In the middle, where the other lands are: who lives here. In the sea a boat
     mx, my = sheet.at(sheet.cx - (25 if name == 'amazon' else 0), sheet.cz, sheet.base); my -= {'safari': 24, 'redrock': 6}.get(name, 0)
     if name == 'amazon': compass(sheet, mx, my + 8, 62); [animal(sheet, *a) for a in (('jaguar', mx - 100, my - 62, 128), ('macaw', mx + 108, my - 78, 96, True), ('capybara', mx + 118, my + 118, 92, True), ('monkey', mx - 122, my + 118, 78), ('toucan', mx + 6, my - 108, 62))]
     if name == 'safari': compass(sheet, mx, my + 6, 72); [animal(sheet, *a) for a in (('elephant', mx - 142, my - 22, 170), ('giraffe', mx + 150, my + 8, 168, True), ('zebra', mx + 20, my - 104, 104), ('rhino', mx - 128, my + 132, 128), ('lion', mx + 12, my + 186, 122, True), ('buffalo', mx + 152, my + 128, 118, True), ('ostrich', mx - 70, my - 112, 84))]
     if name == 'redrock': compass(sheet, mx, my + 6, 72); [animal(sheet, *a) for a in (('ram', mx - 138, my - 26, 122), ('coyote', mx + 140, my + 124, 124, True), ('lizard', mx + 128, my - 84, 104, True))]; [butte(sheet, mx + a, my + b, s) for a, b, s in ((-128, 128, 74), (-52, -92, 52))]; arch(sheet, mx + 8, my + 168, 62)
-    for q, y0, s in {'redrock': ((78, 930, 62), (930, 940, 44))}.get(name, ()): boat(sheet, q, y0, s)
+    if name == 'japan': compass(sheet, mx, my + 6, 76); [animal(sheet, *a) for a in (('macaque', mx - 150, my + 34, 132), ('sika', mx + 154, my + 30, 176, True), ('heron', mx - 66, my + 214, 150), ('wagtail', mx + 92, my + 176, 92, True), ('kite', mx + 10, my - 128, 120))]
+    for q, y0, s in {'japan': ((70, 938, 52), (940, 940, 44), (930, 90, 36)), 'redrock': ((78, 930, 62), (930, 940, 44))}.get(name, ()): boat(sheet, q, y0, s)
     if name == 'peak': compass(sheet, 84, 84, 50)
     for _ in range(26):
         q, y0 = rand.random(2) * W; k = sheet.image.getpixel((int(q * K), int(y0 * K)))
@@ -195,8 +212,11 @@ def simple(p, away):
 
 if __name__ == '__main__':
     folder = sys.argv[1]; names = sys.argv[2:] or list(LANDS); file = f'{HERE}/../sources/data/atlas.json'; Image.MAX_IMAGE_PIXELS = None; big = np.array(Image.open(f'{ROOT}/world/ui/map/whole-day.webp').convert('RGB')); done = {}
+    # With the ring around it, laid as in style/map.styl
+    if 'japan' in names:
+        ring_ = Image.new('RGB', (2700, 2700), (20, 30, 47)); ring_.paste(Image.fromarray(big).resize((1830, 1830)), (435, 435)); own = Image.open(f'{ROOT}/world/ui/map/japan-day.webp').convert('RGBA').resize((2660, 2660)); ring_.paste(own, (20, 20), own); ring_ = np.array(ring_)
     for name in names:
-        data = json.load(open(f'{folder}/world-{name}.json')); sheet = draw(name, data, (big, data['size'])); land = sheet.land
+        data = json.load(open(f'{folder}/world-{name}.json')); sheet = draw(name, data, (ring_, 2700) if name == 'japan' else (big, data['size'])); land = sheet.land
         stages = [simple(sheet.route[int(s['from'] / 3):int(s['to'] / 3) + 2], .7) for s in data['stages']]; checks = [sheet.route[min(len(sheet.route) - 1, int(m / 3 + .5))] for m in data['checks']]
         flat = lambda list_: [round(v, 1) for p in list_ for v in p]
         done[name] = {'at': [round(v, 4) for v in (sheet.cx, sheet.cz, sheet.s, sheet.base, land['tilt'], land['lift'], land['drop'])], 'stages': [flat(s) for s in stages], 'checks': flat(checks)}

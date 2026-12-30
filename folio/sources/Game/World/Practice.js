@@ -1,4 +1,4 @@
-import { MAPS } from '../../data/offroad.js'
+import { MAPS, getWhole } from '../../data/offroad.js'
 import { advise, getMeter, getObstacles, isBetter, measure, rate, readStore } from '../../data/practice.js'
 
 const KEY = 'ride-practice'
@@ -26,7 +26,7 @@ export class Practice
             return false
         this.map = map
         this.next = null
-        return trail.start({ map, stage: 4, mode: 'explore', isNight: false, isPractice: false, seed: 1, drill: one })
+        return trail.start({ map, stage: getWhole(map), mode: 'explore', isNight: false, isPractice: false, seed: 1, drill: one })
     }
 
     // The land is there and the car stands before it. The short countdown of the trail goes on: its end gives the car to the driver

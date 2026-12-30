@@ -6,6 +6,7 @@ import { Player } from './Player.js'
 const STEP = 1 / 60                     // Seconds of one step of the physics
 const NEAR = [ 0.0152, 0.0186 ]         // Screens of about 60 images: one step for each image, nothing to fill in
 const JUMP = 2.5                        // Metres in one step: it was put somewhere else
+const LOOSE = new Set([ '0', '4', '6' ])     // Orders the car doesn't need
 
 /**
  * The heart of the driving: the controls, the forces and the physics always run 60 times a second, whether the device draws 40
@@ -17,7 +18,7 @@ export class Steps
     constructor(ticker)
     {
         this.ticker = ticker
-        this.events = new Events()      // "step", with the order inside of it
+        this.events = new Events()      // "step", with the order inside of it: 1 controls, 2 forces, 3 the world, 5 where the car is now, 6 who sits in it
         this.left = 0                   // Seconds that are not stepped yet
         this.isEven = true
         this.count = 0
@@ -46,7 +47,7 @@ export class Steps
         if(isEven || !vehicle || Game.getInstance().player?.state !== Player.STATE_DEFAULT)
         {
             this.count = 1
-            this.events.trigger('step')
+            this.step()
             return
         }
 
@@ -56,16 +57,59 @@ export class Steps
         if(this.count > 0)
         {
             this.set(STEP)
-            for(let i = 0; i < this.count; i++)
+            try
             {
-                this.copy(vehicle, this.before)
-                this.events.trigger('step')
+                for(let i = 0; i < this.count; i++)
+                {
+                    this.copy(vehicle, this.before)
+                    if(!this.step())
+                        break
+                }
             }
-            this.set(delta)
+            // Whatever happens in there, the image goes on with its own time
+            finally
+            {
+                this.set(delta)
+            }
         }
         else
             vehicle.wheels.justTouchedCount = 0
         this.fill(vehicle)
+    }
+
+    /**
+     * One step. Falling rocks, rolling stones and objects may fail by themselves, and are left out when they always do. Without its controls,
+     * its forces or the world nothing that comes after is true any more: the step ends there. False then
+     */
+    step()
+    {
+        const { step } = this.events.callbacks, { guard } = this.ticker.game.core
+        if(guard.isHalted)
+            return false
+        for(const order in step)
+        {
+            const list = step[order]
+            for(let i = 0; i < list.length; i++)
+            {
+                try
+                {
+                    // The world says it itself, see Physics.js
+                    if(list[i]() === false)
+                        return false
+                }
+                catch(error)
+                {
+                    if(!LOOSE.has(order))
+                    {
+                        guard.failStep(list[i], error)
+                        return false
+                    }
+                    if(guard.fail(list[i], error))
+                        list.splice(i--, 1)
+                }
+            }
+        }
+        return true
     }
 
     set(delta)

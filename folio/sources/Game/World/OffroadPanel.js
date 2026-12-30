@@ -1,5 +1,5 @@
 import { Game } from '../Game.js'
-import { CARS, MAPS, MODES } from '../../data/offroad.js'
+import { CARS, MAPS, MODES, getWhole } from '../../data/offroad.js'
 import { SITES } from '../../data/headquarters.js'
 import { COURSES, getRules, isExtreme } from '../../data/extreme.js'
 import { getTime } from './Trail.js'
@@ -183,8 +183,8 @@ export class OffroadPanel
     // The first one without a star
     getNext(map)
     {
-        const next = this.trail.records[map].stars.slice(0, 4).findIndex(stars => !stars)
-        return next < 0 ? 4 : next
+        const next = this.trail.records[map].stars.slice(0, getWhole(map)).findIndex(stars => !stars)
+        return next < 0 ? getWhole(map) : next
     }
 
     setMap(map)
@@ -533,7 +533,7 @@ export class OffroadPanel
         if(this.isTogether && choice.mode === 'skill')
             choice.mode = 'race'
         if(choice.mode === 'extreme')
-            isExtreme(choice.map) ? choice.stage = 4 : choice.mode = 'race'
+            isExtreme(choice.map) ? choice.stage = getWhole(choice.map) : choice.mode = 'race'
         const { map, stage, mode } = choice, isHardest = mode === 'extreme', isRace = mode === 'race'
         this.element.style.setProperty('--place', `url(/world/ui/map/intro-${map}.webp)`)
         this.element.classList.toggle('is-waiting', !!this.isWaiting)
@@ -558,10 +558,10 @@ export class OffroadPanel
         ui.practice.setAttribute('aria-pressed', !!choice.isPractice)
         this.element.classList.toggle('is-extreme', isHardest)
         const list = [ ...stages, { name: 'Whole trail', from: 0, to: stages.at(- 1).to } ]
-        ui.stages.innerHTML = list.map(({ name, from, to }, i) => `<button data-stage="${i}" aria-pressed="${i === stage}" ${trail.isOpen(map, i, mode) ? '' : 'disabled'}><b>${i === 4 ? '★' : i + 1}</b><span>${name}<small>${i === 4 ? '' : `${Math.round((to - from) / 10) * 10} m`}${isRace && times[i] ? `${i === 4 ? '' : ' · '}${getTime(times[i])}` : i === 4 ? `${(to / 1000).toFixed(2)} km` : ''}</small></span>${!trail.isOpen(map, i, mode) ? '<em>Locked</em>' : isRace ? STAR(stars[i]) : mode === 'skill' ? `<em>${skill[i] ? `${skill[i]}%` : 'New'}</em>` : '<em>Start</em>'}</button>`).filter((_, i) => !isHardest || i === 4).join('')
+        ui.stages.innerHTML = list.map(({ name, from, to }, i) => `<button data-stage="${i}" aria-pressed="${i === stage}" ${trail.isOpen(map, i, mode) ? '' : 'disabled'}><b>${i === stages.length ? '★' : i + 1}</b><span>${name}<small>${i === stages.length ? '' : `${Math.round((to - from) / 10) * 10} m`}${isRace && times[i] ? `${i === stages.length ? '' : ' · '}${getTime(times[i])}` : i === stages.length ? `${(to / 1000).toFixed(2)} km` : ''}</small></span>${!trail.isOpen(map, i, mode) ? '<em>Locked</em>' : isRace ? STAR(stars[i]) : mode === 'skill' ? `<em>${skill[i] ? `${skill[i]}%` : 'New'}</em>` : '<em>Start</em>'}</button>`).filter((_, i) => !isHardest || i === stages.length).join('')
         const part = list[stage], minutes = Math.max(1, Math.round((part.to - part.from) / MAPS[map].pace / 60 * 1.35)), grounds = MAPS[map].grounds[stage] ?? [ ...new Set(MAPS[map].grounds.flat()) ].slice(0, 4)
         ui.route.textContent = isHardest ? `${COURSES[map].name}: ${COURSES[map].words} · ${trail.extreme.getRecord(map)}` : `${grounds.join(' · ')} · about ${minutes} min`
-        ui.note.textContent = this.isLate ? 'Finish the other race first.' : isHardest ? getRules(map, choice.isPractice) : mode === 'explore' ? 'From here to the end of the trail. Recover to the last checkpoint as often as you like.' : mode === 'skill' ? 'Each hard part: no damage, no wheelspin, one go. After 2 tows from the last checkpoint.' : `${stage === 4 ? '3 tows' : '1 tow'}, then again from the last checkpoint. Third star below ${getTime(trail.getPar(map, stage)).replace(/\.\d$/, '')}.`
+        ui.note.textContent = this.isLate ? 'Finish the other race first.' : isHardest ? getRules(map, choice.isPractice) : mode === 'explore' ? 'From here to the end of the trail. Recover to the last checkpoint as often as you like.' : mode === 'skill' ? 'Each hard part: no damage, no wheelspin, one go. After 2 tows from the last checkpoint.' : `${stage === stages.length ? '3 tows' : '1 tow'}, then again from the last checkpoint. Third star below ${getTime(trail.getPar(map, stage)).replace(/\.\d$/, '')}.`
         this.isLate = false
     }
 

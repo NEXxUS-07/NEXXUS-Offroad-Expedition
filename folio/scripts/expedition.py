@@ -100,4 +100,5 @@ def redrock():                                                                  
     for t0, f, g in ((2.35, 96, .8), (3.05, 120, .5)): m.add(t0, drum(f, .3, .9), g, .3, 1.2)
     m.save(f'{WORLD}/entrances/redrock.mp3', .1, 80, 1.1, ((.19, .5), (.37, .3), (.58, .16)))
 
-for name in sys.argv[1:] or ('theme', 'peak', 'amazon', 'safari', 'redrock'): globals()[name]()
+if __name__ == '__main__':
+    for name in sys.argv[1:] or ('theme', 'peak', 'amazon', 'safari', 'redrock'): globals()[name]()

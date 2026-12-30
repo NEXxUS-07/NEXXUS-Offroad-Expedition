@@ -41,6 +41,8 @@ export class Jobs
 
     onDone() {}
 
+    onMissed() {}
+
     onStop() {}
 
     // { title, ahead, isFar, isTimed } when they are not those of the job
@@ -219,6 +221,8 @@ export class Jobs
                 this.flash()
             this.onDone(job)
         }
+        else
+            this.onMissed(job)
         this.next()
     }
 
@@ -252,7 +256,7 @@ export class Jobs
         // Where it is, on the compass above
         const aim = this.getAim(job)
         const turn = Math.atan2(aim.z - player.position.z, aim.x - player.position.x) - Math.atan2(forward.z, forward.x), way = Math.atan2(Math.sin(turn), Math.cos(turn)) / (Math.PI * 2)
-        panel.aim.style.translate = `${(clamp(way * 8, - 1.75, 1.75) * 26 - 4).toFixed(1)}px 0`
+        panel.aim.style.translate = `calc(${(clamp(way * 8, - 1.6, 1.6) * 2.6).toFixed(2)}em - 50%) 0`
         if(this.isThere)
             panel.bar.style.transform = `scaleX(${clamp(this.done, 0, 1).toFixed(3)})`
         this.tick = (this.tick ?? 0) - game.ticker.delta

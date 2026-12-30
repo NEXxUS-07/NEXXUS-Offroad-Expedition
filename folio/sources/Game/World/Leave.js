@@ -58,8 +58,7 @@ export class Leave
         this.game.player.respawn(name, () =>
         {
             trail.stop()
-            trail.choice.end()
-            trail.truck.set(false)
+            trail.home.change()
         })
     }
 }

@@ -42,8 +42,7 @@ export class Readout
     // Changes once a second at most: it must not cost what it measures
     setLabel()
     {
-        const element = this.game.domElement.querySelector('.js-fps')
-        const value = element.querySelector('.js-fps-value')
+        const value = this.game.domElement.querySelector('.js-fps-value')
         let start = performance.now(), count = 0, shown = 60
         this.game.ticker.events.on('tick', () =>
         {
@@ -60,7 +59,6 @@ export class Readout
                 return
             shown = rate
             value.textContent = rate
-            element.style.setProperty('--part', Math.min(rate / this.game.quality.hertz, 1).toFixed(2))
         }, 999)
     }
 }

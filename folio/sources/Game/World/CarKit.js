@@ -164,6 +164,7 @@ export class CarKit
     honk(isHeld)
     {
         this.buttons.horn.classList.toggle('is-on', isHeld)
+        this.cockpit.acts.horn.classList.toggle('is-on', isHeld)
         const context = Howler.ctx
         if(!isHeld)
         {
@@ -317,9 +318,11 @@ export class CarKit
     }
 
     // The key: the starter turns the engine, it catches, shakes, blows some smoke
-    ignite()
+    // "fault": why it won't catch. Then the starter turns, and that is all
+    ignite(fault = null)
     {
         const { player } = this.game
+        this.fault = fault
         this.starting = CRANK
         this.isRunning = this.isCut = false
         player.engine.isOff = false
@@ -332,6 +335,7 @@ export class CarKit
     setOn(isOn)
     {
         this.isOn = isOn
+        this.fault = null
         this.cockpit.setOn(isOn)
         this.isRunning = false
         this.isParked = this.isHeld = this.isChosen = this.willPark = false
@@ -380,7 +384,9 @@ export class CarKit
         {
             this.starting -= delta
             this.truck.shake = 0.5
-            if(this.starting <= 0)
+            if(this.starting <= 0 && this.fault)
+                this.stall()
+            else if(this.starting <= 0)
             {
                 this.flicker = 1
                 this.isRunning = true
@@ -436,7 +442,7 @@ export class CarKit
         this.beams.power.value = beam
         this.beams.mesh.visible = beam > 0.01 && !view.chase.isFront
 
-        const state = [ this.isRunning, this.starting > 0, vehicle.handbrake, this.lights, this.fog, this.isHazard, this.isLooking, !!this.rope.partner, !!this.rope.near ].join()
+        const state = [ this.trail.heat, blink.value, this.isRunning, this.starting > 0, vehicle.handbrake, this.lights, this.fog, this.isHazard, this.isLooking, !!this.rope.partner, !!this.rope.near ].join()
         if(state !== this.state)
         {
             this.state = state
@@ -448,6 +454,9 @@ export class CarKit
             lights.classList.toggle('is-high', isHigh)
             lights.classList.toggle('is-white', this.fog === 'white')
             hazard.classList.toggle('is-on', this.isHazard)
+            hazard.classList.toggle('is-lit', blink.value > 0)
+            start.classList.toggle('is-critical', this.trail.heat === 'weak')
+            tow.classList.toggle('is-out', !this.rope.partner && !this.rope.near)
             hazard.setAttribute('aria-pressed', this.isHazard)
             camera.classList.toggle('is-on', this.isLooking)
             tow.classList.toggle('is-on', !!this.rope.partner)

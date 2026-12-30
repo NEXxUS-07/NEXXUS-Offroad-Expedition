@@ -72,7 +72,7 @@ export const sharpness = async (isPhone) =>
         await run(() => { game.view.chase.toggle() })
         await is(0.75, `camera ${i}`)
     }
-    const turned = isPhone ? { width: 390, height: 844 } : { width: 700, height: 900 }
+    const turned = isPhone ? { width: 740, height: 360 } : { width: 700, height: 900 }
     await run(() => document.fullscreenElement && document.exitFullscreen())
     await page.setViewportSize(turned)
     await page.waitForTimeout(300)

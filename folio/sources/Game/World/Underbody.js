@@ -7,7 +7,7 @@ import { aim, getStretch, swing } from './underbody-math.js'
 const VERSION = 1
 const KEPT = 1                          // Of these models, beside the one in use
 const SEEN = [ 'underbody', 'wheel' ]   // The views that come near enough
-export const SOILS = { peak: '#75695a', amazon: '#5e4128', safari: '#9a6b3c', redrock: '#94472b' }
+export const SOILS = { peak: '#75695a', amazon: '#5e4128', safari: '#9a6b3c', redrock: '#94472b', japan: '#5a4838' }
 const RATIO = 4                         // A shaft turns faster than its wheels. Whole, so that it doesn't jump when a wheel is around
 const PITMAN = 0.14                     // Metres of the arm below the steering box
 
@@ -125,16 +125,25 @@ export class Underbody
             for(let i = 0; i < p.count; i++)
             {
                 const at = v + i, px = p.getX(i) + move[0], py = p.getY(i) + move[1], pz = p.getZ(i) * flip + move[2]
-                position.set([ px, py, pz ], at * 3)
-                normal.set([ n.getX(i), n.getY(i), n.getZ(i) * flip ], at * 3)
-                for(let k = 0; k < 4; k++)
-                {
-                    ink[at * 4 + k] = Math.round((k === 0 ? color.getX(i) : k === 1 ? color.getY(i) : k === 2 ? color.getZ(i) : 0) * 255)
-                    look[at * 4 + k] = Math.round((k === 0 ? shade.getX(i) : k === 1 ? shade.getY(i) : k === 2 ? shade.getZ(i) : shade.getW(i)) * 255)
-                }
-                const [ second, hold ] = weigh?.(px, py, pz) ?? [ first, 0 ]
-                skin.set([ first, second, 0, 0 ], at * 4)
-                weight.set([ 1 - hold, hold, 0, 0 ], at * 4)
+                // Number by number: a list for each point held up the ride for a moment when a car came
+                position[at * 3] = px
+                position[at * 3 + 1] = py
+                position[at * 3 + 2] = pz
+                normal[at * 3] = n.getX(i)
+                normal[at * 3 + 1] = n.getY(i)
+                normal[at * 3 + 2] = n.getZ(i) * flip
+                ink[at * 4] = Math.round(color.getX(i) * 255)
+                ink[at * 4 + 1] = Math.round(color.getY(i) * 255)
+                ink[at * 4 + 2] = Math.round(color.getZ(i) * 255)
+                look[at * 4] = Math.round(shade.getX(i) * 255)
+                look[at * 4 + 1] = Math.round(shade.getY(i) * 255)
+                look[at * 4 + 2] = Math.round(shade.getZ(i) * 255)
+                look[at * 4 + 3] = Math.round(shade.getW(i) * 255)
+                const held = weigh?.(px, py, pz)
+                skin[at * 4] = first
+                skin[at * 4 + 1] = held ? held[0] : first
+                weight[at * 4] = held ? 1 - held[1] : 1
+                weight[at * 4 + 1] = held ? held[1] : 0
             }
             for(let i = 0; i < from.count; i += 3)
             {

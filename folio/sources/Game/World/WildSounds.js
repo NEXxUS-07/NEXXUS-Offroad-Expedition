@@ -10,18 +10,19 @@ const MAPS = {
     amazon: { day: 'amazonDay', night: 'amazonNight', wind: 0, far: [ { day: 'macaw', every: [ 9, 26 ], loud: 0.22 }, { day: 'howler', night: 'howler', every: [ 35, 90 ], loud: 0.14 } ] },
     safari: { day: 'safariDay', night: 'safariNight', wind: 0.18, far: [ { day: 'vulture', night: 'hyena', every: [ 22, 55 ], loud: 0.13 }, { night: 'lion', every: [ 45, 110 ], loud: 0.12 } ] },
     // No insects and no hyenas in this desert: at night the wind over the stone, and the crickets every place of the game has
-    redrock: { day: null, night: null, wind: 0.42, far: [ { day: 'hawk', every: [ 18, 48 ], loud: 0.14 } ] }
+    redrock: { day: null, night: null, wind: 0.42, far: [ { day: 'hawk', every: [ 18, 48 ], loud: 0.14 } ] },
+    japan: { day: 'japanDay', night: 'japanNight', wind: 0.2, far: [ { day: 'hawk', every: [ 40, 95 ], loud: 0.08 }, { day: 'temple', night: 'temple', every: [ 70, 150 ], loud: 0.2, from: 3300, to: 4500, at: 4396 } ], bamboo: [ 1500, 3501 ] }
 }
 // Who is heard when near: the recording, how far away, how loud, and the seconds until it calls again
 const VOICES = {
     lion: [ 'lion', 55, 0.6, 14, 40 ], lioness: [ 'lion', 40, 0.4, 20, 50 ], elephant: [ 'elephant', 60, 0.5, 12, 34 ], hyena: [ 'hyena', 45, 0.4, 12, 34 ], hippo: [ 'hippo', 45, 0.5, 8, 24 ],
     zebra: [ 'zebra', 38, 0.4, 12, 32 ], buffalo: [ 'buffalo', 28, 0.42, 7, 20 ], rhino: [ 'buffalo', 28, 0.5, 8, 22 ], monkey: [ 'howler', 40, 0.34, 16, 45 ], toucan: [ 'toucan', 40, 0.34, 8, 22 ]
 }
-const COUNT = { gear: 3, low: 1, brake: 2, plank: 3, log: 3, branch: 2, twig: 2, drip: 3, howler: 1, toucan: 2, macaw: 2, lion: 2, elephant: 2, hyena: 1, hippo: 1, zebra: 1, buffalo: 2, vulture: 1, hawk: 2 }
-const LOOPS = [ 'river', 'wind', 'cave', 'scrub', 'frogs', 'amazonDay', 'amazonNight', 'safariDay', 'safariNight' ]
-const OWN = [ 'gear', 'low', 'brake', 'plank', 'log', 'branch', 'twig' ]
+const COUNT = { gear: 3, low: 1, brake: 2, plank: 3, log: 3, branch: 2, twig: 2, drip: 3, howler: 1, toucan: 2, macaw: 2, lion: 2, elephant: 2, hyena: 1, hippo: 1, zebra: 1, buffalo: 2, vulture: 1, hawk: 2, bamboo: 3, temple: 1, radio: 3, cable: 3 }
+const LOOPS = [ 'river', 'wind', 'cave', 'scrub', 'frogs', 'amazonDay', 'amazonNight', 'safariDay', 'safariNight', 'japanDay', 'japanNight', 'falls' ]
+const OWN = [ 'gear', 'low', 'brake', 'plank', 'log', 'branch', 'twig', 'radio', 'cable' ]
 const AWAY = 60                      // Metres to a voice that belongs to nobody in sight: only its direction is heard
-const WATER = new Set([ 'River', 'Creek' ]), WET = new Set([ 'Swamp', 'Mud hole' ])
+const WATER = new Set([ 'River', 'Creek', 'Spillway' ]), WET = new Set([ 'Swamp', 'Mud hole', 'Clay hole' ])
 
 /**
  * Around the car: river, wind, insects, frogs, the animals that stand near, and the last noises of the car itself: the lever, the brakes,
@@ -37,13 +38,15 @@ export class WildSounds
         this.look = this.rested = 0
         this.wanted = Object.fromEntries(LOOPS.map(name => [ name, 0 ]))
         this.rests = Object.fromEntries(Object.keys(VOICES).map(name => [ name, random(2, 12) ]))
-        this.wait = { brake: 0, branch: 0, plank: 0, drip: 0, far: [ 0, 0 ] }
+        this.wait = { brake: 0, branch: 0, plank: 0, drip: 0, bamboo: 0, far: [ 0, 0 ] }
         this.wasOnLog = false
         this.pace = 0
         const { audio } = this.game, path = (name) => `sounds/wild/${name}.mp3`
         // The river is where it is: from the bank on it comes from one side, in it from all around
         const bank = this.bank = new THREE.Vector3()
-        this.loops = Object.fromEntries(LOOPS.map(name => [ name, audio.register({ path: path(name), preload: false, loop: true, volume: 0, ...name === 'river' && { positions: bank, around: 14 }, onPlaying: (item) =>
+        // The falls stand still, and are heard long before they are seen
+        this.falls = new THREE.Vector3()
+        this.loops = Object.fromEntries(LOOPS.map(name => [ name, audio.register({ path: path(name), preload: false, loop: true, volume: 0, ...name === 'river' && { positions: bank, around: 14 }, ...name === 'falls' && { positions: this.falls, around: 40 }, onPlaying: (item) =>
         {
             item.volume += ((this.isOn ? this.wanted[name] : 0) - item.volume) * (name === 'scrub' ? 0.2 : 0.03)
         } }) ]))
@@ -66,10 +69,10 @@ export class WildSounds
     }
 
     // Somewhere out there, all around
-    getFar()
+    getFar(away = AWAY)
     {
         const { x, y, z } = this.game.player.position, angle = Math.random() * Math.PI * 2
-        return { x: x + Math.cos(angle) * AWAY, y: y + 12, z: z + Math.sin(angle) * AWAY }
+        return { x: x + Math.cos(angle) * away, y: y + Math.min(12, away / 4), z: z + Math.sin(angle) * away }
     }
 
     setOn(isOn)
@@ -121,6 +124,12 @@ export class WildSounds
     brake() { this.play('brake', random(0.16, 0.28)) }
 
     plank(strength = 1) { this.play('plank', 0.2 + strength * 0.35) }
+
+    // Somebody calls: the key, noise, the key again
+    radio() { this.isOn && this.play('radio', 0.3) }
+
+    // The rope of the winch under load
+    cable(load) { this.isOn && this.play('cable', 0.08 + load * 0.3) }
 
     branch(strength = 1) { this.play(Math.random() < 0.6 ? 'branch' : 'twig', 0.12 + strength * 0.25) }
 
@@ -215,13 +224,26 @@ export class WildSounds
     listen(delta)
     {
         const { trail, wanted, rests, wait } = this, { name } = trail.map, map = MAPS[name] ?? MAPS.peak, isDark = trail.dark > 0.5, { y } = this.game.player.position
-        const cave = name === 'safari' ? clamp(1 - (trail.length - 22 - trail.metres) / 28, 0, 1) : 0, open = 1 - cave * 0.85
+        const cave = name === 'safari' ? clamp(1 - (trail.length - 22 - trail.metres) / 28, 0, 1) : name === 'japan' ? trail.cover ?? 0 : 0, open = 1 - cave * 0.85
         for(const loop of LOOPS)
             if(loop !== 'scrub')
                 wanted[loop] = 0
         wanted.river = clamp(1 - this.getAway(WATER, this.bank) / 45, 0, 1) ** 1.6 * 0.4 * open
         wanted.wind = (name === 'peak' ? clamp((y - 8) / 28, 0.12, 1) * map.wind : map.wind) * open
         wanted.cave = cave * 0.5
+        const land = this.game.worlds.getLand(name), { fall } = trail.data
+        if(fall && land)
+        {
+            this.falls.copy(land.at(fall[0], fall[2], fall[1]))
+            wanted.falls = clamp(1 - this.falls.distanceTo(this.game.player.position) / 260, 0, 1) ** 2 * 0.55 * open
+        }
+        // Stems that lean on each other, more often in the wind
+        wait.bamboo -= delta
+        if(map.bamboo && wait.bamboo <= 0 && trail.metres > map.bamboo[0] && trail.metres < map.bamboo[1])
+        {
+            wait.bamboo = random(3, 11) * (1 - clamp(trail.hazards.wind, 0, 1) * 0.6)
+            this.play('bamboo', random(0.12, 0.3), this.getFar(16))
+        }
         const around = isDark ? map.night : map.day
         if(around)
             wanted[around] = 0.2 * open
@@ -237,7 +259,7 @@ export class WildSounds
         }
 
         // The nearest of each kind may call
-        const kinds = this.game.worlds.getLand(name)?.animals?.kinds
+        const kinds = land?.animals?.kinds
         if(kinds)
             for(const kind in VOICES)
             {
@@ -261,7 +283,10 @@ export class WildSounds
                 return
             wait.far[i] = random(...voice.every)
             const sound = isDark ? voice.night : voice.day
-            sound && cave < 0.3 && this.play(sound, voice.loud * random(0.5, 1), this.getFar())
+            // One that belongs to a place comes from there
+            if(voice.at && (trail.metres < voice.from || trail.metres > voice.to))
+                return
+            sound && cave < 0.3 && this.play(sound, voice.loud * random(0.5, 1), voice.at ? trail.getPlace(voice.at) : this.getFar())
         })
     }
 }

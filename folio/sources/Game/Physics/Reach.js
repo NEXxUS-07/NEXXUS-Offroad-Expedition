@@ -85,7 +85,7 @@ export class Reach
     // Everybody else sees what they asked for: a body that is far is "enabled" for them, and is so again as soon as somebody uses it
     watch(physical)
     {
-        const { body } = physical, set = body.setEnabled.bind(body), get = body.isEnabled.bind(body)
+        const { body } = physical, set = body.setEnabled.bind(body), get = body.isEnabled.bind(body), rests = body.isSleeping.bind(body)
         physical.isFar = false
         physical.setFar = (isFar) =>
         {
@@ -98,6 +98,8 @@ export class Reach
             set(isEnabled)
         }
         body.isEnabled = () => physical.isFar || get()
+        // At rest too: a body that is taken out says it is awake, and who follows it wrote its place anew for each image
+        body.isSleeping = () => physical.isFar || rests()
         for(const name of [ 'setTranslation', 'applyImpulse', 'applyImpulseAtPoint', 'setLinvel' ])
         {
             const usual = body[name].bind(body)

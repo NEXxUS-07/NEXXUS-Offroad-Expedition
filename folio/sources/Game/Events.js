@@ -1,5 +1,10 @@
+/**
+ * A listener that fails doesn't take the others with it. "report" is set by Core/Guard.js: until then an error goes to whoever triggered
+ */
 export class Events
 {
+    static report = null
+
     constructor()
     {
         this.callbacks = {}
@@ -58,7 +63,16 @@ export class Events
             {
                 for(const _callbackFunction of this.callbacks[_name][order])
                 {
-                    _callbackFunction.apply(this, _arguments)
+                    try
+                    {
+                        _callbackFunction.apply(this, _arguments)
+                    }
+                    catch(error)
+                    {
+                        if(!Events.report)
+                            throw error
+                        Events.report(_name, error)
+                    }
                 }
             }
         }

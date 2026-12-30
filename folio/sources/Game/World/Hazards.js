@@ -7,6 +7,7 @@ import { clamp, lerp } from '../utilities/maths.js'
 import { getEscape } from '../Worlds/escape.js'
 import { getSequences, isReserved } from '../../data/events.js'
 import { Sequences } from './Events/Sequences.js'
+import { getLightning, getLoose, getWeather, hasWeather, SKIES } from '../../data/weather.js'
 
 const ROCKS = 7
 const GAP = 58                  // Metres between two events
@@ -31,6 +32,8 @@ const createRandom = (seed) => () =>
  */
 export class Hazards
 {
+    static getWeather = getWeather
+
     constructor(trail)
     {
         this.game = Game.getInstance()
@@ -41,6 +44,9 @@ export class Hazards
         this.bonus = 0
         this.dodges = 0
         this.rain = 0
+        this.wet = 0                // The ground. It dries slowly where a map has a weather of its own, see data/weather.js
+        this.mist = 0
+        this.sky = null
         this.wind = 0
         this.sand = 0               // How much of it is in the air
         this.rest = 0               // Seconds until something can hit again
@@ -110,7 +116,7 @@ export class Hazards
                 tint.needsUpdate = true
             }
         }
-        const muds = rain ?? this.trail.data.parts.filter(([ name ]) => name === 'Mud' || name === 'Swamp').map(([ , from ]) => from - 40)
+        const muds = rain ?? this.trail.data.parts.filter(([ name ]) => name === 'Mud' || name === 'Clay' || name === 'Swamp').map(([ , from ]) => from - 40)
         const events = muds.filter(() => random() < 0.6).map(at => ({ kind: 'rain', at }))
         if(!events.length)
             events.push({ kind: 'rain', at: muds[Math.floor(random() * muds.length)] })
@@ -120,6 +126,9 @@ export class Hazards
             for(let i = 0, tries = 0; i < count && tries < 40; tries++)
             {
                 const at = from + random() * (to - from)
+                // Stones come loose where it rains
+                if(kind === 'rocks' && random() > getLoose(map, seed, at))
+                    continue
                 if(events.some(event => Math.abs(event.at - at) < GAP) || !this.trail.isClear(at + 14, at + 52))
                     continue
                 events.push({ kind, at })
@@ -131,6 +140,8 @@ export class Hazards
         const large = getSequences(this.trail.run)
         this.events = events.filter(({ at, kind }) => (!hard || at > hard.to || at + 62 < hard.from - 10) && !isReserved(large, at, kind)).sort((a, b) => a.at - b.at)
         this.next = 0
+        this.seed = seed
+        this.sky = null
     }
 
     clear()
@@ -262,9 +273,12 @@ export class Hazards
             body.setAngvel({ x: spin.x * keep, y: spin.y, z: spin.z * keep }, true)
         }
         const isRaining = active?.kind === 'rain', isWindy = active?.kind === 'gust' && active.time < 7 || active?.kind === 'sand' && active.time < 13
-        this.rain += clamp((isRaining ? 1 : 0) - this.rain, - delta * 0.35, delta * 0.7)
+        // "storm": a film decides, see Worlds/Dawn.js
+        const sky = this.updateSky(delta)
+        this.rain = this.storm ?? this.rain + clamp(Math.max(isRaining ? 1 : 0, sky?.rain ?? 0) - this.rain, - delta * 0.35, delta * 0.7)
+        this.wet = Math.max(this.rain, sky?.wet ?? 0)
         this.sequences.update(delta)
-        this.wind += clamp(Math.max(isWindy ? 1 : 0, this.sequences.wind) - this.wind, - delta * 0.5, delta)
+        this.wind += clamp(Math.max(isWindy ? 1 : 0, this.sequences.wind, (sky?.wind ?? 0) * 0.7) - this.wind, - delta * 0.5, delta)
         this.sand += clamp(Math.max(active?.kind === 'sand' && active.time < 13 ? 1 : 0, this.sequences.sand) - this.sand, - delta * 0.4, delta * 0.45)
         Object.assign(game.climate.local ??= {}, { rain: this.rain, wind: this.wind })
 
@@ -292,6 +306,75 @@ export class Hazards
         active.time += delta
         if(this[`run${active.kind[0].toUpperCase()}${active.kind.slice(1)}`](active, delta, game.player.position) || active.time > 60)
             this.clear()
+    }
+
+    /**
+     * The weather of a long expedition: the same for all friends, because it only asks for the seed, the place and the clock of the drive.
+     * What is shown follows it slowly, also after a reset to a checkpoint. A film has a sky of its own
+     */
+    updateSky(delta)
+    {
+        const { trail, game } = this, { run } = trail
+        if(!hasWeather(run) || this.storm !== null && this.storm !== undefined)
+        {
+            this.mist += clamp(- this.mist, - delta * 0.2, 0)
+            return this.sky = null
+        }
+        const now = getWeather(run.map, this.seed, trail.metres, run.time), { sky } = this
+        if(!sky)
+        {
+            this.sky = now
+            this.mist = now.mist
+            this.rain = now.rain
+            this.said = now.name
+            return now
+        }
+        for(const name in now)
+            sky[name] = typeof now[name] === 'number' ? sky[name] + clamp(now[name] - sky[name], - delta * 0.12, delta * 0.12) : now[name]
+        // Under a roof it stops at once
+        sky.rain = Math.min(sky.rain, now.open)
+        this.mist += clamp(sky.mist - this.mist, - delta * 0.12, delta * 0.12)
+        if(!trail.isLive)
+            return sky
+        // Said before it is there: "next" is what comes
+        if(now.next !== this.said && !this.active && !this.sequences.isBusy)
+        {
+            this.said = now.next
+            const { say } = SKIES[now.next]
+            say && trail.warn(say, 'tip')
+        }
+        const strike = getLightning(this.seed, run.time, now.thunder)
+        if(strike && strike.slot !== this.struck && run.time >= strike.at)
+        {
+            this.struck = strike.slot
+            // Not one that was long ago, after the page was asleep
+            if(run.time - strike.at < 1)
+            {
+                trail.cover > 0.5 || game.climate?.strike()
+                // Light is there at once, the sound comes with 340 metres a second
+                this.rumble = { wait: strike.away / 340, loud: 1 - strike.away / 4200 }
+            }
+        }
+        if(this.rumble && (this.rumble.wait -= delta) < 0)
+        {
+            game.world.lightnings?.rumble(this.rumble.loud * (1 - (trail.cover ?? 0) * 0.6))
+            this.rumble = null
+        }
+        return sky
+    }
+
+    // The last word on the fog, after that of the land
+    applyFog({ colorA, colorB, near, far })
+    {
+        const { mist, trail } = this, amount = mist * (1 - (trail.cover ?? 0))
+        if(amount < 0.01)
+            return
+        const light = 1 - trail.dark * 0.85
+        colorA.value.lerp((this.white ??= new THREE.Color()).setRGB(0.72 * light, 0.78 * light, 0.82 * light), amount * 0.6)
+        colorB.value.lerp(this.white, amount * 0.75)
+        near.value *= 1 - amount * 0.8
+        // The next bend can always be seen
+        far.value = Math.max(Math.min(far.value, 46), far.value * (1 - amount * 0.62))
     }
 
     /**

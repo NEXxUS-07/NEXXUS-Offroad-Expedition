@@ -5,6 +5,7 @@ import { InteractivePoints } from '../InteractivePoints.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { PARKED, POINTS, SITES, SOLID, toWorld } from '../../data/headquarters.js'
 import { MAPS } from '../../data/offroad.js'
+import { getBoard } from '../../data/board.js'
 import { Warmup } from '../Warmup.js'
 import projects from '../../data/projects.js'
 
@@ -150,7 +151,7 @@ export class Headquarters
             }
             image.src = src
         }
-        Object.values(MAPS).forEach(({ title, image }, i) => { show(image, i * 256, 0, 256, 222, title) })
+        Object.values(MAPS).forEach(({ title, image }, i, { length }) => { show(image, i * 1024 / length, 0, 1024 / length, 222, title) })
         projects.slice(0, 2).forEach(({ title, images }, i) => { show(`/world/projects/images/${images[0]}`, i * 512, 230, 512, 305, title) })
         this.paintRecords()
     }
@@ -162,15 +163,15 @@ export class Headquarters
         context.fillStyle = '#1d1716'
         context.fillRect(0, top, 1024, 425)
         context.textBaseline = 'middle'
-        Object.entries(MAPS).forEach(([ name, { title } ], i) =>
+        getBoard(records, MAPS).forEach(({ title, count, most, best }, i, { length }) =>
         {
-            const { stars, times } = records[name], y = top + 58 + i * 102, count = stars.reduce((sum, value) => sum + value, 0), best = times[4]
-            context.font = '900 50px Nunito, sans-serif'
+            const step = 408 / length, y = top + 7 + (i + 0.5) * step
+            context.font = `900 ${Math.min(50, step * 0.56)}px Nunito, sans-serif`
             context.textAlign = 'left'
             context.fillStyle = '#fff3e2'
             context.fillText(title, 44, y)
             context.fillStyle = count ? '#ffc53d' : '#8a7568'
-            context.fillText(`★ ${count} / 15`, 420, y)
+            context.fillText(`★ ${count} / ${most}`, 500, y)
             context.textAlign = 'right'
             context.fillStyle = best ? '#ff8a4c' : '#8a7568'
             context.fillText(best ? `${Math.floor(best / 60)}:${String(Math.floor(best % 60)).padStart(2, '0')}` : '–', 980, y)

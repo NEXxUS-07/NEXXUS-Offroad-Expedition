@@ -2,7 +2,7 @@
 // The network always comes first. The copy is only used for what the server doesn't give, or after a new version failed to start
 // again and again: until there is another one. Every file of it was compared with the numbers in /world/lock.json
 const getMe = async () => (await (await caches.open('ride-friends')).match('/ride-friends-me'))?.json()
-const GAMES = { moto: 'the Motocross Championship', crown: 'Crown Chase', drag: 'a midnight drag race', trail: 'an off-road race', 'trail-peak': 'off-road on NEXX Peak', 'trail-amazon': 'off-road in the Amazon', 'trail-safari': 'off-road on the Safari', 'trail-redrock': 'off-road on Red Rock' }
+const GAMES = { moto: 'the Motocross Championship', crown: 'Crown Chase', drag: 'a midnight drag race', trail: 'an off-road race', 'trail-peak': 'off-road on NEXX Peak', 'trail-amazon': 'off-road in the Amazon', 'trail-safari': 'off-road on the Safari', 'trail-redrock': 'off-road on Red Rock', 'trail-japan': 'off-road in Japan' }
 
 const PREFIX = 'ride-good-', STATE = 'ride-state', PATIENCE = 8000
 const getVersion = (html) => html.match(/assets\/(index-[\w-]+)\.js/)?.[1] ?? null

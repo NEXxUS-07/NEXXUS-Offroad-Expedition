@@ -3,7 +3,7 @@ import { open } from './kit.mjs'
 
 const CARS = [ 'ridge', 's70', 'runner', 's79' ]
 // Where the ground changes, metres: in the middle of the hard place of each map
-const ICE = 1702.6, PLACES = { peak: [ 1690, 1745 ], amazon: [ 3100, 3150 ], safari: [ 3464, 3530 ], redrock: [ 2990, 3022 ] }
+const ICE = 1702.6, PLACES = { peak: [ 1690, 1745 ], amazon: [ 3100, 3150 ], safari: [ 3464, 3530 ], redrock: [ 2990, 3022 ], japan: [ 2004, 2057 ] }
 
 // The clock goes on by itself for the next drive
 const next = async (kit) =>
@@ -47,7 +47,7 @@ export const points = async (map) =>
     if(map !== 'safari')
     {
         await kit.trail(map, { mode: 'extreme', isPractice: true })
-        assert.deepEqual(await kit.run(() => { const { aids, bed, extreme } = game.world.trail; return [ aids.items.length, aids.anchors.length, aids.point, bed.rows === (extreme.course.rows ?? null) ] }), [ 0, 0, null, true ])
+        assert.deepEqual(await kit.run(() => { const { aids, bed, extreme } = game.world.trail; return [ aids.items.length, aids.anchors.length, aids.point, extreme.course.pulls ? bed.rows?.length === extreme.course.pulls.length : bed.rows === (extreme.course.rows ?? null) ] }), [ 0, 0, null, true ])
         await next(kit)
     }
     for(const car of CARS)
@@ -56,7 +56,10 @@ export const points = async (map) =>
         const o = await kit.run((area) =>
         {
             const { trail } = game.world, { aids } = trail, vehicle = game.physicalVehicle, { terrain } = game, o = { posts: [], pulls: 0 }, tips = []
-            const { warn } = trail
+            const { warn } = trail, { hard } = aids, { items: events, posts: eventPosts } = trail.hazards.sequences
+            // Where each post comes from: of the map, of its winch line, of an event
+            const from = [ ...aids.point.posts.map(place => [ 'map', ...place ]), ...(hard?.posts ?? []).map(place => [ 'line', ...place ]), ...eventPosts.map(place => [ 'event', ...place ]) ]
+            o.isKnown = from.length === aids.anchors.length && aids.anchors.every(([ metres ], i) => metres === from[i][1])
             trail.warn = function(text, kind) { tips.push(text); return warn.call(this, text, kind) }
             // Said once, before it
             test.at(aids.point.at + 1)
@@ -68,18 +71,29 @@ export const points = async (map) =>
             o.again = tips.filter(text => text === aids.point.words).length
             // Nobody is pulled who did not ask
             o.isFree = !trail.winch.isOn && !trail.other.isOn
-            for(const [ metres, x, z ] of aids.anchors)
+            const look = (x, z) => trail.getSpots().find(spot => Math.hypot(spot.x - x, spot.z - z) < 0.1)
+            for(const [ i, [ metres, x, z ] ] of aids.anchors.entries())
             {
-                const item = aids.items.find(item => item.x === x && item.z === z), y = terrain.getHeight(x, z), post = { metres, stands: Math.abs(item.mesh.position.y - y), aside: Math.abs(trail.bed.locate(x, z).side) }
+                const [ origin, , side ] = from[i], item = aids.items.find(item => item.x === x && item.z === z), y = terrain.getHeight(x, z), post = { origin, metres, side, stands: Math.abs(item.mesh.position.y - y) }
+                // Not in the ruts of the post before. And not at a bridge that stands: a place of the trail is as high as the ground, so the car would
+                // be put into the planks and nothing gets it out. Into the ford on its other side, which this post is for
+                const deck = events.find(({ spec }) => spec.deck && spec.posts.some(([ at ]) => at === metres) && metres - 13 > spec.deck.from && metres - 13 < spec.deck.to)?.spec.deck
+                post.begun = origin === 'event' && deck ? deck.side - Math.sign(deck.side) * (deck.half + 2) : 0
+                vehicle.car.clearGround()
                 // A little before it, as someone who got stuck
                 trail.gear = 'L'
-                trail.psi = trail.goal = 14
-                test.at(metres - 13)
+                // On the half of the winch line as soft as its words say and as winchline.mjs drives it: in deep sand 14 lets go or holds by luck
+                post.isDeep = !!hard && side * hard.side > 0 && metres > hard.from && metres < hard.to
+                trail.psi = trail.goal = post.isDeep ? { ice: 12 }[trail.bed.getKind(hard.rows[0].metres)] ?? 8.5 : 14
+                test.at(metres - 13, post.begun)
+                // From here: "locate" looks at the trail around the car only. On the outside of a bend the metres of a place are up to half of one apart
+                const near = trail.bed.locate(x, z)
+                Object.assign(post, { aside: Math.abs(near.side), off: [ near.metres - metres, near.side - side ].map(Math.abs) })
                 post.isSeen = item.mesh.visible
                 // Nothing loose where a car is dragged
                 post.stones = trail.looseStones.items.filter(({ row, body }) => row !== null && Math.hypot(body.translation().x - x, body.translation().z - z) < 10).length
                 post.steep = Math.max(...[ [ 0.4, 0 ], [ - 0.4, 0 ], [ 0, 0.4 ], [ 0, - 0.4 ] ].map(([ a, b ]) => Math.abs(terrain.getHeight(x + a, z + b) - y) / 0.4))
-                const spot = trail.getSpots().find(spot => Math.hypot(spot.x - x, spot.z - z) < 0.1)
+                const spot = look(x, z)
                 post.away = spot?.away
                 post.inReach = !!spot && !spot.isFar
                 trail.pull(spot)
@@ -90,23 +104,39 @@ export const points = async (map) =>
                 trail.kit.isParked = false
                 trail.reel(1)
                 let low = 1, load = 0, jump = 0, last = vehicle.position.clone()
-                test.go(14, () =>
+                const note = () =>
                 {
                     low = Math.min(low, vehicle.upward.y)
                     load = Math.max(load, trail.winch.load)
                     jump = Math.max(jump, vehicle.position.distanceTo(last))
                     last.copy(vehicle.position)
+                }
+                test.go(14, () =>
+                {
+                    note()
                     return trail.winch.isOn && Math.hypot(vehicle.position.x - x, vehicle.position.z - z) > 4
                 })
-                Object.assign(post, { pulled: Math.hypot(vehicle.position.x - ax, vehicle.position.z - az), gone: trail.metres - start, low, load, jump })
+                Object.assign(post, { pulled: Math.hypot(vehicle.position.x - ax, vehicle.position.z - az), gone: trail.metres - start })
                 // And away from it: room to go on
                 trail.release(true)
                 test.pads = { go: 0.6 }
                 // Locked, as anyone would who was just stuck. Behind the last post of the peak the next hard part begins
                 trail.locks = 3
-                test.go(14, () => { test.pads.steer = test.steer(- Math.sign(trail.side) * 0.3); low = Math.min(low, vehicle.upward.y); return trail.metres < metres + 4 })
+                // In the middle of a winch line there is no way on without the cable, see winchline.mjs: on to the next post, as its words say.
+                // Further than the line is long there is a bench between them, and that is driven
+                const next = origin === 'line' && metres < hard.to ? aids.anchors.filter(([ at ]) => at > metres + 4 && at < metres + 26).sort(([ a ], [ b ]) => a - b)[0] : null
+                if(next)
+                {
+                    const spot = look(next[1], next[2])
+                    post.next = [ next[0], !!spot && !spot.isFar ]
+                    trail.pull(spot)
+                    post.next.push(trail.winch.isOn)
+                    trail.reel(1)
+                }
+                test.go(14, () => { test.pads.steer = test.steer(- Math.sign(trail.side) * 0.3); note(); return trail.metres < metres + 4 })
+                trail.release(true)
                 trail.locks = 0
-                Object.assign(post, { left: trail.metres - metres, low, damage: trail.damage, isFine: test.isFine(), isOn: trail.winch.isOn })
+                Object.assign(post, { left: trail.metres - metres, low, load, jump, damage: trail.damage, isFine: test.isFine(), isOn: trail.winch.isOn })
                 o.posts.push(post)
             }
             // The slower line in its middle, and straight ahead with the same careful foot
@@ -145,16 +175,18 @@ export const points = async (map) =>
             return o
         }, PLACES[map])
         const say = `${map} ${car}: ${JSON.stringify(o)}`
-        assert.ok(o.tips === 1 && o.again === 1 && o.isFree && o.isFine, say)
+        assert.ok(o.isKnown && o.posts.length > 0 && o.tips === 1 && o.again === 1 && o.isFree && o.isFine, say)
         for(const post of o.posts)
         {
-            assert.ok(post.stones === 0 && post.stands < 0.02 && post.isSeen && post.aside > 2.6 && post.steep < 1.2, `the post ${say}`)
-            assert.ok(post.inReach && post.hooked && post.away < 22, `reach ${say}`)
+            // The one that is wrong, alone: the message is cut off
+            const say = `${map} ${car}: ${JSON.stringify(post)}`
+            assert.ok(post.stones === 0 && post.stands < 0.02 && post.isSeen && post.aside > 2.6 && post.off[0] < 0.5 && post.off[1] < 0.1 && post.steep < 1.2, `the post ${say}`)
+            assert.ok(post.inReach && post.hooked && post.away < 22 && (!post.next || post.next[1] && post.next[2]), `reach ${say}`)
             assert.ok(post.pulled > 5 && post.low > 0.6 && post.jump < 0.35 && post.load <= 1, `pull ${say}`)
             assert.ok(post.left > 3.9 && post.isFine && !post.isOn && post.damage < 0.3, `exit ${say}`)
         }
         assert.ok(!o.line || o.line.slow.left > 0 && o.line.slow.time < 45 && o.line.slow.up > 0.7 && !o.line.wrong.length && o.line.both.on > 300, `line ${say}`)
-        notes.push(`${car}: ${o.posts.map(({ metres, away, pulled, load }) => `post ${metres}: ${away.toFixed(1)} m of rope, pulled ${pulled.toFixed(1)} m, load ${load.toFixed(2)}`).join('; ')}${o.line ? `; line in ${o.line.slow.time.toFixed(0)} s, straight ${o.line.straight.left > 0 ? `${o.line.straight.time.toFixed(0)} s` : 'stuck'}` : ''}`)
+        notes.push(`${car}: ${o.posts.map(({ origin, metres, next, away, pulled, load }) => `${origin} ${metres}${next ? ` and on to ${next[0]}` : ''}: ${away.toFixed(1)} m of rope, pulled ${pulled.toFixed(1)} m, load ${load.toFixed(2)}`).join('; ')}${o.line ? `; line in ${o.line.slow.time.toFixed(0)} s, straight ${o.line.straight.left > 0 ? `${o.line.straight.time.toFixed(0)} s` : 'stuck'}` : ''}`)
         await next(kit)
     }
     assert.deepEqual(await kit.run(() => { const { aids } = game.world.trail; return [ aids.items.length, aids.anchors.length ] }), [ 0, 0 ])
@@ -163,7 +195,8 @@ export const points = async (map) =>
 }
 
 /**
- * What each wheel stands on, on a border between two grounds, with the car along and across it. And back down the ice in neutral
+ * What each wheel stands on, on a border between two grounds, with the car along and across it. And back down the ice in neutral. First the
+ * border alone, then as it is in an expedition: with the lane of pressed snow over its left half
  */
 export const split = async () =>
 {
@@ -174,22 +207,7 @@ export const split = async () =>
         await kit.trail('peak', { car })
         const o = await kit.run((border) =>
         {
-            const { trail } = game.world, vehicle = game.physicalVehicle, o = { turns: [], wrong: 0, split: 0 }
-            trail.aids && (trail.aids.point = null)
-            for(const degrees of [ 0, 45, 89, 90, 91, 135, 180, 270 ])
-            {
-                test.at(border, 0, degrees * Math.PI / 180)
-                const wheels = vehicle.car.items.map(wheel =>
-                {
-                    const { metres } = trail.bed.locate(wheel.hub.x, wheel.hub.z), { kind } = trail.getBase(wheel, vehicle.wheels.items[vehicle.car.items.indexOf(wheel)].basePosition.x)
-                    return { away: metres - border, isIce: kind === 'ice' }
-                })
-                // Within a hand of the border both are right
-                const wrong = wheels.filter(({ away, isIce }) => Math.abs(away) > 0.15 && isIce !== away > 0).length, isSplit = new Set(wheels.map(({ isIce }) => isIce)).size > 1
-                o.wrong += wrong
-                o.split += isSplit
-                o.turns.push({ degrees, wrong, away: wheels.map(({ away }) => + away.toFixed(2)), ice: wheels.map(({ isIce }) => isIce) })
-            }
+            const { trail } = game.world, { aids } = trail, vehicle = game.physicalVehicle, { lines } = aids, lane = lines.find(line => line === aids.point.line), o = {}
             // Neutral lets it roll back down the ice, both brakes hold or slide less, and one reaction for each wheel
             const roll = (pads, isParked) =>
             {
@@ -203,15 +221,56 @@ export const split = async () =>
                 trail.kit.isParked = false
                 return vehicle.position.distanceTo(from)
             }
-            o.roll = [ roll({}, false), roll({ brake: 1 }, false) ]
-            const loads = vehicle.car.items.map(({ load }) => load)
-            o.loads = loads.length
-            o.isFine = test.isFine()
+            // "lanes": the other ground that lies there
+            const ask = (lanes) =>
+            {
+                const out = { turns: [], wrong: 0, split: 0, on: 0, grips: { ice: [], snow: [], other: [] } }
+                aids.lines = lanes
+                vehicle.car.clearGround()
+                for(const degrees of [ 0, 45, 89, 90, 91, 135, 180, 270 ])
+                {
+                    test.at(border, 0, degrees * Math.PI / 180)
+                    const wheels = vehicle.car.items.map((wheel, i) =>
+                    {
+                        const { metres, side } = trail.bed.locate(wheel.hub.x, wheel.hub.z), { kind, grip } = trail.getBase(wheel, vehicle.wheels.items[i].basePosition.x), away = metres - border
+                        // Metres into the lane from its nearest edge, below 0 beside it
+                        const into = Math.max(- 9, ...lanes.map(({ from, to, side: middle, half }) => Math.min(metres - from, to - metres, half - Math.abs(side - middle))))
+                        // Within a hand of an edge both are right
+                        const isClear = Math.abs(into) > 0.15 && (into > 0 || Math.abs(away) > 0.15), right = into > 0 ? 'snow' : away > 0 ? 'ice' : 'other', is = kind === 'ice' || kind === 'snow' ? kind : 'other'
+                        isClear && out.grips[is].push(grip)
+                        out.on += isClear && right === 'snow'
+                        return { away, side, into, kind, is, isWrong: isClear && is !== right }
+                    })
+                    const wrong = wheels.filter(({ isWrong }) => isWrong).length
+                    out.wrong += wrong
+                    out.split += new Set(wheels.map(({ is }) => is)).size > 1
+                    out.turns.push({ degrees, wrong, wheels: wheels.map(({ away, side, kind }) => `${away.toFixed(2)} ${side.toFixed(2)} ${kind}`) })
+                }
+                out.roll = [ roll({}, false), roll({ brake: 1 }, false) ]
+                out.loads = vehicle.car.items.map(({ load }) => load).length
+                out.isFine = test.isFine()
+                return out
+            }
+            o.isThere = lines.length > 0 && !!lane && lane.kind === 'snow' && border > lane.from && border < lane.to
+            // The whole list: the point alone does not lay it, see getLine() in Recovery/Points.js
+            o.bare = ask([])
+            o.mixed = ask([ lane ])
+            aids.lines = lines
             return o
         }, ICE)
-        assert.ok(o.wrong === 0 && o.split >= 6, `${car} ${JSON.stringify(o)}`)
-        assert.ok(o.roll[0] > 0.3 && o.roll[1] < o.roll[0] && o.isFine && o.loads === 4, `${car} ${JSON.stringify(o.roll)}`)
-        notes.push(`${car}: right in 8 directions, ${o.split} of them split; in 2 s ${o.roll[0].toFixed(1)} m back in neutral, ${o.roll[1].toFixed(1)} on the brake`)
+        assert.ok(o.isThere, `${car} ${JSON.stringify(o.isThere)}`)
+        for(const [ name, { wrong, split, turns, roll, isFine, loads, grips, on } ] of Object.entries({ bare: o.bare, mixed: o.mixed }))
+        {
+            assert.ok(wrong === 0 && split >= 6, `${name} ${car} ${JSON.stringify({ wrong, split, turns })}`)
+            assert.ok(isFine && loads === 4, `${name} ${car}`)
+            // Pressed snow holds better than the ice under the same car
+            const isMixed = name === 'mixed'
+            assert.ok(isMixed ? on >= 8 && grips.ice.length > 3 && Math.min(...grips.snow) > Math.max(...grips.ice) : on === 0 && !grips.snow.length, `${name} ${car} ${JSON.stringify({ on, grips })}`)
+        }
+        // With two wheels on the snow it may stand by itself, and then the brake has nothing to do: at most its springs move it a hand
+        assert.ok(o.bare.roll[0] > 0.3 && o.bare.roll[1] < o.bare.roll[0], `${car} ${JSON.stringify(o.bare.roll)}`)
+        assert.ok(o.mixed.roll[0] < o.bare.roll[0] && o.mixed.roll[1] < Math.max(o.mixed.roll[0], 0.1), `${car} ${JSON.stringify([ o.bare.roll, o.mixed.roll ])}`)
+        notes.push(`${car}: right in 8 directions, ${o.bare.split} of them split; in 2 s ${o.bare.roll[0].toFixed(1)} m back in neutral, ${o.bare.roll[1].toFixed(1)} on the brake. With the lane ${o.mixed.split} split, ${o.mixed.roll[0].toFixed(1)} and ${o.mixed.roll[1].toFixed(1)} m`)
         await next(kit)
     }
     kit.note = notes.join('\n      ')
@@ -236,8 +295,10 @@ export const places = async (map) =>
             for(let at = 0; at <= long; at += 2)
             {
                 const metres = way > 0 ? from + at : from + long - at, place = trail.getPlace(metres)
+                // In the middle, so that every rock of this piece is solid, as it is for a car that comes along. From one end those at
+                // the other were still too far away, and a stone lay on a rock that the way back knew about
                 if(at === 0)
-                    test.at(metres, 0, way > 0 ? 0 : Math.PI)
+                    test.at(from + long / 2, 0, way > 0 ? 0 : Math.PI)
                 trail.metres = metres
                 trail.index = Math.round(metres / 3)
                 const { forward } = game.physicalVehicle

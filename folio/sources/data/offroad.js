@@ -1,6 +1,7 @@
 import peak from './trail.json'
 import safari from './safariTrail.json'
 import redrock from './redrockTrail.json'
+import japan from './japanTrail.json'
 
 // "psi" is the best tyre pressure. "grip" is the friction of the tyres: 0.5 climbs half a metre on one, less what the ground
 // takes. "hold" is that resistance, in parts of the weight. "rough" breaks the truck when it is too fast. "deep" is where wheels dig in
@@ -26,7 +27,9 @@ export const GROUNDS = {
 export const KINDS = {
     Gravel: 'gravel', Creek: 'water', River: 'water', Logs: 'logs', Mud: 'mud', 'Mud hole': 'mud', Swamp: 'swamp', 'Rock garden': 'rock', 'Rock steps': 'rock', 'Steep climb': 'slope', 'Plank bridge': 'wood',
     Ruts: 'dirt', 'Side slope': 'slope', 'Leaf track': 'leaves', Roots: 'roots', Snow: 'snow', Ice: 'ice', Sand: 'sand', 'Deep sand': 'deepsand', 'Cross axle': 'dirt', 'Rock slabs': 'rock', Crest: 'dirt',
-    Fin: 'slickrock', 'Hot tub': 'slickrock', Slot: 'slickrock', Arch: 'slickrock', Rim: 'slope', Ledges: 'rock', Twist: 'rock'
+    Fin: 'slickrock', 'Hot tub': 'slickrock', Slot: 'slickrock', Arch: 'slickrock', Rim: 'slope', Ledges: 'rock', Twist: 'rock',
+    // Of the Japan Expedition. The names say what one sees, the ground is one that the tyres know already
+    'Stone street': 'gravel', 'Old gravel': 'gravel', 'Old ballast': 'gravel', Tunnel: 'gravel', Clay: 'mud', 'Clay hole': 'mud', 'Clay ruts': 'mud', 'Wet roots': 'roots', 'Wet stone': 'rock', Spillway: 'water', Washout: 'slope', Ridge: 'gravel'
 }
 
 export { CARS, VEHICLES } from './cars.js'
@@ -47,7 +50,8 @@ export const EXTRAS = {
     peak: [ [ 'Cross axle', 118, 140 ], [ 'Crest', 518, 540 ], [ 'Rock slabs', 1057, 1079 ], [ 'Crest', 1306, 1326 ], [ 'Cross axle', 1743, 1757 ], [ 'Rock slabs', 1926, 1946 ] ],
     amazon: [ [ 'Cross axle', 270, 296 ], [ 'Crest', 454, 474 ], [ 'Rock slabs', 978, 1002 ], [ 'Cross axle', 1634, 1652 ], [ 'Crest', 2234, 2256 ], [ 'Rock slabs', 2410, 2432 ], [ 'Rock slabs', 3070, 3092 ] ],
     safari: safari.extras,
-    redrock: redrock.extras
+    redrock: redrock.extras,
+    japan: japan.extras
 }
 
 // "pace" in metres per second is worth the third star, "air" the degrees outside. "grounds" of each stage: the parts that take the most of it
@@ -85,5 +89,19 @@ export const MAPS = {
         clear: [ 'Rock garden', 'Rock steps', 'River', 'Deep sand', 'Cross axle', 'Rock slabs', 'Crest', 'Fin', 'Ledges', 'Hot tub', 'Twist', 'Slot', 'Rim', 'Arch' ],
         rain: [],
         hazards: { rocks: { from: 220, to: 8800, count: 11 }, sand: { from: 4500, to: 6600, count: 4 }, gust: { from: 6750, to: 8820, count: 5 } }
+    },
+    // The only one with six stages, and with two ways around some of its parts: "ways" of data/japan.json
+    japan: {
+        title: 'Japan Expedition', air: 14, text: '12 km from the mill village to the clouds', image: '/world/ui/map/atlas-japan.webp', thumb: '/world/ui/map/atlas-small-japan.webp', top: 'Cloud observatory', pace: 3.8, hard: 1.3, gift: 'The relay is back on the air. ', film: 9000,
+        stages: japan.stages.map(([ name, from, to ]) => ({ name, from, to })),
+        grounds: [ [ 'Stone street', 'Clay', 'Rock garden' ], [ 'Clay ruts', 'Swamp', 'Leaf track' ], [ 'Wet stone', 'Spillway', 'Tunnel' ], [ 'Old ballast', 'Tunnel', 'Rock garden' ], [ 'Washout', 'Clay hole', 'Wet roots' ], [ 'Ridge', 'Rock steps', 'Steep climb' ] ],
+        clear: [ 'Stone street', 'Plank bridge', 'Logs', 'Rock garden', 'Rock steps', 'Creek', 'Spillway', 'Wet stone', 'Washout', 'Tunnel', 'Old ballast', 'Cross axle', 'Rock slabs', 'Crest' ],
+        rain: [ 1790, 4560, 7380, 8180, 9080 ],
+        hazards: { rocks: { from: 8600, to: 11800, count: 6 }, tree: { from: 7100, to: 9900, count: 5 }, gust: { from: 10100, to: 11600, count: 5 } }
     }
 }
+
+// The slot of the whole trail in every list of stages: behind the last one. Four on the older maps, as their saved times have it
+export const getWhole = (map) => MAPS[map]?.stages.length ?? 4
+// A stage from a save, a link or a friend. What nobody knows is the whole trail
+export const readStage = (map, stage, other = getWhole(map)) => Number.isInteger(stage) && stage >= 0 && stage <= getWhole(map) ? stage : other

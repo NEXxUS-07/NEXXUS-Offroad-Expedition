@@ -10,7 +10,15 @@ export class Rescue
 {
     static get isSafe()
     {
-        try { return Date.now() - Number(localStorage.getItem(SAFE) ?? 0) < LONG } catch(error) { return false }
+        // A date far away in the future is a broken one
+        try { return Math.abs(Date.now() - Number(localStorage.getItem(SAFE) ?? 0)) < LONG } catch(error) { return false }
+    }
+
+    // 0 to 4. What is no such number counts from the beginning: with one that never grows the page would load itself for ever
+    static readTries()
+    {
+        const tries = Number(sessionStorage.getItem(TRIES) ?? 0)
+        return Number.isInteger(tries) && tries >= 0 ? Math.min(tries, 4) : 0
     }
 
     static watch(renderer, keep)
@@ -47,9 +55,10 @@ export class Rescue
         Rescue.isOn = true
         console.warn('Graphics lost', text)
         const isReady = document.documentElement.classList.contains('is-ready')
+        let next = 0
         try
         {
-            const tries = Number(sessionStorage.getItem(TRIES) ?? 0)
+            const tries = Rescue.readTries()
             // Lost in the middle of a ride: the same way again, the first time
             if(!isReady || tries > 0)
                 localStorage.setItem(SAFE, String(Date.now()))
@@ -61,13 +70,16 @@ export class Rescue
             }
             if(tries >= 3)
                 return window.showStuck?.(text)
-            sessionStorage.setItem(TRIES, String(tries + 1))
+            next = tries + 1
+            sessionStorage.setItem(TRIES, String(next))
+            if(sessionStorage.getItem(TRIES) !== String(next))
+                throw new Error('Not kept')
         }
         // Nothing can be remembered here: no endless loop
         catch(error) { return window.showStuck?.(text) }
         // Not only the graphics: settings or files that were kept
-        if(!isReady && Number(sessionStorage.getItem(TRIES)) > 1 && window.repairRide)
-            return window.repairRide(Number(sessionStorage.getItem(TRIES)) > 2)
+        if(!isReady && next > 1 && window.repairRide)
+            return window.repairRide(next > 2)
         // A hidden page gets no device
         const reload = () => { document.hidden || location.reload() }
         document.hidden ? document.addEventListener('visibilitychange', reload) : setTimeout(reload, 300)

@@ -8,10 +8,10 @@ These should be required for `main` (GitHub: Settings → Rules → Rulesets →
 |---|---|
 | `unit` | Physics, saves, rooms and ropes as plain numbers. One minute |
 | `game (friends)` | Two and three players: direct, 100 ms, 250 ms, over the server, crossed questions, reach of the ropes |
-| `game (cockpit)`, `game (cabin)`, `game (switches)` | All four cabins, on a phone and on a laptop |
-| `game (panels turning faults)` | Nothing opens by itself, nothing stays pressed, a phone turned twenty times |
-| `game (peak amazon safari redrock)` | The four trails, and their animals: no push, no damage |
-| `game (landing documents …)` | The first page, the saves, the map |
+| `game (cockpit)`, `game (cabin)`, `game (mirrors)` | All four cabins, on a phone and on a laptop |
+| `game (engine)`, `game (cockpit)` | Nothing opens by itself, nothing stays pressed, a phone turned twenty times |
+| `game (trails)`, `game (nature)` | The four trails, and their animals: no push, no damage |
+| `game (pages)`, `game (engine)` | The first page, the saves, the map |
 
 A job that passes only at the second try has not passed: the reason is looked for first.
 

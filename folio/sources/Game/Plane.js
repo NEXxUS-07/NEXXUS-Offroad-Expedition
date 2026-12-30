@@ -33,10 +33,12 @@ const PLACES = [
     [ 'Amazon', 'amazon', '3.29 kilometres of jungle around the island', [ 330, 190 ] ],
     [ 'Safari', 'safari', 'Seven kilometres of Africa around everything', [ 540, - 165 ] ],
     [ 'Red Rock', 'redrock', 'Nine kilometres of slickrock at the edge of the map', [ 790, 74 ] ],
+    [ 'Japan Expedition', 'japan', 'Twelve kilometres of cedar, bamboo and mountain at the coast', [ 52, 836 ] ],
     [ 'Lighthouse', 'lighthouse', 'The NEXXUS light in the middle of the island', [ LIGHTHOUSE.x, LIGHTHOUSE.z ] ]
 ]
 // Names on the whole map, with some room between them
-const WHOLE = { landing: [ 46, 74 ], projects: [ 44, 14 ], circuit: [ - 60, 4 ], timeMachine: [ - 34, - 84 ], peak: [ 212, - 124 ], desert: [ 176, 88 ], oasis: [ 166, 138 ], airfield: [ 226, - 10 ], lighthouse: [ 160, 35 ], amazon: [ 330, 200 ], safari: [ 500, - 230 ], redrock: [ 780, 90 ] }
+const WHOLE = { landing: [ 46, 74 ], projects: [ 44, 14 ], circuit: [ - 60, 4 ], timeMachine: [ - 34, - 84 ], peak: [ 212, - 124 ], desert: [ 176, 88 ], oasis: [ 166, 138 ], airfield: [ 226, - 10 ], lighthouse: [ 160, 35 ], amazon: [ 330, 200 ], safari: [ 500, - 230 ], redrock: [ 780, 90 ], japan: [ 60, 960 ] }
+const JAPAN_EDGE = 1240      // The trail reaches 1197 metres
 const WHEELS = 1.3           // From the ground to the middle of the plane
 
 /**
@@ -899,7 +901,7 @@ export class Plane
     get edge()
     {
         const { worlds } = this.game
-        return worlds.getLand('redrock') ? 893 : worlds.getLand('safari') ? 540 : 400
+        return worlds.getLand('japan') ? JAPAN_EDGE : worlds.getLand('redrock') ? 893 : worlds.getLand('safari') ? 540 : 400
     }
 
     // What is drawn around the camera goes below the plane

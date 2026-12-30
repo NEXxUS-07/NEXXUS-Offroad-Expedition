@@ -268,7 +268,7 @@ export class SocialArea extends Area
                 
                 // Buttons
                 document.querySelector('.js-menu-trigger').style.display = 'none'
-                document.querySelector('.js-map-trigger').style.display = 'none'
+                document.querySelector('.js-minimap').style.display = 'none'
             }
         })
         this.game.inputs.events.on('winFWA', (action) =>

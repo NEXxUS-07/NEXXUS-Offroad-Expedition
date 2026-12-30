@@ -1,8 +1,8 @@
 """
-The buildings and landmarks of the four off-road maps: start gates, checkpoint gates, one large building each, small things beside them, and the
+The buildings and landmarks of the five off-road maps: start gates, checkpoint gates, one large building each, small things beside them, and the
 carved cliff of Red Rock. Everything is modelled here, nothing comes from elsewhere.
 
-    python scripts/landmarks.py [peak amazon safari redrock] [--atlas] [--blend <folder>] [--show <folder>] [--draft]
+    python scripts/landmarks.py [peak amazon safari redrock japan] [--atlas] [--blend <folder>] [--show <folder>] [--draft]
 
 needs Blender as a module (bpy) and numpy; gltf-transform packs the files. Writes world/landmarks/<map>.glb, and with --atlas surface.webp.
 "--blend" keeps the models as Blender files, "--show" draws pictures of them, "--draft" bakes with few rays.
@@ -77,7 +77,10 @@ STUFF = {
     'canvas': (('#c9b68d', '#c2ad83'), ('cloth',), .95), 'olive': (('#4f5a3c', '#465136'), ('cloth',), .95), 'tan': (('#a98d62', '#b3976b'), ('cloth',), .95), 'orange': (('#ad5630', '#9e4b2a'), ('cloth',), .9), 'teal': (('#2f5a55',), ('cloth',), .9), 'cream': (('#d8ccb0',), ('cloth',), .95),
     'thatch': (('#8f7446', '#806639', '#9c8252'), ('thatch',), .97), 'rope': (('#b09a72', '#a08a62'), ('rope',), .95), 'bamboo': (('#8b8447', '#9a8d50', '#7a7340'), ('log',), .6), 'bark': (('#5f4a38', '#6b5542', '#54412f'), ('log',), .92), 'leaf': (('#4f6b2c', '#5d7a34', '#42592a'), ('thatch',), .7),
     'mud': (('#a5603f', '#98553a'), ('mud',), .95), 'adobe': (('#b98a68', '#ad7e5e'), ('mud',), .95), 'white': (('#d9d4c8',), ('wood1', 'metal'), .7), 'paint': (('#94382a', '#8a3124', '#9c4433'), ('wood0', 'wood1'), .7), 'green': (('#3c5340',), ('metal',), .55), 'can': (('#9c2a1c',), ('metal',), .5), 'blue': (('#3b5f77',), ('wood1',), .7), 'yellow': (('#b98a2c',), ('metal',), .6),
-    'glow': (('#ffb25e',), ('metal',), .3), 'glass': (('#1f2a30',), ('metal',), .12), 'snow': (('#e9f0f8',), ('mud',), .6), 'rubber': (('#262425',), ('metal',), .85), 'ink': (('#2a2320',), ('wood1',), .8) }
+    'glow': (('#ffb25e',), ('metal',), .3), 'glass': (('#1f2a30',), ('metal',), .12), 'snow': (('#e9f0f8',), ('mud',), .6), 'rubber': (('#262425',), ('metal',), .85), 'ink': (('#2a2320',), ('wood1',), .8),
+    # Of the Japan Expedition
+    'tile': (('#3a4049', '#434953', '#343a44', '#4a4f57'), ('metal',), .5), 'plaster': (('#c9bfa8', '#c0b69e'), ('metal',), .95), 'paper': (('#e3c48f',), ('cloth',), .8), 'indigo': (('#2d3a5e', '#32406a'), ('cloth',), .95), 'russet': (('#8c3f2a',), ('cloth',), .95), 'concrete': (('#8b897f', '#7f7d75', '#949187'), ('mud',), .92), 'mason': (('#8a867a', '#7c786e', '#96917f', '#73726a'), ('stone',), .92), 'brick': (('#7d4a3a', '#6d3f32', '#8a5646'), ('metal',), .92),
+    'stones': (('#8b887e', '#77756d', '#9a968a', '#6b6a64', '#827b6c'), ('rock',), .8), 'mossy': (('#5c5e3c', '#68623f', '#4d5535'), ('thatch',), .97), 'moss': (('#4f6330', '#5d7037', '#435628'), ('mud',), .98), 'amber': (('#ffa22e',), ('metal',), .25), 'cinnabar': (('#8f4231', '#83392a', '#984b38'), ('wood0', 'wood1'), .75), 'water': (('#7f9f9b',), ('cloth',), .15), 'mirror': (('#aebcc4',), ('metal',), .08), 'green_': (('#5d6f62', '#54665a', '#697a6b'), ('wood0', 'wood1', 'wood2'), .85), 'rusty_': (('#8d8f8c', '#7f8282', '#94806c'), ('metal',), .6) }
 
 class Part:
     """One model. Every piece is a grid of points with places in the picture; "far" leaves out what nobody sees from there"""
@@ -373,7 +376,7 @@ def plinth(p, x0, x1, z0, z1, top, deep, stuff='stone', lean=.12):
     if not p.far:
         for i in range(4):
             a, b = V(T[i][0], top, T[i][1]), V(T[(i + 1) % 4][0], top, T[(i + 1) % 4][1]); long = np.linalg.norm(b - a); u = 0
-            while u < long - .1: w = min(p.r.uniform(.5, .95), long - u); c = a + (b - a) * (u + w / 2) / long; e = unit(b - a); p.board(a + (b - a) * u / long, a + (b - a) * (u + w * .97) / long, .4, .14, (0, 1, 0), 'rock' if stuff == 'stone' else 'red', seg=1, skip='b', rough=.01); u += w
+            while u < long - .1: w = min(p.r.uniform(.5, .95), long - u); c = a + (b - a) * (u + w / 2) / long; e = unit(b - a); p.board(a + (b - a) * u / long, a + (b - a) * (u + w * .97) / long, .4, .14, (0, 1, 0), 'rock' if stuff == 'stone' else stuff if stuff == 'concrete' else 'red', seg=1, skip='b', rough=.01); u += w
 
 def mast(p, c, high, wide=.32, stuff='steel', steps=9):
     """A light lattice with aerials"""
@@ -889,6 +892,885 @@ def redrock_rockfall(p):
 # Own faces of nobody: five of an expedition, an old guide, a rider with a hat, a smith with goggles, a keeper and a young driver. They are cut out of one body of sandstone as distance fields, worn by
 # wind and rain, and turned into a mesh. Heads in a cliff are an old idea; no face, hair, band or sign is that of an existing work.
 
+# The Japan Expedition: dark timber, plaster and tiles in the valley, stone and iron at the old railway, concrete up on the ridge
+def tiles(p, out, run, high, most, lift=0., rib=.3, rows=7, under=0., stuff='tile', verge=False, rafter=.55, wood='dark'):
+    """One slope of a roof, its eave towards +z at "out". high(d) and most(d): how high it is and half of its length, d metres in from the eave.
+    lift: corners that rise. under: that far in one sees boards and rafters from below. Gives the place of a point back"""
+    def at(u, d, up=0.): m = max(.01, most(d)); return V(u, high(d) + lift * min(1, abs(u) / m) ** 4 * max(0, 1 - d / 3.2) ** 2 + up, out - d)
+    if p.far:
+        ds = np.linspace(0, run, 4 if lift or most(run) < most(0) else 3)[::-1]; s = np.linspace(-1, 1, 5 if lift else 2); q = np.array([[at(k * most(d), d, .06) for k in s] for d in ds]); p.grid(q, np.stack([q[..., 0] * .25 + 7, np.repeat(np.linspace(0, .9, len(ds))[:, None], len(s), 1)], -1), dict(p.look(stuff, spread=.05), row='iron'), to=(0, 1, .3))
+        if under: q = np.array([[at(k * most(d), d, -.06) for k in (-1, 0, 1)] for d in (0, under)]); p.grid(q, np.zeros((2, 3, 2)), p.look(wood), to=(0, -1, 0))
+        return at
+    n = max(2, round(most(0) * 2 / 1.2)); s = np.linspace(-1, 1, n + 1)
+    for i in range(rows):
+        a, b = run * (1 - i / rows), run * (1 - (i + 1) / rows); q = np.array([[at(k * most(a), a) for k in s], [at(k * most(b), b, .045) for k in s]]); look = p.look(stuff); tone = 1 + p.r.uniform(-.14, .14, (2, n + 1, 1)); p.grid(q, np.stack([q[..., 0], np.repeat([[.1], [.9]], n + 1, 1)], -1), dict(look, c=look['c'] * tone), to=(0, 1, .3))
+        if i < rows - 1: p.grid([q[1], [at(k * most(b), b, -.01) for k in s]], np.zeros((2, n + 1, 2)) + .5, dict(look, c=look['c'] * .55), to=(0, 0, 1))
+    count = round(most(0) * 2 / rib); inner = np.linspace(0, run, 41); body = p.look(stuff, spread=.03)
+    for i in range(count + 1):
+        u = -most(0) + .06 + (most(0) * 2 - .12) * i / count; top = max([d for d in inner if most(d) >= abs(u) - .02] or [0])
+        if top < .25: continue
+        edge = verge and i in (0, count); old = p.r.random() < .05; look = dict(p.look(stuff, '#6d6459' if old else None, spread=.1)); r = rib * (.24 if edge else .17)
+        p.pole([at(u, d, .035) for d in np.linspace(top, -.05, 4 if lift else 3)], r, 'tile', 4, half=(0, 1, 0), look=look); p.lathe(at(u, -.05, .035), [(0, r * 1.35), (.02, 0)], stuff, 6, axis=(0, -.1, 1), look=dict(body, c=body['c'] * 1.25))
+    # A few that were replaced
+    for _ in range(round(most(0) * run / 6)): d = p.r.uniform(.1, .7) * run; u = p.r.uniform(-.8, .8) * most(d); k = run / rows; p.board(at(u, d, .075), at(u, d - k, .085), rib * p.r.integers(1, 3) * .96, .03, (0, 1, .3), stuff, seg=1, skip='b', colour=('#7a6e60', '#59606c', '#5f5148')[p.r.integers(3)])
+    s = np.linspace(-1, 1, n + 1) if lift else np.array([-1, 1]); q = np.array([[at(k * most(0), 0, y) for k in s] for y in (.045, -.05)]); p.grid(q, np.stack([q[..., 0], np.repeat([[.2], [.5]], len(s), 1)], -1), body, to=(0, 0, 1)); q = np.array([[at(k * most(0), .03, y) for k in s] for y in (-.05, -.17)]); p.grid(q, np.stack([q[..., 0], np.repeat([[0], [1]], len(s), 1)], -1), p.look(wood), to=(0, 0, 1))
+    if under:
+        q = np.array([[at(k * most(d), d, -.05) for k in np.linspace(-1, 1, n + 1)] for d in (0, under)]); p.grid(q, np.stack([q[..., 2], np.repeat(np.linspace(0, 1, n + 1)[None], 2, 0)], -1), p.look(wood), to=(0, -1, 0)); k = round(most(0) * 2 / rafter)
+        for i in range(k + 1):
+            u = (-most(0) + .07) + (most(0) * 2 - .14) * i / k; top = min(under, max([d for d in inner if most(d) >= abs(u) - .03] or [0]))
+            if top > .3: p.board(at(u, top, -.1), at(u, .05, -.1), .075, .1, (0, 1, 0), wood, seg=1, skip='t', ends=False); p.quad(*[at(u, .045, -.1) + V(x * .0375, y * .05, 0) for x, y in ((-1, 1), (1, 1), (1, -1), (-1, -1))], wood, colour='#c9bda2')
+    if verge:
+        for s in (-1, 1): ds = np.linspace(run, 0, 4); [p.board(at(s * (most(a) + .015), a, -.09), at(s * (most(b) + .015), b, -.09), .24, .05, (s, 0, 0), wood, seg=1, ends=b == 0) for a, b in zip(ds[:-1], ds[1:])]
+    return at
+
+def ridge(p, a, b, size=1., bend=0., stuff='tile'):
+    """Tiles laid flat on each other, a round one on top, a plain plate at both ends"""
+    a, b = V(*a), V(*b); way = unit(b - a); k = size
+    if p.far: return p.board(a + V(0, .12 * k, 0), b + V(0, .12 * k, 0), .28 * k, .36 * k, (0, 1, 0), stuff, skip='b')
+    for y, w, h in ((.03, .42, .12), (.14, .3, .1), (.24, .22, .1)): p.board(a + V(0, y * k, 0), b + V(0, y * k, 0), w * k, h * k, (0, 1, 0), stuff, seg=6 if bend else 2, skip='b', bend=bend)
+    s = np.linspace(0, 1, 7 if bend else 3)[:, None]; p.pole(a + (b - a) * s + V(0, .32 * k, 0) - V(0, bend, 0) * np.sin(s * np.pi), .085 * k, stuff, 6, half=(0, 1, 0))
+    for c, s in ((a, -1), (b, 1)): e = way * s; p.board(c + e * .0 + V(0, -.16 * k, 0), c + e * .02 + V(0, .5 * k, 0), .46 * k, .1, e, stuff, seg=1, taper=.6); p.lathe(c + e * .05 + V(0, .2 * k, 0), [(0, .15 * k), (.05, .13 * k), (.055, .08 * k), (.03, 0)], stuff, 8, axis=e)
+
+def hips(p, at, most, run, size=1.):
+    """On the edges between two slopes"""
+    for s in (-1, 1):
+        q = [at(s * most(d), d, .08) for d in np.linspace(run, .0, 3 if p.far else 5)]; p.pole(q, .11 * size, 'tile', 6)
+        if not p.far: p.pole([k + V(0, .12, 0) for k in q[:-1]] + [q[-1] * .15 + q[-2] * .85 + V(0, .13, 0)], .07 * size, 'tile', 5); p.lathe(q[-1] + V(0, .02, 0), [(0, .15 * size), (.05, .13 * size), (.05, 0)], 'tile', 7, axis=unit(V(s, .1, 1)))
+
+def facing(out): return math.atan2(out[0], out[1])
+
+def lattice(p, c, out, w, h, gap=.11, lit=.35, deep=.15, bars=(.33, .72), stuff='dark', sill=True):
+    """Upright laths in front of paper. c: the middle of its lower edge on the wall"""
+    with p.at(*c, turn=facing(out)):
+        p.quad((-w / 2, h, .02), (w / 2, h, .02), (w / 2, 0, .02), (-w / 2, 0, .02), 'paper', light=lit, v=(.2, .8), seg=(1, 1) if p.far else (2, 2)); n = 4 if p.far else max(3, round(w / gap))
+        for i in range(n): x = -w / 2 + w * (i + .5) / n; p.board((x, 0, deep - .03), (x, h, deep - .03), .13 * w / 1.7 if p.far else .036, .045, (0, 0, 1), stuff, seg=1, skip='blr' if p.far else 'b', ends=False)
+        for y in (0, h): p.board((-w / 2 - .05, y, deep / 2 + .01), (w / 2 + .05, y, deep / 2 + .01), .1, deep + .05, (0, 0, 1), stuff, seg=1, skip='b', ends=False)
+        if p.far: return
+        for x in (-1, 1): p.board((x * w / 2, 0, deep / 2), (x * w / 2, h, deep / 2), .07, deep, (0, 0, 1), stuff, seg=1, skip='b', ends=False)
+        for k in bars: p.board((-w / 2, h * k, deep - .055), (w / 2, h * k, deep - .055), .05, .025, (0, 0, 1), stuff, seg=1, skip='b', ends=False)
+        if sill: p.board((-w / 2 - .1, -.07, deep / 2 + .04), (w / 2 + .1, -.07, deep / 2 + .04), .09, deep + .14, (0, 0, 1), 'board', seg=1, skip='b')
+
+def screens(p, c, out, w, h, n=2, lit=.5, foot=.32, stuff='dark', cols=3, lines=5):
+    """Sliding screens of paper in light frames, boards below"""
+    with p.at(*c, turn=facing(out)):
+        p.quad((-w / 2, h, .015), (w / 2, h, .015), (w / 2, 0, .015), (-w / 2, 0, .015), 'paper', light=lit, v=(.2, .8), seg=(1, 1) if p.far else (n, 2)); k = w / n
+        for i in range(n):
+            x, z = -w / 2 + k * (i + .5), .04 + .035 * (i % 2)
+            if foot: p.board((x - k / 2, foot / 2, z), (x + k / 2, foot / 2, z), foot, .03, (0, 0, 1), 'board', seg=1, skip='b', ends=False)
+            for s in (-1, 1): p.board((x + s * (k / 2 - .025), 0, z), (x + s * (k / 2 - .025), h, z), .055, .035, (0, 0, 1), stuff, seg=1, skip='b', ends=False) if not p.far or s > 0 else None
+            if p.far: continue
+            for y in (.025, h - .025): p.board((x - k / 2, y, z), (x + k / 2, y, z), .06, .035, (0, 0, 1), stuff, seg=1, skip='b', ends=False)
+            for j in range(1, cols): p.board((x - k / 2 + k * j / cols, foot, z - .012), (x - k / 2 + k * j / cols, h, z - .012), .016, .016, (0, 0, 1), stuff, seg=1, skip='b', ends=False)
+            for j in range(1, lines): y = foot + (h - foot) * j / lines; p.board((x - k / 2, y, z - .012), (x + k / 2, y, z - .012), .016, .016, (0, 0, 1), stuff, seg=1, skip='b', ends=False)
+
+def timbered(p, a, b, y0, y1, out, posts=(), beams=(), low=0., stuff='plaster', wood='dark', thick=.15):
+    """Plaster between posts and beams, boards below up to "low". posts: metres from a, beams: heights"""
+    a, b, o = V(a[0], 0, a[1]), V(b[0], 0, b[1]), V(out[0], 0, out[1]); long = np.linalg.norm(b - a); way = (b - a) / long; at = lambda u, y, k=0.: a + way * u + V(0, y, 0) + o * k; cuts = [0, *[k for k in posts if .3 < k < long - .3], long]
+    for u, v in zip(cuts[:-1], cuts[1:]) if not p.far else ((0, long),): p.quad(at(u, y1), at(v, y1), at(v, max(y0, low)), at(u, max(y0, low)), stuff, seg=(1, 1) if p.far else (max(1, round((v - u) / 1.2)), max(1, round((y1 - max(y0, low)) / 1.3))), v=(.1, .9))
+    if low > y0: wall(p, (a[0], a[2]), (b[0], b[2]), y0, low, out, (), 'upright', .3, wood, inner=False)
+    if low > y0 and not p.far: p.quad(at(0, low, -.03), at(long, low, -.03), at(long, y0, -.03), at(0, y0, -.03), 'ink')
+    for u in posts: p.board(at(u, y0, thick * .22), at(u, y1, thick * .22), thick, thick * .55, o, wood, seg=2, skip='b', ends=False)
+    for y in beams: p.board(at(0, y, thick * .28), at(long, y, thick * .28), thick, thick * .6, o, wood, skip='b', ends=False)
+
+def gable(p, s, W, D, y0, high, stuff='plaster', wood='dark'):
+    """The triangle below the roof at x = s W. high(z): the roof there"""
+    n = 1 if p.far else 3
+    for k in (-1, 1):
+        for i in range(n): z0, z1 = D * i / n * k, D * (i + 1) / n * k; p.quad((s * W, high(abs(z0)), z0), (s * W, high(abs(z1)), z1), (s * W, y0, z1), (s * W, y0, z0), stuff, v=(.1, .9), look=None) if s * k < 0 else p.quad((s * W, high(abs(z1)), z1), (s * W, high(abs(z0)), z0), (s * W, y0, z0), (s * W, y0, z1), stuff, v=(.1, .9))
+    if p.far: return
+    p.board((s * (W + .04), y0, -D), (s * (W + .04), y0, D), .2, .1, (s, 0, 0), wood, skip='b'); p.board((s * (W + .04), y0, 0), (s * (W + .04), high(0) - .1, 0), .15, .1, (s, 0, 0), wood, skip='b', seg=1); m = (y0 + high(0)) / 2; e = next((z for z in np.linspace(D, 0, 40) if high(z) >= m + .1), 0); p.board((s * (W + .04), m, -e), (s * (W + .04), m, e), .13, .09, (s, 0, 0), wood, skip='b', seg=1)
+    for z in (-1, 0, 1): p.board((s * (W - .1), high(abs(z) * D * .55) - .16, z * D * .55), (s * (W + .5), high(abs(z) * D * .55) - .16, z * D * .55), .15, .17, (0, 1, 0), wood, seg=1)
+
+def firewood(p, c, turn=0, wide=1.6, rows=5, long=.42):
+    with p.at(*c, turn=turn):
+        if p.far: return p.box((0, rows * .065, 0), (wide, rows * .13, long), 'bark')
+        n = round(wide / .145)
+        for j in range(rows):
+            for i in range(n - j % 2): x = -wide / 2 + (i + .5 + .5 * (j % 2)) * wide / n; r = p.r.uniform(.055, .075); a = (x, .07 + j * .125, long / 2 + p.r.uniform(-.03, .03)); look = p.look('bark'); p.pole([(a[0], a[1], -long / 2), a], r, 'bark', 5, caps=False, look=look); p.lathe(a, [(0, r), (.004, 0)], 'board', 5, axis=(0, 0, 1), colour='#a98a62')
+        for s in (-1, 1): p.board((s * (wide / 2 + .04), 0, 0), (s * (wide / 2 + .06), rows * .13 + .1, 0), .07, .07, (0, 0, 1), 'dark', seg=1)
+
+def tyres(p, c, n=3, r=.38):
+    x, y, z = c
+    for i in range(n): k = .22; q = [(-.5 * k, r * .58), (-.55 * k, r * .9), (-.32 * k, r), (.32 * k, r), (.55 * k, r * .9), (.5 * k, r * .58)] if not p.far else [(-.5 * k, r), (.5 * k, r), (.5 * k, 0)]; p.lathe((x + p.r.uniform(-.03, .03), y + k * .56 + i * k * 1.12, z + p.r.uniform(-.03, .03)), q, 'rubber', 12); p.far or p.lathe((x, y + k * .56 + i * k * 1.12, z), [(-.4 * k, r * .58), (.4 * k, r * .58)], 'ink', 9)
+
+def paper(p, c, r=.17, h=.44, light=1.):
+    """A lantern of paper over rings of split bamboo"""
+    x, y, z = c
+    if p.far: return p.lathe((x, y - h / 2, z), [(0, r * .7), (h / 2, r), (h, r * .7), (h, 0)], 'glow', 6, light=light)
+    n = 6; f = lambda k: r * (.62 + .38 * math.sin(math.pi * (.12 + .76 * k))) ; prof = []
+    for i in range(n + 1): prof.append((h * i / n, f(i / n)))
+    look = p.look('glow', '#ffc06a', light, spread=.02); p.lathe((x, y - h / 2, z), prof, 'glow', 9, look=look); [p.lathe((x, y - h / 2 + a, z), [(-.006, b + .005), (.006, b + .005)], 'dark', 9) for a, b in prof[1:-1:2]]
+    for s, q in ((-1, prof[0][1]), (1, prof[-1][1])): p.lathe((x, y + s * h / 2, z), [(-.03, 0), (-.03, q * .95), (.03, q * .95), (.03, 0)], 'black', 8)
+    p.pole([(x, y + h / 2, z), (x, y + h / 2 + .14, z)], .008, 'black', 4, caps=False)
+
+def rainchain(p, top, low):
+    """Small cups of copper below each other, and a stone bowl"""
+    x, y, z = top; n = max(2, round((y - low) / .19))
+    if p.far: return
+    p.pole([(x, y, z), (x, low + .25, z)], .008, 'black', 3, caps=False); [p.lathe((x, y - (i + 1) * (y - low - .35) / n, z), [(0, .018), (.085, .045)], 'brass', 5, colour='#5f6f58') for i in range(n)]; p.lathe((x, low, z), [(0, .2), (.26, .27), (.27, .2), (.17, .15), (.17, 0)], 'rock', 9)
+
+def plain(p, c, w, h, n=4, stuff='indigo', drop=.02, turn=0):
+    """Short curtains over a door, without any sign"""
+    with p.at(*c, turn=turn):
+        p.pole([(-w / 2 - .1, .02, 0), (w / 2 + .1, .02, 0)], .018, 'board', 5); look = p.look(stuff); [flag(p, (-w / 2 + w * i / n + .012, 0, .01), w / n - .024, h, stuff, .035, steps=(2, 3), strip=h, phase=i * 1.3) for i in range(n)] if not p.far else p.quad((-w / 2, 0, 0), (w / 2, 0, 0), (w / 2, -h, 0), (-w / 2, -h, 0), stuff)
+
+def tools(p, c, out, which=(0, 1, 2)):
+    """Leaning on a wall or hanging there: a rake, a broom, a hoe, a hat of straw"""
+    if p.far: return
+    with p.at(*c, turn=facing(out)):
+        for i in which:
+            x = i * .32
+            if i == 0: p.pole([(x, .02, .4), (x + .05, 1.75, .05)], .016, 'bamboo', 5); [p.pole([(x + .05, 1.72, .06), (x - .16 + k * .07, 2., .1)], .007, 'bamboo', 3, caps=False) for k in range(7)]
+            elif i == 1: p.pole([(x, .4, .36), (x - .03, 1.65, .05)], .015, 'bamboo', 5); p.lathe((x, .03, .44), [(0, .13), (.38, .03)], 'thatch', 7, axis=(0, 1, -.22))
+            elif i == 2: p.pole([(x, .02, .38), (x + .04, 1.5, .05)], .017, 'board', 5); p.board((x + .04, 1.48, .06), (x + .04, 1.4, .3), .12, .015, (0, 1, .2), 'steel', seg=1)
+            else: p.lathe((x, 1.6, .03), [(0, .27), (.09, .1), (.13, 0)], 'thatch', 9, axis=(0, 0, 1))
+
+def recess(p, x0, x1, y0, y1, z, deep, lit=.45, back='paper'):
+    """A room behind an opening in a wall that looks towards +z"""
+    zb = z - deep; p.quad((x0, y1, zb), (x1, y1, zb), (x1, y0, zb), (x0, y0, zb), back, light=lit if back == 'paper' else 0, v=(.2, .8)); p.quad((x0, y1, z), (x0, y1, zb), (x0, y0, zb), (x0, y0, z), 'dark'); p.quad((x1, y1, zb), (x1, y1, z), (x1, y0, z), (x1, y0, zb), 'dark'); p.quad((x0, y0 + .01, zb), (x1, y0 + .01, zb), (x1, y0 + .01, z), (x0, y0 + .01, z), 'board')
+    if not p.far: p.quad((x0, y1 - .01, z), (x1, y1 - .01, z), (x1, y1 - .01, zb), (x0, y1 - .01, zb), 'ink')
+
+def slope(y1, y0, run, sag=.07): return lambda d: y1 + (y0 - y1) * d / run - sag * math.sin(min(1, max(0, d / run)) * math.pi)
+
+def japan_start(p):
+    """Beams of cedar like the head of a mountain path, a small roof of tiles over the board"""
+    x = CLEAR + .5
+    for s in (-1, 1):
+        for z in (-.72, .72): p.board((s * (x + .1), -4.4, z * 1.25), (s * x, 8.85, z * .8), .3, .3, (0, 0, 1), 'dark', chamfer=.03, seg=5); p.stone((s * (x + .06), .06, z * 1.12), (.42, .3, .4), 'rock', detail=1 if not p.far else 0, cut=5)
+        for y in (1.5, 3.6, 5.5): p.board((s * (x + .03), y, -1.2 + y * .03), (s * (x + .03), y, 1.2 - y * .03), .2, .1, (s, 0, 0), 'dark', seg=1); p.far or p.lathe((s * (x + .03), y, 0), [(-.08, .0), (-.08, .05), (.08, .05), (.08, 0)], 'black', 6, axis=(s, 0, 0))
+        p.board((s * (x + .02), 1.6, -.75), (s * (x + .02), 3.5, .72), .13, .07, (1, 0, 0), 'board', seg=1); p.board((s * (x - .1), 5.05, .5), (s * (x - 1.15), 6.2, .3), .16, .12, (0, 0, 1), 'dark', seg=1); p.board((s * (x + .1), 5.7, .62), (s * (x - .85), 5.7, .62), .09, .08, (0, 1, 0), 'dark', seg=1); paper(p, (s * (x - .68), 5.22, .62), .23, .62)
+        for z in (-.6, .6): lashing(p, (s * x, 6.42, z), .24, turns=2)
+    # Room for the name: 9 x 1.7 at 7.6
+    for z in (-.42, .42): p.board((-6.3, 6.4, z), (6.3, 6.4, z), .32, .2, (0, 0, 1), 'dark', chamfer=.03, bend=.03); p.board((-5.9, 8.78, z), (5.9, 8.78, z), .24, .18, (0, 0, 1), 'dark')
+    n = 1 if p.far else 5; h = 1.95 / n; [p.board((-4.7, 7.6 - .975 + h * (i + .5), .02), (4.7, 7.6 - .975 + h * (i + .5), .02), h * .97, .05, (0, 0, 1), 'dark', seg=2, colour='#33261e') for i in range(n)]; [p.board((u, 6.5, .05), (u, 8.75, .05), .16, .14, (0, 0, 1), 'dark') for u in (-4.8, 4.8)]
+    [p.board((u, 8.86, -1.0), (u, 8.86, 1.0), .13, .16, (0, 1, 0), 'dark', seg=1) for u in (-5.6, -2.8, 0, 2.8, 5.6)]; high = slope(8.95, 9.62, 1.45, .06); most = lambda d: 6.5
+    for turn in (0, math.pi):
+        with p.at(turn=turn): tiles(p, 1.45, 1.42, high, most, .0, .34, 4, 1.3, verge=True, rafter=.8)
+    ridge(p, (-6.5, 9.66, 0), (6.5, 9.66, 0), .9); legs(p, x + .05); [p.block((.35, 2.8, .95), (s * (x + .06), 2.4, 0)) for s in (-1, 1)]
+
+def japan_checkpoint(p):
+    """A place to stop: slim posts of cedar, two amber reflectors, tiles over the board"""
+    x = CLEAR + .32
+    for s in (-1, 1):
+        p.board((s * x, -4.4, 0), (s * x, 8.1, 0), .26, .26, (0, 0, 1), 'dark', chamfer=.03, seg=5); p.board((s * (x + 1.35), -3.4, 0), (s * (x + .1), 4.4, 0), .15, .13, (0, 0, 1), 'dark'); p.board((s * (x + .02), 3.4, 0), (s * (x + .95), 3.4, 0), .14, .08, (0, 0, 1), 'dark', seg=1)
+        p.board((s * x, -.4, 0), (s * x, .5, 0), .42, .42, (0, 0, 1), 'rock', chamfer=.04, seg=1); p.far or p.lathe((s * x, 1.05, 0), [(-.06, .2), (.06, .2)], 'black', 8)
+        # What a lamp finds at night: amber glass in a ring of iron
+        p.lathe((s * x, 2.25, .13), [(0, .0), (.0, .2), (.07, .2), (.07, .165)], 'black', 12, axis=(0, 0, 1)); p.lathe((s * x, 2.25, .15), [(.02, .165), (.05, .1), (.06, 0)], 'amber', 12, axis=(0, 0, 1), light=.75); p.lathe((s * x, 2.25, -.13), [(0, .17), (.05, .1), (.06, 0)], 'amber', 8, axis=(0, 0, -1), light=.75)
+        p.board((s * (x - .1), 5.0, .02), (s * (x - .8), 5.62, .06), .13, .09, (0, 0, 1), 'dark', seg=1); p.board((s * x, 5.35, .1), (s * (x - .62), 5.35, .4), .07, .06, (0, 1, 0), 'dark', seg=1); paper(p, (s * (x - .6), 4.98, .4), .16, .42)
+        for y in (5.62, 7.56): lashing(p, (s * x, y, .02), .2, turns=2)
+    p.board((-6., 5.62, .16), (6., 5.62, .16), .26, .18, (0, 0, 1), 'dark', chamfer=.03, bend=.03); p.board((-5.6, 7.55, .12), (5.6, 7.55, .12), .2, .16, (0, 0, 1), 'dark', chamfer=.03); p.box((0, 6.62, -.02), (5.6, 1.26, .08), 'dark', colour='#33261e'); [p.board((s * 2.86, 5.6, .06), (s * 2.86, 7.6, .06), .14, .12, (0, 0, 1), 'dark') for s in (-1, 1)]
+    high = slope(7.86, 8.32, .95, .04); most = lambda d: 5.75; [p.board((u, 7.78, -.6), (u, 7.78, .6), .1, .12, (0, 1, 0), 'dark', seg=1) for u in (-4.9, -2.4, 0, 2.4, 4.9)]; [p.board((u, 7.6, 0), (u, 8.3, 0), .1, .1, (0, 0, 1), 'dark', seg=1) for u in (-2.4, 0, 2.4)]
+    for turn in (0, math.pi):
+        with p.at(turn=turn): tiles(p, .95, .93, high, most, .0, .34, 3, .85, verge=True, rafter=.8)
+    ridge(p, (-5.75, 8.35, 0), (5.75, 8.35, 0), .7); legs(p, x)
+
+def japan_camp(p):
+    """A cloth between bamboo, a bench, a small stove with its kettle"""
+    s, t = np.meshgrid(np.linspace(0, 1, 3 if p.far else 7), np.linspace(0, 1, 3 if p.far else 7)); q = np.stack([-2.3 + s * 2.9, 2.0 - t * 1.05 - .22 * np.sin(t * np.pi) * np.sin(s * np.pi) - .12 * np.sin(s * np.pi), -1.6 + t * 2.7], -1); p.cloth(q, 'indigo', strip=1.4)
+    for x, z, h in ((-2.3, -1.6, 2.0), (.6, -1.6, 2.0), (-2.3, 1.1, .95), (.6, 1.1, .95)): p.pole([(x, -.3, z), (x, h + .12, z)], .035, 'bamboo', 6); lashing(p, (x, h - .02, z), .035, turns=2, thick=.012); rope(p, (x, h, z), (x * 1.0 + (.55 if x > 0 else -.6), 0, z * 1.55), .0, .009, 1)
+    [p.board((-2.05, .43, -1.1 + k * .17), (-.35, .43, -1.1 + k * .17), .155, .045, (0, 1, 0), 'board', seg=1) for k in range(1 if p.far else 3)]; [p.box((x, .2, -.93), (.08, .42, .42), 'dark') for x in (-1.85, -.55)]; seat(p, 'log')
+    crate(p, (.95, 0, -1.25), (.72, .42, .45), .12); p.lathe((.95, .45, -1.25), [(0, .13), (.02, .15), (.14, .15), (.15, .1)], 'black', 8); p.lathe((.95, .61, -1.25), [(0, .0), (0, .11), (.09, .14), (.16, .1), (.18, .03), (.21, .03), (.22, 0)], 'steel', 9, colour='#555a5c')
+    if not p.far: p.pole([(1.07, .69, -1.25), (1.17, .73, -1.25), (1.2, .8, -1.25)], .015, 'steel', 4); p.pole([(.85, .76, -1.25), (.88, .93, -1.25), (1.02, .93, -1.25), (1.05, .76, -1.25)], .01, 'black', 4); p.lathe((-1.3, .46, -.95), [(0, .035), (.09, .045), (.09, 0)], 'cream', 7); can(p, (.35, 0, -1.55), .5, 'green'); paper(p, (.45, 1.45, -1.5), .12, .3)
+
+def japan_house(p):
+    """An inn on the old road: laths along the whole front, the upper floor lower than the other, wood for the winter beside the door"""
+    W, D, F, E = 4.3, 3.1, .3, 4.72; run = D + 1.15; roof = slope(E - .36, E + 1.52, run, .09); high = lambda z: roof(run - abs(z)); g = 2.78
+    plinth(p, -W - .12, W + .12, -D - .12, D + .12, F, -3.2, 'stone', .08)
+    # Below: laths, laths, the door, screens, boards
+    xs = (-W + .08, -2.45, -.55, 1.15, 2.85, W - .08); y = F + .1
+    for x in xs: p.board((x, F, D + .03), (x, g + .2, D + .03), .17, .17, (0, 0, 1), 'dark', seg=1, skip='b', ends=False)
+    p.quad((-W, g + .2, D), (W, g + .2, D), (W, F + 2.1, D), (-W, F + 2.1, D), 'plaster', seg=(1 if p.far else 6, 1), v=(.3, .6)); [p.board((-W, k, D + .06), (W, k, D + .06), .14, .14, (0, 0, 1), 'dark', skip='b') for k in (F + .03, F + 2.12, g + .12)]
+    for a, b in zip(xs[:2], xs[1:3]): lattice(p, ((a + b) / 2, F + .55, D), (0, 1), b - a - .2, 1.48, .115, .32); p.quad((a, F + .56, D + .01), (b, F + .56, D + .01), (b, F, D + .01), (a, F, D + .01), 'dark', v=(.1, .9)); p.far or [p.board((a + (b - a) * (k + .5) / 6, F + .08, D + .03), (a + (b - a) * (k + .5) / 6, F + .48, D + .03), .27, .025, (0, 0, 1), 'dark', seg=1, skip='b', ends=False) for k in range(6)]
+    recess(p, xs[2] + .07, xs[3] - .07, F + .02, F + 2.08, D, 1.3, .5); p.board((xs[2] + .5, F + .04, D - .1), (xs[2] + .5, F + 2.06, D - .1), .82, .04, (0, 0, 1), 'dark', seg=1, skip='b'); plain(p, ((xs[2] + xs[3]) / 2, F + 2.06, D + .2), 1.55, .62)
+    screens(p, ((xs[3] + xs[4]) / 2, F + .07, D), (0, 1), xs[4] - xs[3] - .16, 1.98, 2, .55); wall(p, (xs[4], D), (xs[5], D), F, F + 2.1, (0, 1), (), 'upright', .19, 'dark', inner=False); p.quad((xs[4], F + 2.1, D - .03), (xs[5], F + 2.1, D - .03), (xs[5], F, D - .03), (xs[4], F, D - .03), 'ink')
+    # The roof over the street, its beams reach out
+    small = slope(2.62, 3.12, 1.2, .03); [p.board((x, g - .1, D - .1), (x, g - .1, D + .95), .12, .15, (0, 1, 0), 'dark', seg=1) for x in xs]; p.board((-W - .1, g - .26, D + .88), (W + .1, g - .26, D + .88), .12, .12, (0, 0, 1), 'dark'); tiles(p, D + 1.2, 1.2, small, lambda d: W + .3, 0, .3, 3, 1.15, verge=True, rafter=.52); p.board((-W - .28, 3.2, D + .06), (W + .28, 3.2, D + .06), .16, .13, (0, 1, 0), 'tile', skip='b')
+    # Above
+    timbered(p, (-W, D), (W, D), 3.1, E, (0, 1), (.08, W * 2 - .08), (3.24, E - .08)); [lattice(p, (x, 3.44, D), (0, 1), 2.35, .98, .15, l, .13, (.5,), sill=False) for x, l in ((-2.72, .22), (0, .38), (2.72, .12))]; p.far or [p.board((x, 3.2, D + .05), (x, E, D + .05), .15, .12, (0, 0, 1), 'dark', seg=1, skip='b', ends=False) for x in (-1.37, 1.37)]
+    for s in (-1, 1):
+        timbered(p, (s * W, D * s), (s * W, -D * s), F, E, (s, 0), (.08, 2.1, 4.15, D * 2 - .08), (F + .05, 2.35, 2.95), 1.75); gable(p, s, W, D, E, high)
+        lattice(p, (s * W, 3.35, -.0 * s), (s, 0), 1.5, .85, .12, .3, .12, (.5,)); lattice(p, (s * W, F + 1.62, 1.1 * s), (s, 0), .9, .5, .12, .3, .1, ())
+    timbered(p, (W, -D), (-W, -D), F, E, (0, -1), (.08, 2.8, 5.6, W * 2 - .08), (F + .05, 2.6), 2.5); lattice(p, (1.5, 3.3, -D), (0, -1), 1.6, .9, .13, .3, .12, (.5,))
+    for turn in (0, math.pi):
+        with p.at(turn=turn): tiles(p, run, run - .03, roof, lambda d: W + .72, 0, .37, 6, 1.15, verge=True)
+    ridge(p, (-W - .72, high(0) + .02, 0), (W + .72, high(0) + .02, 0), 1.05); [p.board((-W, E - .22, z), (W, E - .22, z), .2, .18, (0, 1, 0), 'dark') for z in (-D, D)]
+    # Along the wall
+    firewood(p, (3.55, F, D + .42), 0, 1.15, 5, .4); rainchain(p, (-W - .05, 2.55, D + 1.24), .02); tools(p, (W + .02, F - .25, .6), (1, 0), (0, 1, 2)); paper(p, (xs[2] - .02, 2.15, D + .5), .17, .46); paper(p, (xs[3] + .02, 2.15, D + .5), .17, .46)
+    if not p.far:
+        p.box((-1.5, F + .16, D + .52), (1.7, .05, .36), 'board'); [p.box((x, F + .02, D + .52), (.07, .26, .3), 'dark') for x in (-2.15, -.85)]; p.stone((.3, F - .12, D + .75), (.62, .14, .34), 'rock', cut=3); p.box((.3, F - .3, D + .55), (1.7, .22, 1.1), 'rock'); crate(p, (-3.6, F - .15, D + .55), (.6, .36, .42), .06)
+        p.lathe((2.0, F - .1, D + .7), [(0, .13), (.05, .17), (.25, .2), (.27, .15)], 'rusty', 8, colour='#6b4a38'); [p.stone((2. + dx, F + .27, D + .7 + dz), (.16, .14, .15), 'leaf', detail=0) for dx, dz in ((-.05, .02), (.09, -.04))]
+    p.block((W + .15, 2.2, D + .15), (0, 2., 0)); p.block((W, .35, .4), (0, .2, D + .5))
+
+def japan_house2(p):
+    """A shop with rooms above that stand out over the street, a rail in front of them, boards and stones on the lower roof"""
+    W, D, F, E, O = 3.3, 3.5, .3, 5.15, .55; run = D + O + 1.0; roof = slope(E - .28, E + 1.86, run, .1); high = lambda z: roof(run - abs(z)); g = 2.7
+    plinth(p, -W - .12, W + .12, -D - .12, D + .12, F, -3.2, 'stone', .08); xs = (-W + .08, -1.1, 1.1, W - .08)
+    for x in xs: p.board((x, F, D + .03), (x, g + .1, D + .03), .18, .18, (0, 0, 1), 'dark', seg=1, skip='b', ends=False)
+    p.quad((-W, g + .1, D), (W, g + .1, D), (W, F + 2.1, D), (-W, F + 2.1, D), 'plaster', v=(.3, .6), seg=(1 if p.far else 4, 1)); [p.board((-W, k, D + .06), (W, k, D + .06), .15, .15, (0, 0, 1), 'dark', skip='b') for k in (F + .03, F + 2.12)]
+    lattice(p, ((xs[0] + xs[1]) / 2, F + .5, D), (0, 1), 1.9, 1.52, .1, .4); p.quad((xs[0], F + .5, D + .01), (xs[1], F + .5, D + .01), (xs[1], F, D + .01), (xs[0], F, D + .01), 'dark')
+    recess(p, xs[1] + .08, xs[2] - .08, F + .02, F + 2.08, D, 1.5, .55); screens(p, (-.62, F + .04, D - .12), (0, 1), .85, 2., 1, .5); plain(p, (.1, F + 2.05, D + .2), 1.95, .5, 5, 'russet')
+    screens(p, ((xs[2] + xs[3]) / 2, F + .07, D), (0, 1), 1.92, 1.98, 2, .55, .5)
+    # The lower roof: boards held by stones
+    A, B, C, Q = (-W - .3, 2.78, D + .02), (W + .3, 2.78, D + .02), (W + .3, 2.42, D + 1.3), (-W - .3, 2.42, D + 1.3); shingles(p, A, B, C, Q, 4); [p.board((x, 2.6, D), (x, 2.28, D + 1.24), .09, .11, (0, 1, 0), 'dark', seg=1) for x in np.linspace(-W, W, 3 if p.far else 7)]; p.box((0, 2.33, D + 1.2), (W * 2 + .4, .1, .1), 'dark')
+    if not p.far: [p.stone((x, 2.62 + p.r.uniform(-.01, .02), D + .8), (.14, .09, .12), 'rock', detail=0, cut=1) for x in np.linspace(-W, W, 9)]; p.board((-W - .3, 2.72, D + .72), (W + .3, 2.72, D + .72), .06, .05, (0, 1, .3), 'board')
+    # Above, on beams that reach out
+    zf = D + O; [p.board((x, 2.92, D - .6), (x, 2.92, zf + .4), .14, .19, (0, 1, 0), 'dark', seg=1) for x in np.linspace(-W + .08, W - .08, 3 if p.far else 7)]; p.quad((-W, 2.86, D), (W, 2.86, D), (W, 2.86, zf), (-W, 2.86, zf), 'ink'); p.board((-W - .05, 3.05, zf + .38), (W + .05, 3.05, zf + .38), .13, .1, (0, 0, 1), 'dark'); n = 1 if p.far else 4; [p.board((-W, 3.04, zf + .02 + .42 * (i + .5) / n), (W, 3.04, zf + .02 + .42 * (i + .5) / n), .4 / n, .035, (0, 1, 0), 'board') for i in range(n)]
+    timbered(p, (-W, zf), (W, zf), 3.0, E, (0, 1), (.08, W * 2 - .08), (3.06, E - .3, E - .06)); [screens(p, (x, 3.12, zf), (0, 1), 1.98, 1.66, 2, l, .0, lines=4) for x, l in ((-2.14, .3), (0, .55), (2.14, .2))]; p.far or [p.board((x, 3., zf + .05), (x, E, zf + .05), .14, .12, (0, 0, 1), 'dark', seg=1, skip='b', ends=False) for x in (-1.07, 1.07)]
+    [p.board((-W, y, zf + .38), (W, y, zf + .38), w, w, (0, 1, 0), 'dark') for y, w in ((3.72, .07), (3.5, .04))]; [p.board((x, 3.05, zf + .38), (x, 3.74, zf + .38), .05, .05, (0, 0, 1), 'dark', seg=1) for x in np.linspace(-W + .03, W - .03, 4 if p.far else 9)]
+    for s in (-1, 1):
+        timbered(p, (s * W, D * s), (s * W, -D * s), F, 3.0, (s, 0), (.08, 2.3, 4.7, D * 2 - .08), (F + .05, 2.2), 1.9); a, b = ((s * W, zf), (s * W, -D)) if s > 0 else ((s * W, -D), (s * W, zf)); timbered(p, a, b, 3.0, E, (s, 0), (.08, 2., 4.2, D * 2 + O - .08), (3.05, 4.1)); gable(p, s, W, zf, E, high)
+        lattice(p, (s * W, 3.4, .5), (s, 0), 1.3, .95, .12, .35, .12, (.5,))
+    # A store of thick plaster leans on its right side: a black skirt, a small window
+    timbered(p, (W, -D), (-W, -D), F, E, (0, -1), (.08, 3.3, W * 2 - .08), (F + .05, 2.6, 3.0), 2.5); lattice(p, (0, 3.4, -D), (0, -1), 1.5, .9, .13, .3, .12, (.5,))
+    for turn in (0, math.pi):
+        with p.at(turn=turn): tiles(p, run, run - .03, roof, lambda d: W + .62, 0, .37, 6, 1.05, verge=True)
+    ridge(p, (-W - .62, high(0) + .02, 0), (W + .62, high(0) + .02, 0), 1.0); [p.board((-W, E - .22, z), (W, E - .22, z), .2, .18, (0, 1, 0), 'dark') for z in (-D, zf)]
+    paper(p, (-W + .3, 2.05, D + .85), .19, .55); rainchain(p, (W + .2, 2.35, D + 1.32), .02); firewood(p, (-W - .32, F - .25, -.6), math.pi / 2, 1.7, 6, .42); tools(p, (W + .02, F - .25, .3), (1, 0), (1, 3))
+    if not p.far:
+        p.box((2.2, F + .14, D + .62), (1.7, .05, .42), 'board'); [p.box((x, F - .02, D + .62), (.07, .3, .36), 'dark') for x in (1.55, 2.85)]; [p.lathe((1.75 + i * .32, F + .165, D + .62), [(0, .09), (.03, .13), (.13, .13), (.14, .1)], ('board', 'cream', 'bamboo', 'board')[i], 8) for i in range(4)]; p.box((0, F - .28, D + .55), (2.1, .24, 1.0), 'rock'); crate(p, (-2.4, F - .15, D + .6), (.7, .4, .45), .05); crate(p, (-2.35, F + .28, D + .58), (.55, .3, .4), -.12)
+        s, t = np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 4)); q = np.stack([-W - .02 + s * 2.1, 2.36 - t * 1.0, D + 1.32 + .02 * np.sin(s * 14)], -1); p.cloth(q[:, :3] + V(3.9, 0, 0), 'thatch', up=(0, 0, 1), strip=1., thick=.02)
+    p.block((W + .15, 2.2, D + .15), (0, 2., 0)); p.block((W, .35, .4), (0, .2, D + .5))
+
+HUB = (-5.25, -1.6, .3)                        # The axle of the wheel, seen from the middle of the mill
+def japan_mill(p):
+    """It hulls rice and saws a little: boards over a high base of stone, a flume from the hill, the bearings of the wheel. The wheel is a part of its own"""
+    W, D, F, E = 4.0, 2.9, .12, 3.35; run = D + 1.05; roof = slope(E - .36, E + 1.46, run, .08); high = lambda z: roof(run - abs(z)); hx, hy, hz = HUB
+    plinth(p, -W - .2, W + .2, -D - .2, D + .2, F, -6.4, 'stone', .05); h = [(1.05, 2.75, F, F + 2.15), (4.4, 7.2, F + .85, F + 2.0)]
+    wall(p, (-W, D), (W, D), F, E, (0, 1), h, 'upright', .24, 'dark', inner=False); wall(p, (W, D), (W, -D), F, E, (1, 0), [], 'upright', .24, 'dark', inner=False); wall(p, (-W, -D), (-W, D), F, E, (-1, 0), [], 'upright', .24, 'dark', inner=False); wall(p, (W, -D), (-W, -D), F, E, (0, -1), [], 'upright', .26, 'dark', inner=False)
+    for a, b, o in (((-W, D), (W, D), (0, 1)), ((W, D), (W, -D), (1, 0)), ((W, -D), (-W, -D), (0, -1)), ((-W, -D), (-W, D), (-1, 0))):
+        a, b, o = V(a[0], 0, a[1]), V(b[0], 0, b[1]), V(o[0], 0, o[1]); long = np.linalg.norm(b - a); [p.board(a + V(0, y, 0) + o * .05, b + V(0, y, 0) + o * .05, .16, .1, o, 'dark', skip='b') for y in (F + .08, F + 2.25, E - .06)]; [p.board(a + (b - a) * k + V(0, F, 0) + o * .05, a + (b - a) * k + V(0, E, 0) + o * .05, .17, .12, o, 'dark', seg=1, skip='b', ends=False) for k in (.02, .5 if o[2] <= 0 else .49, .98)]
+        if o[2] < 1: p.quad(a + V(0, E, 0) - o * .04, b + V(0, E, 0) - o * .04, b + V(0, F, 0) - o * .04, a + V(0, F, 0) - o * .04, 'ink')
+    p.quad((-W, E, D - .04), (W, E, D - .04), (W, F + 2.1, D - .04), (-W, F + 2.1, D - .04), 'ink'); recess(p, -W + 1.05, -W + 2.75, F, F + 2.12, D, 1.6, .5); p.board((-W + 3.2, F + .05, D + .1), (-W + 3.2, F + 2.1, D + .1), .9, .05, (0, 0, 1), 'board', seg=1); p.board((-W + .9, F + 2.18, D + .1), (-W + 3.8, F + 2.18, D + .1), .08, .08, (0, 0, 1), 'dark', seg=1); lattice(p, (-W + 5.8, F + .85, D - .02), (0, 1), 2.7, 1.12, .12, .42)
+    for s in (-1, 1): gable(p, s, W, D, E, high); lattice(p, (s * W, F + 1.0, -.9 if s < 0 else .8), (s, 0), 1.2, .8, .12, .3, .12, (.5,)); lattice(p, (s * W, E + .16, 0), (s, 0), .8, .5, .12, .2, .1, ())
+    for turn in (0, math.pi):
+        with p.at(turn=turn): tiles(p, run, run - .03, roof, lambda d: W + .75, 0, .37, 6, 1.0, verge=True)
+    ridge(p, (-W - .75, high(0) + .02, 0), (W + .75, high(0) + .02, 0), 1.0)
+    # The axle goes into the wall, outside it lies on a frame that stands in the river
+    p.pole([(-W + .1, hy, hz), (hx - 1.0, hy, hz)], .13, 'dark', 8); p.board((-W - .02, hy, hz - .5), (-W - .02, hy, hz + .5), .6, .35, (-1, 0, 0), 'rock', seg=1)
+    for z in (-1.05, 1.05): p.board((hx - .85, -6.4, hz + z * 1.3), (hx - .85, .3, hz + z), .24, .24, (0, 0, 1), 'dark', chamfer=.02, seg=3)
+    p.board((hx - .85, hy - .22, hz - 1.5), (hx - .85, hy - .22, hz + 1.5), .24, .24, (0, 1, 0), 'dark', seg=1); p.board((hx - .85, hy + .03, hz - .3), (hx - .85, hy + .03, hz + .3), .26, .3, (0, 1, 0), 'board', seg=1); p.board((hx - .85, hy - 2.6, hz - 1.2), (hx - .85, hy - .3, hz + 1.1), .13, .1, (1, 0, 0), 'dark', seg=1)
+    # The flume: from the bank on the right along the back wall, round the corner, to a hand over the wheel
+    zc, xb = -4.75, 7.6; heads = [((hx, .72, hz - .3), (hx, .9, zc - .43), (1, 0, 0)), ((hx - .43, .9, zc), (xb, 1.3, zc), (0, 0, 1))]
+    for k, (a, b, o) in enumerate(heads):
+        a, b, o = V(*a), V(*b), V(*o); long = np.linalg.norm(b - a); p.board(a, b, .86, .06, (0, 1, 0), 'board', seg=3)
+        for s in (-1, 1): p.board(a + o * s * .44 + V(0, .19, 0), b + o * s * .44 + V(0, .19, 0), .44, .05, tuple(o * s), 'dark', seg=3)
+        up = V(0, .2, 0); p.quad(b + up - o * .4, b + up + o * .4, a + up + o * .4, a + up - o * .4, 'water', seg=(1, 1 if p.far else 4), look=dict(p.look('water')))
+        for s in ((.34, .62) if k == 0 else (.12, .5) if p.far else (.07, .3, .53, .76, .95)):
+            c = a + (b - a) * s
+            for q in (-1, 1): p.board(c + o * q * .74 + V(0, -6.6 if k == 0 or s < .2 else -4., 0), c + o * q * .53 + V(0, .5, 0), .15, .15, tuple(unit(b - a)), 'dark', seg=1 if p.far else 2)
+            p.board(c - o * .74 + V(0, -.1, 0), c + o * .74 + V(0, -.1, 0), .15, .13, (0, 1, 0), 'dark', seg=1); p.far or p.board(c - o * .6 + V(0, .47, 0), c + o * .6 + V(0, .47, 0), .07, .06, (0, 1, 0), 'dark', seg=1); p.board(c - o * .64 + V(0, -2.4, 0), c + o * .56 + V(0, -.2, 0), .1, .08, tuple(unit(b - a)), 'dark', seg=1)
+    s, t = np.meshgrid(np.linspace(-1, 1, 3), np.linspace(0, 1, 2 if p.far else 5)); p.cloth(np.stack([hx + s * .36, .9 - t * t * .42, hz - .32 + t * .5], -1), 'water', up=(0, .4, 1), both=False)
+    if not p.far:
+        for i in range(5): p.pole([(1.4, F - .02 + (i // 3) * .19, D + .42 + (i % 3) * .24 + i // 3 * .12), (3.9, F - .02 + (i // 3) * .19, D + .4 + (i % 3) * .24 + i // 3 * .12)], .115, 'log', 7)
+        for x, z, y in ((-3.45, .5, 0), (-3.4, .95, 0), (-3.42, .72, .3)): p.stone((x, F + .1 + y, D + z), (.36, .2, .22), 'canvas', detail=1, flat=.1)
+        p.box((-1.9, F - .22, D + .55), (3.4, .2, 1.2), 'rock'); barrel(p, (-.3, F - .1, D + .5), 'board', .27, .62); stairs(p, (-1.9, F - .13, D + 1.12), 0, 1.7, .75, 1.2, 'board', hold=False); tools(p, (.3, F - .1, D + .02), (0, 1), (0, 2)); paper(p, (-W + .75, 2.0, D + .5), .17, .46); p.board((-W + .75, 2.45, D), (-W + .75, 2.45, D + .62), .06, .07, (0, 1, 0), 'dark', seg=1)
+    p.block((W + .25, 4.2, D + .25), (0, -1., 0)); p.block((.8, 3., 1.4), (hx - .3, -3., hz)); p.block((W, .3, .4), (0, .2, D + .5))
+
+def japan_wheel(p):
+    """Its axle lies along x, the middle is at zero. The water comes from behind and falls on the front: the top moves towards +z"""
+    R, w, n = 2.1, .84, 10 if p.far else 20; ring = lambda a, r, x: V(x, math.sin(a) * r, math.cos(a) * r); step = 2 * math.pi / n
+    for x in (-w / 2, w / 2):
+        out = np.sign(x)
+        for i in range(n): a = i * step; p.board(ring(a - step * .02, R - .17, x), ring(a + step * 1.02, R - .17, x), .3, .075, (out, 0, 0), 'dark', seg=1, ends=False)
+        for i in range(4 if p.far else 8): a = (i + .25) * 2 * math.pi / (4 if p.far else 8); p.board(ring(a, .2, x), ring(a, R - .1, x), .15, .07, (out, 0, 0), 'board', seg=1, skip='', ends=False)
+        if not p.far: [p.board(ring(a, .95, x + out * .01), ring(a + math.pi / 4, .95, x + out * .01), .1, .06, (out, 0, 0), 'dark', seg=1, ends=False) for a in (np.arange(8) + .25) * math.pi / 4]; p.lathe((x, 0, 0), [(out * -.07, .3), (out * .07, .3), (out * .07, 0)], 'dark', 10, axis=(1, 0, 0)); p.lathe((x + out * .08, 0, 0), [(-.03, .23), (.03, .23), (.03, .16)], 'rusty', 10, axis=(1, 0, 0))
+    for i in range(n):
+        a = i * step; p.quad(ring(a, R - .32, -w / 2), ring(a, R - .32, w / 2), ring(a + step, R - .32, w / 2), ring(a + step, R - .32, -w / 2), 'dark')
+        q, r_ = ring(a + step * .1, R - .31, 0), ring(a - step * .55, R - .02, 0); p.board(V(-w / 2, 0, 0) + (q + r_) / 2, V(w / 2, 0, 0) + (q + r_) / 2, np.linalg.norm(r_ - q), .035, np.cross(V(1, 0, 0), r_ - q), 'board', seg=1, ends=False, light=0)
+    p.pole([(-w / 2 - .1, 0, 0), (w / 2 + .1, 0, 0)], .15, 'dark', 8)
+
+def japan_workshop(p):
+    """Open to the street: a bench below the tools, tyres, one lamp. The floor is level with the road so that a car can roll in"""
+    W, D, F, E = 4.4, 3.0, .14, 3.55; run = D + 1.5; roof = slope(E - .48, E + 1.44, run, .08); high = lambda z: roof(run - abs(z)); a, b = -W + .1, 1.9
+    p.box((0, F - .1, .55), (W * 2 + .3, .2, D * 2 + 1.3), 'concrete', seg=1 if p.far else 6); plinth(p, -W - .1, W + .1, -D - .1, D + .7, F - .16, -2.6, 'stone', .06)
+    # The room
+    p.quad((-W, E, -D + .05), (W, E, -D + .05), (W, F, -D + .05), (-W, F, -D + .05), 'board', seg=(1 if p.far else 6, 2), colour='#9a7a5a'); p.quad((-W + .05, E, D), (-W + .05, E, -D), (-W + .05, F, -D), (-W + .05, F, D), 'board', colour='#8f7050', seg=(1 if p.far else 3, 2)); p.quad((b, E, -D), (b, E, D), (b, F, D), (b, F, -D), 'board', colour='#8f7050', seg=(1 if p.far else 3, 2)); p.quad((-W, E - .02, D), (W, E - .02, D), (W, E - .02, -D), (-W, E - .02, -D), 'ink')
+    for x in (a, b, W - .1): p.board((x, F - .1, D), (x, E, D), .22, .22, (0, 0, 1), 'dark', chamfer=.02, seg=2, skip=''); p.stone((x, F, D), (.24, .12, .24), 'rock', detail=0, cut=2)
+    p.board((-W - .1, E - .2, D), (W + .1, E - .2, D), .36, .24, (0, 0, 1), 'dark', chamfer=.03); p.board((-W, E - .75, D + .02), (b, E - .75, D + .02), .13, .1, (0, 0, 1), 'dark'); lattice(p, (-1.2, E - .7, D - .02), (0, 1), 5.6, .3, .2, .25, .08, (), sill=False)
+    # Beside it the small room: screens above boards
+    timbered(p, (b, D), (W, D), F, E - .35, (0, 1), (W - b - .08,), (F + .06, F + 1.0, F + 2.3), F + 1.0); lattice(p, ((b + W) / 2, F + 1.08, D), (0, 1), 1.9, 1.15, .1, .5, .13, (.5,))
+    for s in (-1, 1): timbered(p, (s * W, D * s), (s * W, -D * s), F, E, (s, 0), (.08, 2.95, D * 2 - .08), (F + .06, 2.6), 1.9); gable(p, s, W, D, E, high)
+    timbered(p, (W, -D), (-W, -D), F, E, (0, -1), (.08, 2.9, 5.8, W * 2 - .08), (F + .06, 2.6), 2.2); lattice(p, (W, 2.05, -.6), (1, 0), 1.4, .8, .12, .3)
+    for turn in (0, math.pi):
+        with p.at(turn=turn): tiles(p, run, run - .03, roof, lambda d: W + .7, 0, .37, 6, 1.45, verge=True)
+    ridge(p, (-W - .7, high(0) + .02, 0), (W + .7, high(0) + .02, 0), 1.0); plain(p, (-1.2, E - .42, D + .3), 5.4, .52, 7, 'indigo'); [p.board((x, E - .15, D), (x, E - .4, D + 1.3), .12, .14, (0, 1, 0), 'dark', seg=1) for x in (a, b, W - .1)]
+    lamp = (-1.3, 2.62, .5); p.pole([(-1.3, E, .5), (-1.3, 2.75, .5)], .01, 'black', 4, caps=False); p.lathe(lamp, [(0, .3), (.08, .16), (.17, .05), (.2, 0)], 'green', 10); p.lathe(lamp, [(-.07, 0), (-.06, .07), (0, .09), (.02, .0)], 'glow', 8, light=1.)
+    p.box((-1.9, F + .86, -D + .5), (3.9, .09, .8), 'board'); p.box((-1.9, F + .42, -D + .42), (3.7, .78, .5), 'dark')
+    if not p.far:
+        # On the wall: spanners in a row, saws, a coil. On the bench: a vice, tins
+        p.box((-1.9, F + 1.75, -D + .09), (3.4, 1.05, .04), 'board', colour='#7d6448'); [p.board((-3.4 + i * .19, F + 1.45 + .0 * i, -D + .13), (-3.4 + i * .19, F + 1.72 + .04 * i, -D + .13), .035, .015, (0, 0, 1), 'steel', seg=1, skip='b', ends=False) for i in range(8)]; [p.lathe((-3.4 + i * .19, F + 1.75 + .04 * i, -D + .125), [(0, .045), (.02, .04), (.021, .018)], 'steel', 6, axis=(0, 0, 1)) for i in range(8)]
+        for i, (x, h) in enumerate(((-1.55, .5), (-1.25, .42), (-.95, .55), (-.7, .4))): p.pole([(x, F + 1.45, -D + .14), (x, F + 1.45 + h, -D + .14)], .016, 'board', 5); p.box((x, F + 1.45 + h, -D + .15), (.16, .07, .05), 'black')
+        coil(p, (-.45, F + 1.9, -D + .15), .17, 4, 'black', 'z', .016); p.box((-3.2, F + 1.0, -D + .7), (.16, .2, .3), 'steel'); p.box((-3.2, F + 1.02, -D + .93), (.18, .12, .06), 'steel'); p.pole([(-3.36, F + .98, -D + 1.02), (-3.04, F + .98, -D + 1.02)], .012, 'steel', 4); [p.lathe((-2.5 + i * .24, F + .905, -D + .4 + .06 * (i % 2)), [(0, .07), (.17, .07), (.17, 0)], ('can', 'blue', 'yellow', 'steel', 'green')[i], 8) for i in range(5)]
+        for i in range(4): p.box((.9, F + .16 + i * .2, -D + .55), (.75, .185, .5), 'can', colour='#8e2b1f'); p.pole([(.66, F + .17 + i * .2, -D + .83), (1.14, F + .17 + i * .2, -D + .83)], .012, 'steel', 4)
+        [p.lathe((.9, F + .06, -D + .3 + .4 * k), [(-.3, .06), (.3, .06)], 'rubber', 6, axis=(1, 0, 0)) for k in (0, 1)]; p.box((.2, F + 2.6, -D + .3), (2.9, .05, .45), 'board'); [crate(p, (-.8 + i * .75, F + 2.63, -D + .3), (.55, .3, .36), 0, lid=False) for i in range(2)]
+        barrel(p, (-W + .55, F, -1.6), 'blue', .29, .88); barrel(p, (-W + .5, F, -.9), 'rusty', .29, .88); p.lathe((-W + .1, 1.9, 0), [(0, .16), (.12, .36), (.16, .36), (.16, .16)], 'rubber', 12, axis=(1, 0, 0)); p.board((-.1, F + .02, -.3), (-.1, F + .06, 1.2), .5, .04, (0, 1, 0), 'can'); [p.lathe((-.1 + dx, F + .04, z), [(-.03, .035), (.03, .035)], 'rubber', 5, axis=(1, 0, 0)) for dx in (-.28, .28) for z in (-.2, 1.1)]
+    tyres(p, (b + .45, F, D + .62), 4); tyres(p, (b + 1.25, F, D + .55), 2); crate(p, (W - .35, F, D + .5), (.6, .42, .45), .1); tyres(p, (-W + .62, F, D - .55), 1)
+    if not p.far: can(p, (-W + .6, F, D + .5), .3); rainchain(p, (W + .25, E - .75, D + 1.5), 0)
+    p.block(((W - b) / 2 + .1, 2., D), ((W + b) / 2, 1.8, 0)); p.block((W, 2., .4), (0, 1.8, -D + .35)); p.block((.15, 2., D), (-W + .05, 1.8, 0)); p.block((1.1, .45, .4), (b + .95, .55, D + .55))
+
+def japan_teashed(p):
+    """Four posts and a roof at the fork, a bench on three sides, water for tea"""
+    W, D, F, E = 1.9, 1.5, .28, 2.45; plinth(p, -W - .35, W + .35, -D - .35, D + .35, F, -1.2, 'stone', .1)
+    for x in (-W, W):
+        for z in (-D, D): p.board((x, F, z), (x, E, z), .16, .16, (0, 0, 1), 'dark', chamfer=.02, seg=1); p.box((x, F + .03, z), (.32, .1, .32), 'rock'); p.board((x, E - .55, z), (x - np.sign(x) * .5, E - .08, z), .08, .07, (0, 0, 1), 'dark', seg=1)
+    for z in (-D, D): p.board((-W - .3, E, z), (W + .3, E, z), .16, .15, (0, 1, 0), 'dark')
+    for x in (-W, W): p.board((x, E + .12, -D - .3), (x, E + .12, D + .3), .16, .14, (0, 1, 0), 'dark')
+    out = D + .85; roof = slope(E - .12, E + 1.05, out, .06); g = W + .85 - out
+    # Split boards of cedar, thick with moss
+    for turn, w, z in ((0, W + .85, out), (math.pi, W + .85, out), (math.pi / 2, out, W + .85), (-math.pi / 2, out, W + .85)):
+        with p.at(turn=turn):
+            a = max(.03, w - out); shingles(p, (-a, roof(out), z - out), (a, roof(out), z - out), (w, roof(0), z), (-w, roof(0), z), 6, thick=.055); p.quad((-w + .05, roof(0) - .05, z - .02), (w - .05, roof(0) - .05, z - .02), (a, roof(out) - .06, z - out), (-a, roof(out) - .06, z - out), 'dark'); p.board((-w + .04, roof(0) - .07, z - .06), (w - .04, roof(0) - .07, z - .06), .12, .06, (0, 0, 1), 'dark')
+            if not p.far: [p.board((x, roof(0) - .1, z - .1), (np.clip(x, -a - .4, a + .4), roof(out - .4) - .1, z - out + .4), .07, .08, (0, 1, 0), 'dark', seg=1, ends=False) for x in np.linspace(-w + .1, w - .1, 3)]
+            p.pole([(w + .02, roof(0) + .04, z + .02), (a, roof(out) + .06, z - out)], .07, 'bark', 6)
+    p.board((-g - .25, roof(out) + .08, 0), (g + .25, roof(out) + .08, 0), .3, .12, (0, 1, 0), 'bark', seg=1); p.pole([(-g - .4, roof(out) + .17, 0), (g + .4, roof(out) + .17, 0)], .07, 'bamboo', 6)
+    # Benches, a half wall at the back with a blind of reed
+    wall(p, (W, -D), (-W, -D), F, F + 1.0, (0, -1), (), 'upright', .2, 'dark', inner=False); p.quad((-W, F + 1., -D + .02), (W, F + 1., -D + .02), (W, F, -D + .02), (-W, F, -D + .02), 'board'); p.board((-W, F + 1.04, -D), (W, F + 1.04, -D), .1, .14, (0, 0, 1), 'dark'); flag(p, (-W + .15, E - .1, -D - .02), 1.7, .85, 'thatch', .01, steps=(2, 2)); flag(p, (W - 1.3, E - .1, D + .02), 1.15, .5, 'canvas', .03, steps=(2, 2))
+    for a, b, k in (((-W + .1, -D + .35), (W - .1, -D + .35), (0, 1)), ((-W + .32, -D + .5), (-W + .32, D - .1), (1, 0))): n = 1 if p.far else 3; [p.board((a[0] + k[0] * o, F + .44, a[1] + k[1] * o), (b[0] + k[0] * o, F + .44, b[1] + k[1] * o), .42 / n * .94, .05, (0, 1, 0), 'board') for o in ((i + .5) * .42 / n - .21 for i in range(n))]; [p.box((a[0] + (b[0] - a[0]) * s, F + .21, a[1] + (b[1] - a[1]) * s), (.1 + .26 * k[0], .42, .1 + .26 * k[1]), 'dark') for s in (.08, .92)]
+    if not p.far:
+        p.box((.75, F + .55, .35), (1.1, .06, .65), 'board'); [p.box((x, F + .27, .35), (.07, .54, .5), 'dark') for x in (.35, 1.15)]; p.lathe((.9, F + .58, .35), [(0, .15), (.02, .17), (.13, .17), (.13, .1)], 'black', 7); p.lathe((.9, F + .72, .35), [(0, .1), (.07, .14), (.13, .1), (.18, 0)], 'black', 7); p.pole([(.79, F + .84, .35), (.82, F + 1.0, .35), (.98, F + 1.0, .35), (1.01, F + .84, .35)], .01, 'black', 4); p.pole([(1.02, F + .78, .35), (1.13, F + .85, .35)], .016, 'black', 3)
+        [p.lathe((.4 + i * .12, F + .58, .25 + .12 * (i % 2)), [(0, .03), (.08, .042), (.06, 0)], ('cream', 'teal')[i], 6) for i in range(2)]; paper(p, (0, E - .35, 0), .17, .44); p.box((-.2, F - .12, D + .65), (1.3, .2, .5), 'rock')
+    p.block((W, .5, .3), (0, F + .4, -D + .2)); p.block((.25, .3, D), (-W + .32, F + .2, 0)); p.block((W + .3, .3, D + .3), (0, F - .3, 0))
+
+def japan_temple(p):
+    """A hall over the falls. A base of stone, a gallery around it, columns with brackets, and a roof whose corners rise"""
+    W, D, B, F, E = 4.6, 3.3, 2., 2.65, 5.6; G = 1.25; red = 'cinnabar'
+    plinth(p, -W - G - .7, W + G + .7, -D - G - .7, D + G + .7, B, -5.5, 'stone', .13); p.quad((-W - G - .7, B - .02, -D - G - .7), (W + G + .7, B - .02, -D - G - .7), (W + G + .7, B - .02, D + G + .7), (-W - G - .7, B - .02, D + G + .7), 'stone', seg=(1, 1) if p.far else (6, 3))
+    # The gallery on short posts
+    n = 1 if p.far else 4
+    for s in (-1, 1): [p.board((-W - G, F - .04, s * (D + G * (i + .5) / n)), (W + G, F - .04, s * (D + G * (i + .5) / n)), G / n * .95, .07, (0, 1, 0), 'board', seg=2) for i in range(n)]; [p.board((s * (W + G * (i + .5) / n), F - .04, -D), (s * (W + G * (i + .5) / n), F - .04, D), G / n * .95, .07, (0, 1, 0), 'board', seg=2) for i in range(n)]; p.board((-W - G, F - .18, s * (D + G - .08)), (W + G, F - .18, s * (D + G - .08)), .2, .12, (0, 0, s), red); p.board((s * (W + G - .08), F - .18, -D - G), (s * (W + G - .08), F - .18, D + G), .2, .12, (s, 0, 0), red)
+    if not p.far: [p.board((x, B - .1, s * (D + G - .15)), (x, F - .1, s * (D + G - .15)), .17, .17, (0, 0, 1), red, seg=1, ends=False) for x in np.linspace(-W - G + .15, W + G - .15, 6) for s in (1,)]; [p.board((s * (W + G - .15), B - .1, z), (s * (W + G - .15), F - .1, z), .17, .17, (0, 0, 1), red, seg=1, ends=False) for z in np.linspace(-D, D, 4) for s in (-1, 1)]
+    def fence(a, b, inner=False):
+        a, b = V(*a), V(*b); k = max(1, round(np.linalg.norm(b - a) / 1.9)); [p.board(a + V(0, y, 0), b + V(0, y, 0), w, w, (0, 1, 0), red, seg=1) for y, w in (((.85, .1), (.55, .06), (.2, .06)) if not p.far else ((.85, .1), (.4, .1)))]
+        if not p.far: [(p.board(a + (b - a) * i / k, a + (b - a) * i / k + V(0, .98, 0), .11, .11, (0, 0, 1), red, seg=1, ends=False), p.lathe(a + (b - a) * i / k + V(0, .96, 0), [(0, .07), (.05, .075), (.12, .0)], 'brass', 5)) for i in range(inner, k + 1 - inner)]
+    x, z = W + G - .08, D + G - .08; fence((-x, F, z), (-1.55, F, z)); fence((1.55, F, z), (x, F, z)); [fence((s * x, F, -z), (s * x, F, z), True) for s in (-1, 1)]; fence((-x, F, -z), (x, F, -z)) if p.far else None
+    # Steps of stone up to the base, of timber up to the gallery
+    def steps(z, y, low, wide, stuff, side):
+        k = math.ceil((y - low) / .19); m = 1 if p.far else k
+        if p.far: p.quad((-wide / 2, y, z), (wide / 2, y, z), (wide / 2, low, z + k * .3), (-wide / 2, low, z + k * .3), stuff)
+        else: [p.board((-wide / 2, y - .19 * (i + 1) + .06 + .035, z + .3 * i + .16), (wide / 2, y - .19 * (i + 1) + .06 + .035, z + .3 * i + .16), .34, .19, (0, 1, 0), stuff, seg=1, skip='b') for i in range(k)]
+        for s in (-1, 1): p.board((s * (wide / 2 + .14), y - .02, z - .1), (s * (wide / 2 + .14), low - .02, z + k * .3), .5, .28, (0, 1, .6), side, seg=2, skip='b')
+    steps(D + G + .68, B, .02, 3.4, 'rock', 'rock'); steps(D + G, F, B, 2.7, 'board', red); y0 = D + G + .5; plinth(p, -4.6, 4.6, y0, 8.6, .02, -8.4, 'stone', .1); p.quad((-4.6, 0, y0), (4.6, 0, y0), (4.6, 0, 8.6), (-4.6, 0, 8.6), 'stone', colour='#6f7550')
+    # Its wall towards the valley: large stones, moss on the highest, and a long flight of steps with a lamp on both sides
+    if not p.far: s = rows_of(p.r, -4.9, 5., -7.2, -.05, 1.75, 1.15, 0); s = [k for k in s if abs(k[0]) > 1.7 or k[1] < -5.6]; fitted(p, s, range(len(s)), lambda u, v, o: V(np.clip(u, -4.65 + .05 * v, 4.65 - .05 * v), v, 8.62 - .05 * v + o), -7.4, -.06, 1.9, lambda u, v: .75 * smooth(-3., 0., v) + .25 * math.sin(u * 1.9) - .1, joint=.02, bulge=.11, round_=False)
+    k, z1 = 26, 8.6; q = np.array([[(x, y, z) for x in (-1.45, 1.45)] for i in range(k) for y, z in ((-.2 * i, z1 + .25 * i), (-.2 * (i + 1), z1 + .25 * i))] + [[(x, -.2 * k, z1 + .25 * k) for x in (-1.45, 1.45)]])
+    if p.far: p.grid(q[::2][::13], [[(0, j / 2), (2.9, j / 2)] for j in range(len(q[::2][::13]))], p.look('board', '#8b877c'), to=(0, 1, .5), cover=.1)
+    else: [p.quad(q[i][0], q[i][1], q[i + 1][1], q[i + 1][0], 'rock', colour=('#86837a', '#a09c8c')[i % 2], v=(.1, .4)) for i in range(len(q) - 1)]
+    for s in (-1, 1):
+        n = 1 if p.far else 4
+        for i in range(n): a, b = i / n, (i + 1) / n; y = lambda t: -.2 * k * t + .12; z = lambda t: z1 - .1 + (.25 * k + .1) * t; look = p.look('stone'); [p.quad(*(c if s < 0 else (c[1], c[0], c[3], c[2])), 'stone', look=look) for j in range(4) for h in (lambda t, j: y(t) + (-9. - y(t)) * j / 4,) for c in ([(s * 1.72, h(a, j), z(a)), (s * 1.72, h(b, j), z(b)), (s * 1.72, h(b, j + 1), z(b)), (s * 1.72, h(a, j + 1), z(a))],)]
+        p.board((s * 1.58, .16, z1 - .1), (s * 1.58, -.2 * k + .16, z1 + .25 * k), .34, .22, (0, 1, .6), 'rock', colour='#8d897b', seg=6, rough=.01)
+        with p.at(s * 3.9, 0, 7.9): stonelamp(p, 1.05, .1)
+    [p.quad((-1.72, y0, z1 + .25 * k), (1.72, y0, z1 + .25 * k), (1.72, y0 - 1.95, z1 + .25 * k), (-1.72, y0 - 1.95, z1 + .25 * k), 'stone') for y0 in (-.2 * k + .1, -.2 * k - 1.85)]
+    # The hall: white between the columns, doors of laths
+    cols, side = np.linspace(-W, W, 6), np.linspace(-D, D, 4)
+    for s in (-1, 1): p.quad((s * -W, E, s * (D - .05)), (s * W, E, s * (D - .05)), (s * W, F, s * (D - .05)), (s * -W, F, s * (D - .05)), 'plaster', seg=(1 if p.far or s < 0 else 5, 1), v=(.1, .9)); p.quad((s * (W - .05), E, s * D), (s * (W - .05), E, -s * D), (s * (W - .05), F, -s * D), (s * (W - .05), F, s * D), 'plaster', seg=(1 if p.far else 4, 1), v=(.1, .9))
+    ring = [(x, z) for x in cols for z in (-D, D)] + [(x, z) for x in (-W, W) for z in side[1:-1]]
+    for x, z in ring:
+        p.pole([(x, F, z), (x, E - .1, z)], .15, red, 7, caps=False)
+        if p.far or z < -D + .1: continue
+        o = unit(V(x if abs(x) > W - .1 else 0, 0, z if abs(z) > D - .1 else 0)); a = V(o[2], 0, -o[0]); c = V(x, E, z); p.box(c + V(0, -.05, 0), (.42, .17, .42), red); p.board(c - a * .55 + V(0, .13, 0) + o * .05, c + a * .55 + V(0, .13, 0) + o * .05, .15, .17, (0, 1, 0), red, seg=1); p.board(c - o * .1 + V(0, .13, 0), c + o * .75 + V(0, .13, 0), .15, .17, (0, 1, 0), red, seg=1)
+        for k in (-.48, .48): p.box(c + a * k + o * .05 + V(0, .27, 0), (.2, .11, .2), red)
+        p.box(c + o * .62 + V(0, .27, 0), (.2, .11, .2), red); p.board(c + o * .62 - a * .4 + V(0, .4, 0), c + o * .62 + a * .4 + V(0, .4, 0), .13, .14, (0, 1, 0), red, seg=1)
+    for y, h in ((F + .1, .2), (E - .55, .2), (E + .38, .16)): e = .06; [p.board((-W, y, s * (D + e)), (W, y, s * (D + e)), h, .14, (0, 0, s), red, seg=3, skip='b') for s in (-1, 1)]; [p.board((s * (W + e), y, -D), (s * (W + e), y, D), h, .14, (s, 0, 0), red, seg=2, skip='b') for s in (-1, 1)]
+    for i, (a, b) in enumerate(zip(cols[:-1], cols[1:])): lattice(p, ((a + b) / 2, F + (.22 if i in (1, 2, 3) else .95), D - .04), (0, 1), b - a - .34, 2.1 if i in (1, 2, 3) else 1.35, .22, .5 if i in (1, 2, 3) else .4, .1, (.45,), sill=False, stuff='dark')
+    for s in (-1, 1): [lattice(p, (s * (W - .04), F + .95, (a + b) / 2), (s, 0), b - a - .4, 1.35, .24, .3, .1, (.5,), sill=False) for a, b in zip(side[:-1], side[1:])]; p.quad((-s * W, E + .95, s * (D - .02)), (s * W, E + .95, s * (D - .02)), (s * W, E, s * (D - .02)), (-s * W, E, s * (D - .02)), 'plaster'); p.quad((s * W, E + 1.2, s * D), (s * W, E + 1.2, -s * D), (s * W, E, -s * D), (s * W, E, s * D), 'plaster')
+    # The roof: a skirt on four sides, a gable on top. All slopes are the same curve
+    O = 2.15; We, De = W + O, D + O; g = W - .55; cut = We - g; top = 4.15; curve = lambda d: E - .05 + top * (.42 * d / De + .58 * (max(0, d) / De) ** 1.75); lift = .55
+    near = p.far
+    for turn in (0, math.pi):
+        p.far = near or turn > 0            # Nobody comes to its back
+        with p.at(turn=turn): at = tiles(p, De, De - .02, curve, lambda d: We - d if d < cut else g + .5, lift, .54, 6, O + .1, rafter=.84, wood=red); hips(p, at, lambda d: We - d, cut, 1.15)
+    p.far = near
+    for s in (-1, 1):
+        with p.at(turn=s * math.pi / 2): tiles(p, We, cut + .35, curve, lambda d: De - d, lift, .54, 4, O + .1, rafter=.84, wood=red)
+        # The gable: laths, a thick edge along the curve
+        zg, yg = De - cut, curve(cut); xg = g + .02; m = 6; z = np.linspace(-zg, zg, m * 2 + 1); y = np.array([curve(De - abs(k)) - .08 for k in z]); q = np.array([np.stack([np.full(len(z), s * xg), y, z], 1), np.stack([np.full(len(z), s * xg), np.full(len(z), yg - .1), z], 1)]); p.grid(q, np.stack([np.repeat(z[None], 2, 0), np.repeat([[.1], [.9]], len(z), 1)], -1), p.look('plaster'), to=(s, 0, 0))
+        for k in (-1, 1): e = np.linspace(cut - .15, De, 3 if p.far else 6); [p.board((s * (g + .5), curve(a) - .12, k * (De - a)), (s * (g + .5), curve(b) - .12, k * (De - b)), .3, .09, (s, 0, 0), red, seg=1, ends=False) for a, b in zip(e[:-1], e[1:])]
+        if not p.far: [p.board((s * (xg + .04), yg, k), (s * (xg + .04), curve(De - abs(k)) - .1, k), .07, .06, (s, 0, 0), red, seg=1, skip='b', ends=False) for k in np.linspace(-zg * .7, zg * .7, 5)]; p.board((s * (xg + .05), yg + .1, -zg + .2), (s * (xg + .05), yg + .1, zg - .2), .22, .12, (s, 0, 0), red, skip='b')
+        if not p.far: p.pole([(s * (g + .3), curve(d) + .1, k * (De - d)) for k in (1,) for d in np.linspace(cut, De - .1, 5)], .1, 'tile', 6); p.pole([(s * (g + .3), curve(d) + .1, -(De - d)) for d in np.linspace(cut, De - .1, 5)], .1, 'tile', 6)
+    ridge(p, (-g - .6, curve(De) + .14, 0), (g + .6, curve(De) + .14, 0), 1.6, .16)
+    for s in (-1, 1): paper(p, (s * 1.85, E - .55, D + G - .3), .24, .62); p.far or p.pole([(s * 1.85, E - .1, D + G - .3), (s * 1.85, E + .5, D + G - .3)], .008, 'black', 4, caps=False)
+    p.block((W + G + .8, 3.4, D + G + .8), (0, B - 3.4, 0)); p.block((4.7, 3., 1.8), (0, -3., 6.9)); p.block((W, 1.6, D), (0, F + 1.6, 0))
+
+# ---------------------------------------------------------------- Beside the road of the Japan Expedition: fitted stones, moss, ferns, ivy
+
+def cells(seeds, reach, v0, v1, k):
+    """The part of the wall that is nearer to this seed than to any other, as a ring of corners"""
+    c = seeds[k]; q = [c + V(*d) * reach for d in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    cuts = [((s + c) / 2, unit(s - c)) for i, s in enumerate(seeds) if i != k and np.linalg.norm(s - c) < reach * 2.2] + [(V(0, v0), V(0, -1)), (V(0, v1), V(0, 1))]
+    for m, n in cuts:
+        out = []
+        for a, b in zip(q, q[1:] + q[:1]):
+            da, db = (a - m) @ n, (b - m) @ n
+            if da <= 0: out.append(a)
+            if (da < 0) != (db < 0) and abs(da - db) > 1e-9: out.append(a + (b - a) * da / (da - db))
+        q = out
+        if len(q) < 3: return None
+    # Corners closer than this are one
+    ring = [q[0]]
+    for b in q[1:]:
+        if np.linalg.norm(b - ring[-1]) > reach * .11: ring.append(b)
+    if len(ring) > 3 and np.linalg.norm(ring[0] - ring[-1]) < reach * .11: ring.pop()
+    return np.array(ring) if len(ring) > 2 else None
+
+def rows_of(r, u0, u1, v0, v1, wide, tall, skip=.12):
+    """Seeds of a wall in uneven courses"""
+    n = max(1, round((v1 - v0) / tall)); out = []
+    for j in range(n):
+        u = u0 + r.uniform(0, wide)
+        while u < u1:
+            if r.random() > skip: out.append((u, v0 + (v1 - v0) * (j + .5 + r.uniform(-.27, .27)) / n))
+            u += wide * r.uniform(.68, 1.35)
+    return out
+
+def fitted(p, seeds, own, put, v0, v1, reach, green, joint=.012, bulge=.12, stuff='stones', move=None, round_=True, top=0., deep=.07):
+    """Stones cut to fit, each with a round edge and a face of its own. put(u, v, out) is a point of the wall, green(u, v) how much grows there,
+    top: how far back those of the highest course reach"""
+    r = p.r; seeds = np.array(seeds, float); leaf = linear('#7a8629'); old = linear('#3d4722'); bed = (v1 - v0)
+    for k in own:
+        s = np.random.default_rng(int(abs(seeds[k][1] * 9973) + (seeds[k][0] % 4) * 7919)); high_ = v1 + s.uniform(-.1, .1) * (top > 0); q = cells(seeds, reach, v0, high_, k)
+        if q is None: continue
+        if move is not None: q = move(q)
+        c = q.mean(0); q = c + (q - c) * (1 - joint / np.linalg.norm(q - c, axis=1))[:, None]
+        # Corners go off, long edges get a point of their own
+        if round_:
+            e = []
+            for a, b in zip(q, np.roll(q, -1, 0)): long = np.linalg.norm(b - a); cut = min(.3, .06 / long) if long < .3 else .2; e += [a + (b - a) * cut, b + (a - b) * cut]
+            q = np.array(e)
+        c = q.mean(0); d = q - c; n = len(q); way = d / np.linalg.norm(d, axis=1)[:, None]; high = bulge * s.uniform(.65, 1.3); tip = s.uniform(-.22, .22, 2); lean = lambda w: w @ tip * high * 2.2; f = s.uniform(-1, 1, (3, 2)) * 5; g_ = s.uniform(0, 6, 3); lump = lambda w: high * .16 * (np.sin(w @ f[0] * 1.7 + g_[0]) + np.sin(w @ f[1] * 1.7 + g_[1]))
+        back = deep + top * smooth(high_ - .16, high_ - .02, q[:, 1]) if top else np.full(n, deep); off = d * .97; mid = d * .74; core = d * .36
+        rings = [(c + d - way * .012, -back), (c + d, np.full(n, high * .12)), (c + d * .9, high * .66 + lean(off) * .7 + lump(off) * .6), (c + mid * .92, high * .95 + lean(mid) + lump(mid)), (np.tile(c, (n, 1)), np.full(n, high * 1.08))]
+        if not round_: rings.pop(2)
+        close = lambda a: np.concatenate([a, a[:1]]); P = np.array([close(np.array([put(*w, o) for w, o in zip(a, b)])) for a, b in rings])
+        o = put(c[0], c[1], 1.) - put(c[0], c[1], 0.); ax = unit(put(c[0] + .1, c[1], 0.) - put(c[0], c[1], 0.)); ay = np.cross(o, ax); du, dv = np.gradient(np.concatenate([P[:, -2:-1], P, P[:, 1:2]], 1), axis=1)[:, 1:-1], np.gradient(P, axis=0); N = np.cross(du, dv); N *= np.sign(np.einsum('ijk,k->ij', N, o).sum()) or 1; N /= np.maximum(1e-9, np.linalg.norm(N, axis=2))[..., None]; N[-1] = unit(N[-2].mean(0) + o * .5)
+        look = p.look(stuff, spread=.22); at = np.array([close(a) for a, _ in rings]); size = max(.3, np.abs(d).max() * 2.1); uv = np.stack([(at[..., 0] - c[0]) * .42 / size * .7 + s.uniform(0, 3), np.clip((at[..., 1] - c[1]) / size + .5, .02, .98)], -1)
+        # Moss lies on what looks up, and comes down from there in tongues
+        tall = max(.1, d[:, 1].max()); local = (at[..., 1] - c[1]) / tall; wet = np.array([[green(*w) for w in row] for row in at]); tongue = .28 * np.sin(at[..., 0] * 17 + g_[2]) + .16 * np.sin(at[..., 0] * 31 + g_[0]); g = smooth(.75, 1.25, local + tongue + wet * 1.5 - .1 + N[..., 1] * .3); g[0] = np.maximum(g[0], .55); g = np.clip(g, 0, .96)[..., None]
+        grain = 1 + .13 * np.sin(at[..., 0] * 23 + at[..., 1] * 11 + g_[1]) + .09 * np.sin(at[..., 1] * 37 - at[..., 0] * 9); grain[:, -1] = grain[:, 0]; dry = look['c'] * (np.array([.4, .72, 1., 1.08, 1.1] if round_ else [.4, .8, 1.05, 1.1])[:, None] * grain)[..., None]; tone = np.clip(.45 + .5 * N[..., 1:2] + .25 * (grain[..., None] - 1) * 4, 0, 1)
+        p.grid(P, uv, dict(look, row='mud', c=(dry * (1 - g) + (leaf * tone + old * (1 - tone)) * s.uniform(.85, 1.15) * g).reshape(-1, 3)), N, cover=0)
+
+def cushion(p, c, size, out=(0, 1, 0), colour=None):
+    """Moss, soft and low, that lies on something"""
+    r = p.r; o = unit(np.asarray(out, float)); a = unit(np.cross(o, V(.2, .3, 1.) if abs(o[2]) < .8 else V(1, .1, 0))); b = np.cross(o, a); m = 5 if p.far else 8; ang = np.linspace(0, 2 * np.pi, m + 1); wob = 1 + r.uniform(-.3, .3, m + 1); wob[-1] = wob[0]; sx, sy, sz = size; c = np.asarray(c, float)
+    rings = [(1., -.15, .35), (.72, .55, .85), (0., .8, 1.)] if not p.far else [(1., -.1, .4), (0., .8, 1.)]; ca, sa = np.cos(ang) * wob, np.sin(ang) * wob; P = np.array([c + a * (ca * k * sx)[:, None] + b * (sa * k * sz)[:, None] + o * h * sy for k, h, _ in rings]); N = np.array([(a * ca[:, None] + b * sa[:, None]) * (1 - n) + o * n for _, _, n in rings])
+    look = p.look('moss', colour or ('#6d7728', '#626f27', '#788331', '#525f26')[r.integers(4)], spread=.14); shade = np.repeat([.55, .9, 1.12][:len(rings)] if not p.far else [.7, 1.05], m + 1)[:, None]; p.grid(P, np.stack([(P[..., 0] - c[0]) * .5 + r.uniform(0, 2), np.clip((P[..., 2] - c[2]) / max(size) * .4 + .5, 0, 1)], -1), dict(look, c=look['c'] * shade), N, cover=.0)
+
+def leaves(p, tri, N, colours):
+    """Loose leaves of one or two faces, seen from both sides"""
+    if not len(tri): return
+    tri, N, colours = np.asarray(tri, float), np.asarray(N, float), np.asarray(colours, float); look = p.look('leaf', spread=0); uv = np.tile(np.array([[0, .3], [.15, .5], [.3, .7]]), (len(tri), 1, 1)) + p.r.uniform(0, .2, (len(tri), 1, 1)); n3, c3 = np.repeat(N[:, None], 3, 1), np.repeat(colours[:, None], 3, 1)
+    p.soup(tri, n3, uv, look, 0, c3); p.soup(tri[:, ::-1], n3, uv[:, ::-1], look, 0, c3 * .85)
+
+def fern(p, c, size, n=6, way=None):
+    """Fronds that arch from one root. Each is a rib with leaves that get shorter towards its tip"""
+    r = p.r; T, N, C = [], [], []; base = linear(('#7d9c38', '#8dab42', '#6d8d34')[r.integers(3)]) * 1.6; c = np.asarray(c, float); pairs = 2 if p.far else 5; n = max(3, n // 2) if p.far else n
+    for i in range(n):
+        a = i / n * 2 * np.pi + r.uniform(-.4, .4) if way is None else way + r.uniform(-1.25, 1.25); d = V(math.cos(a), 0, math.sin(a)); s = V(-d[2], 0, d[0]); long = size * r.uniform(.75, 1.2); up = r.uniform(.95, 1.5); at = lambda t: c + d * long * t * (.65 + .35 * t) + V(0, long * (up * t - .85 * t * t), 0); tone = base * r.uniform(.75, 1.3)
+        for k in range(pairs):
+            t = .16 + .74 * k / pairs; w = long * .3 * math.sin(math.pi * min(1, t * .8 + .18)) + .01; h = long * .8 / pairs; root, tip = at(t), at(t + .8 / pairs * 1.1)
+            for e in (-1, 1): T.append([root, root + s * e * w + d * h * .55 - V(0, w * .18, 0), tip]); N.append(V(0, 1, 0) + d * .3 + s * e * .25); C.append(tone * (.7 + .6 * t))
+    leaves(p, T, N, C)
+
+def ivy(p, path, wide=.16, dense=9, size=.13, out=(0, 0, 1)):
+    """A runner with leaves of three points on both sides of it"""
+    r = p.r; q = np.asarray(path, float); o = np.asarray(out, float); step = np.linalg.norm(np.diff(q, axis=0), axis=1); long = np.concatenate([[0], np.cumsum(step)]); n = max(2, int(long[-1] * dense * (.3 if p.far else 1))); T, N, C = [], [], []; base = linear(('#5f8a2c', '#6f9a35', '#4d7428', '#86a83e')[r.integers(4)]) * 1.5; size = size * (1.9 if p.far else 1)
+    for t in np.linspace(0, long[-1], n):
+        c = np.array([np.interp(t, long, q[:, k]) for k in range(3)]) + V(r.uniform(-1, 1) * wide, r.uniform(-.05, .05), 0) + o * r.uniform(.02, .12); a = r.uniform(-.9, .9); d = V(math.sin(a), -math.cos(a), 0) + o * r.uniform(-.1, .45); s = unit(np.cross(d, o)); k = size * r.uniform(.6, 1.3); tone = base * r.uniform(.65, 1.4); n_ = unit(o + V(r.uniform(-.4, .4), r.uniform(.1, .8), 0))
+        T += [[c - d * k * .35, c + s * k * .62 + d * k * .1, c + d * k], [c - d * k * .35, c + d * k, c - s * k * .62 + d * k * .1]]; N += [n_ + s * .25, n_ - s * .25]; C += [tone, tone * .86]
+    leaves(p, T, N, C)
+
+def roadwall(p, kind):
+    """Four metres of a wall without mortar, 1.9 high, of boulders cut to fit. Those at both ends are the same in all kinds, so that any fits to any other"""
+    H, L, lean = 1.9, 4., .15; r = np.random.default_rng(40 + kind); put = lambda u, v, o: V(u, v, -.16 - lean * v + o)
+    seam = [(.1, -.08), (-.16, .4), (.2, .84), (-.14, 1.3), (.16, 1.74)]; seeds = []; 
+    for _ in range(400):            # Not two of them too close
+        s = (r.uniform(-1.62, 1.62), r.uniform(-.2, H - .1))
+        if all(math.hypot((s[0] - a) / 1.15, s[1] - b) > .47 for a, b in seeds + [(u - 2 + 4 * k, v) for u, v in seam for k in (0, 1)]): seeds.append(s)
+    own = list(range(len(seeds))); seeds += [(u + L / 2, v) for u, v in seam] + [(u - L / 2, v) for u, v in seam]; own += [i for i in range(len(own), len(seeds)) if -L / 2 <= seeds[i][0] < L / 2]
+    a, b = r.uniform(0, 6, 2); wave = lambda u: .5 + .5 * math.sin(u * math.pi / 2 * (1 + kind % 2) + a) * math.cos(u * math.pi + b); green = lambda u, v: .62 * max(0, v / H) ** 3 + .42 * (wave(u) - .5) + .3 * max(0, .3 - v)
+    zf = -.16 - lean * H; bump = lambda u: .05 * math.sin(u * math.pi * 1.5) + .03 * math.cos(u * math.pi * 3)
+    if p.far:
+        us, vs = np.linspace(-L / 2, L / 2, 13), np.array([H - .02, H - .3, 1.05, .5, -.3]); k = np.random.default_rng(3); q = np.array([[put(u, v, .0 + .12 * ((i + j) % 2)) for i, u in enumerate(us)] for j, v in enumerate(vs)]); look = p.look('stone', '#8b877a'); g = np.array([[min(.9, smooth(.3, .75, green(u, v) + .2 * ((i * 7 + j * 3) % 5) / 5)) for i, u in enumerate(us)] for j, v in enumerate(vs)])[..., None]; tone = np.array([[.75 + .4 * ((i * 5 + j * 3) % 4) / 4 for i in range(len(us))] for j in range(len(vs))])[..., None]
+        p.grid(q, np.stack(np.broadcast_arrays(us[None], np.linspace(.02, .98, 5)[:, None]), -1), dict(look, c=(tone * (look['c'] * (1 - g) + linear('#66722a') * g)).reshape(-1, 3)), to=(0, 0, 1), cover=0)
+    else:
+        q = np.array([[put(u, v, -.06) for u in np.linspace(-L / 2, L / 2, 9)] for v in (H - .12, 1., -.3)]); p.grid(q, np.stack(np.broadcast_arrays(np.linspace(0, 4, 9)[None], np.array([0, .5, 1])[:, None]), -1), p.look('moss', '#34381d'), to=(0, 0, 1), cover=0); fitted(p, seeds, own, put, -.3, H, .95, green, top=.42)
+    # Behind the highest stones: earth under moss, and ferns
+    us = np.linspace(-L / 2, L / 2, 5 if p.far else 9); q = np.array([[(u, H + h + bump(u) * k, zf + z) for u in us] for z, h, k in ((-.95, .1, .3), (-.6, .1, 1), (-.28, .0, 1), (-.02 if p.far else -.16, -.1 if p.far else -.34, .6))]); look = p.look('moss', '#5b6626'); p.grid(q, np.stack([q[..., 0], np.repeat([[.05], [.4], [.7], [.95]], len(us), 1)], -1), dict(look, c=look['c'] * np.repeat([.8, 1.1, 1.05, .6], len(us))[:, None] * (1 + r.uniform(-.2, .2, (len(us) * 4, 1)))), to=(0, 1, .4), cover=0)
+    for i in range(3 if p.far else 7): u = -L / 2 + L * (i + r.uniform(.2, .8)) / (3 if p.far else 7); s = r.uniform(.14, .26) * (1.6 if p.far else 1); cushion(p, (u, H + bump(u) + r.uniform(-.02, .05), zf - r.uniform(.12, .35)), (s, s * .4, s * .9), (0, 1, .3))
+    if not p.far:
+        for i in range(4): u = r.uniform(-1.8, 1.8); fern(p, (u, H + .02, zf - r.uniform(.15, .5)), r.uniform(.35, .55), 6)
+        for i in range(3): u = r.uniform(-1.7, 1.7); fern(p, put(u, r.uniform(.35, 1.4), .0), r.uniform(.22, .34), 4, way=math.pi / 2)
+        for i in range(2): u = r.uniform(-1.75, 1.75); fern(p, (u, -.02, .02), r.uniform(.26, .36), 4, way=math.pi / 2)
+def japan_wall_a(p): roadwall(p, 0)
+def japan_wall_b(p): roadwall(p, 1)
+def japan_wall_c(p): roadwall(p, 2)
+
+def roadrail(p, kind):
+    """Four metres of a rail: a post of stone at the left end and one in the middle, old beams between them. The next piece brings the next post"""
+    r = p.r; z = -.2; H = 1.02
+    for i, x in enumerate((-2., 0.)):
+        w = .33 + r.uniform(-.015, .015); h = H + r.uniform(-.05, .04); lean = r.uniform(-.018, .018)
+        with p.at(x, 0, z, turn=r.uniform(-.05, .05), roll=lean):
+            c = p.look('rock', '#7f7b70')
+            for y0, y1, a, b in ((-.5, .42, w * 1.04, w), (.42, h, w, w * .97)): p.board((0, y0, 0), (0, y1, 0), a, a, (0, 0, 1), 'rock', look=c, taper=b / a, chamfer=.035, seg=2, skip='', ends=False)
+            # A cap of moss, thicker on one side, and what runs down from it
+            m = 3 if p.far else 5; e = np.linspace(-1, 1, m); k = w / 2 + .035; q = np.array([[(a * k, h + .1 - .075 * max(abs(a), abs(b)) ** 3 + r.uniform(-.012, .018), b * k) for a in e] for b in e]); look = p.look('moss', '#74842d'); p.grid(q, np.stack([q[..., 0] * 1.2, q[..., 2] * 1.5 + .5], -1), look, to=(0, 1, 0), cover=0)
+            for t in range(4):
+                with p.at(turn=t * math.pi / 2): d = [r.uniform(.05, .2) for _ in e]; d[-1] = d[0] = .09; q = np.array([[(a * k, h + .025, k) for a in e], [(a * (k + .012), h - .02 - f * .45, k + .015) for a, f in zip(e, d)], [(a * (k - .025), h - f, k - .03) for a, f in zip(e, d)]]); p.grid(q, np.stack([q[..., 0], np.repeat([[.1], [.5], [.9]], m, 1)], -1), dict(look, c=look['c'] * np.repeat([1., .85, .55], m)[:, None]), to=(0, .1, 1), cover=0)
+            for j in range(0 if p.far else 4): a = r.integers(4) * math.pi / 2; s = r.uniform(.05, .1); cushion(p, V(math.cos(a), 0, math.sin(a)) * (w / 2) + V(0, r.uniform(-.0, .7), 0), (s, s * .4, s * 1.3), (math.cos(a), .1, math.sin(a)))
+    tone = ('#81725f', '#776a59')[kind]; new = kind == 1
+    for i, x in enumerate((-2., 0.)):
+        for y, w, t in ((.76, .2, .17), (.34, .15, .12)):
+            sag = r.uniform(.0, .03) + (.05 if new and i and y < .5 else 0); p.board((x + .1, y + r.uniform(-.015, .015), z), (x + 1.92, y + r.uniform(-.015, .015), z), t, w, (0, 1, 0), 'grey', colour=tone if y > .5 else '#6d604f', seg=4, chamfer=.022, rough=.006, bend=sag, ends=False)
+        # A short post of timber halfway, let into the beams
+        p.board((x + 1., -.3, z), (x + 1., .7, z), .13, .13, (0, 0, 1), 'grey', colour='#5f5243', chamfer=.015, seg=1, ends=False)
+        if p.far: cushion(p, (x + r.uniform(.4, 1.5), .85, z), (.35, .035, .09)); continue
+        for j in range(5): s = r.uniform(.07, .2); cushion(p, (x + r.uniform(.25, 1.75), .853 - .01, z + r.uniform(-.03, .03)), (.075, r.uniform(.025, .05), s), (0, 1, 0))
+        [p.pole([(x + s * .1 + 1., .76 + k, z + .08), (x + s * .1 + 1., .76 + k, z + .1)], .016, 'rusty', 5) for s in (-.35, .35) for k in (-.04,)]
+    for i in range(0 if p.far else 6): fern(p, (r.uniform(-1.8, 1.8), -.02, z + r.uniform(-.12, .16)), r.uniform(.22, .42), 5)
+def japan_rail_a(p): roadrail(p, 0)
+def japan_rail_b(p): roadrail(p, 1)
+
+def lampbox(p, y0, y1, w, bars=(2, 3), frame=.045, stuff='rock', colour='#8f8871'):
+    """The box for the fire: four posts of stone with a sill and a head, paper behind a cross of wood, light"""
+    h = y1 - y0; k = w - frame * .55
+    for t in range(4):
+        with p.at(turn=t * math.pi / 2):
+            p.quad((-w + .02, y1, w - .035), (w - .02, y1, w - .035), (w - .02, y0, w - .035), (-w + .02, y0, w - .035), 'paper', light=1., colour='#ffb75e'); p.board((k, y0, k), (k, y1, k), frame, frame, (0, 0, 1), stuff, colour=colour, seg=1, ends=False)
+            if p.far: continue
+            for y in (y0 + frame * .35, y1 - frame * .35): p.board((-k, y, k), (k, y, k), frame * .7, frame * .9, (0, 0, 1), stuff, colour=colour, seg=1, ends=False)
+            [p.board((-w + 2 * w * i / (bars[0] + 1), y0, w - .03), (-w + 2 * w * i / (bars[0] + 1), y1, w - .03), .017, .018, (0, 0, 1), 'dark', seg=1, skip='b', ends=False) for i in range(1, bars[0] + 1)]; [p.board((-k, y0 + h * i / bars[1], w - .03), (k, y0 + h * i / bars[1], w - .03), .015, .016, (0, 0, 1), 'dark', seg=1, skip='b', ends=False) for i in range(1, bars[1])]
+
+def lampcap(p, y, w, high, up=.045, s='#8f8871'):
+    """The stone roof: broad slopes, corners that rise, a rim as thick as a hand, moss on it. A collar and a ball on top"""
+    r = p.r; m = 2 if p.far else 8; e = np.linspace(-1, 1, m + 1); prof = [(0., 1.), (.16, .86), (.52, .52), (1., .2)] if not p.far else [(0., 1.), (1., .2)]; rock = p.look('rock', s); green, old = linear('#7b872a'), linear('#48522a')
+    for t in range(4):
+        with p.at(turn=t * math.pi / 2):
+            lift = lambda q, f: up * abs(q) ** 3 * f ** 2; g = np.clip(np.array([[(.3, .75, 1., .7)[i if not p.far else 2 * i] + .42 * math.sin(q * 5 + i * 2 + t) + .3 * math.sin(q * 13 + t * 2 + i) for q in e] for i in range(len(prof))]), 0, .95)[..., None]; g[:, 0] = g[:, -1] = .5; thick = np.repeat([0., .012, .02, .0][:len(prof)] if not p.far else [0, 0], m + 1).reshape(len(prof), -1) * g[..., 0]
+            top = np.array([[(q * w * f, y + high * a + lift(q, f) + thick[i, j], w * f) for j, q in enumerate(e)] for i, (a, f) in enumerate(prof)]); tone = r.uniform(.75, 1.2, (len(prof), m + 1, 1)); tone[:, 0] = tone[:, -1] = 1
+            p.grid(top, np.stack([top[..., 0], np.repeat(np.linspace(.95, .05, len(prof))[:, None], m + 1, 1)], -1), dict(rock, row='mud', c=(rock['c'] * (1 - g) + (green * .7 + old * .3) * tone * g).reshape(-1, 3)), to=(0, 1, 1), cover=0)
+            d = V(0, w * .17, 0); q = np.array([top[0], (top[0] - d * .55) * (1.012, 1, 1.012), (top[0] - d) * (.95, 1, .95)]); q = q if not p.far else q[[0, 2]]; p.grid(q, np.stack([q[..., 0], np.repeat(np.linspace(.2, .6, len(q))[:, None], m + 1, 1)], -1), dict(rock, c=rock['c'] * np.repeat(np.linspace(1.05, .75, len(q)), m + 1)[:, None]), to=(0, 0, 1)); q = np.array([q[-1], np.stack([e * w * .45, np.full(m + 1, y - w * .1), np.full(m + 1, w * .45)], 1)]); p.grid(q, np.stack([q[..., 0], np.repeat([[.2], [.8]], m + 1, 1)], -1), dict(rock, c=rock['c'] * .6), to=(0, -1, 0))
+    h = y + high; a = w * .19; ball_ = [(w * .16 + a * (1 - math.cos(k)), max(.02 * w, a * math.sin(k) * (1 if k < 2.2 else .92))) for k in np.linspace(.5, 2.8, 3 if p.far else 6)]; p.lathe((0, h - .03 * w, 0), [(0, w * .27), (w * .1, w * .28), (w * .16, w * .16)] + ball_ + [(ball_[-1][0] + w * .05, 0)], 'rock', 12, colour=s); p.far or [cushion(p, (math.cos(k) * w * .22, h + w * .06, math.sin(k) * w * .22), (w * .1, w * .05, w * .12)) for k in r.uniform(0, 6, 2)]
+
+def japan_toro(p):
+    """The large lamp of stone: a foot of two steps, a shaft that gets thinner, a table, the box for the fire and the cap"""
+    r = p.r; s = '#958d75'; bd = lambda y0, y1, a, b, ch=.03, seg=1, ends=True: p.board((0, y0, 0), (0, y1, 0), a * 2, a * 2, (0, 0, 1), 'rock', colour=s, taper=b / a, chamfer=ch, seg=seg, skip='', ends=ends)
+    bd(-.45, .2, .39, .375, .05, 2); bd(.2, .33, .29, .27, .03); bd(.33, .88, .2, .15, .03, 3, False); bd(.88, .97, .16, .27, .02); bd(.97, 1.08, .29, .285, .03); lampbox(p, 1.08, 1.4, .2, (1, 2), .06, colour=s); lampcap(p, 1.465, .44, .2, s=s)
+    for i in range(0 if p.far else 9): a = r.integers(4) * math.pi / 2; d, e = V(math.cos(a), 0, math.sin(a)), V(-math.sin(a), 0, math.cos(a)); k = r.uniform(.07, .13); cushion(p, d * .335 + e * r.uniform(-.28, .28) + V(0, .2, 0), (k * .7, k * .32, k * 1.3), d * .3 + V(0, 1, 0))
+    p.far or (fern(p, (.36, .0, .3), .3, 5), fern(p, (-.4, .0, .28), .26, 5)); p.block((.37, .95, .37), (0, .95, 0))
+
+def japan_toro_small(p):
+    """The low one for the edge of the road, on a short leg"""
+    s = '#8f8871'; bd = lambda y0, y1, a, b, ch=.015: p.board((0, y0, 0), (0, y1, 0), a * 2, a * 2, (0, 0, 1), 'rock', colour=s, taper=b / a, chamfer=ch, seg=1, skip='')
+    bd(-.35, .1, .2, .19, .03); bd(.1, .33, .12, .09); bd(.33, .38, .095, .165); bd(.38, .43, .172, .17, .012); lampbox(p, .43, .62, .122, (1, 2), .038, colour=s); lampcap(p, .66, .27, .11, .03, s)
+    for i in range(0 if p.far else 4): a = p.r.integers(4) * math.pi / 2; d, e = V(math.cos(a), 0, math.sin(a)), V(-math.sin(a), 0, math.cos(a)); k = p.r.uniform(.04, .07); cushion(p, d * .15 + e * p.r.uniform(-.15, .15) + V(0, .1, 0), (k * .7, k * .35, k * 1.3), d * .3 + V(0, 1, 0))
+    p.far or fern(p, (.2, 0, .14), .2, 5); p.block((.2, .45, .2), (0, .45, 0))
+
+def japan_shrine(p):
+    """A small wooden shrine beside the way: on a base of stone, two steps, a rail, a rope of straw with strips of paper, a roof that sweeps down in front"""
+    B, F, E = .42, .62, 1.62; w, d = .5, .42; tone = '#8a5c38'; pale = '#a06f45'; r = p.r
+    # Fitted stones below, a slab on them
+    for t, long, deep in ((0, .92, .78), (math.pi / 2, .78, .92), (-math.pi / 2, .78, .92), (math.pi, .92, .78)):
+        with p.at(turn=t):
+            if p.far or t == math.pi: p.quad((-long, B, deep), (long, B, deep), (long, -.6, deep), (-long, -.6, deep), 'stone')
+            else: s = rows_of(r, -long + .2, long - .1, -.35, B, .5, .4, 0); fitted(p, s, range(len(s)), lambda u, v, o: V(np.clip(u, -long, long), v, deep - .05 + o * .5), -.35, B - .01, .6, lambda u, v: .25 * v, round_=False)
+    p.board((-.98, B + .03, 0), (.98, B + .03, 0), 1.68, .1, (0, 1, 0), 'rock', colour='#8f8b7c', seg=3, chamfer=.02, rough=.008)
+    for i in range(3): y = B - .02 - i * .17; p.board((-.42 - .05 * i, y - .06, .98 + i * .3), (.42 + .05 * i, y - .06, .98 + i * .3), .36, .2, (0, 1, 0), 'rock', colour='#8c8778', chamfer=.03, seg=2, rough=.012); p.far or cushion(p, ((-1) ** i * (.3 + .05 * i), y + .035, 1.05 + i * .3), (.12, .03, .1))
+    # The floor on short legs, posts, walls of boards, two doors of laths
+    for x in (-w, w):
+        for z in (-d, d): p.board((x, B + .06, z), (x, E, z), .085, .085, (0, 0, 1), 'board', colour=tone, chamfer=.012, seg=1, ends=False)
+        p.board((x * 1.25, E - .02, -d - .15), (x * 1.25, E - .02, d + .42), .08, .07, (0, 1, 0), 'board', colour=tone, seg=1); p.board((x, B + .06, d + .34), (x, E - .04, d + .34), .075, .075, (0, 0, 1), 'board', colour=pale, chamfer=.01, seg=1, ends=False); p.quad((x, E, np.sign(x) * d), (x, E, -np.sign(x) * d), (x, F, -np.sign(x) * d), (x, F, np.sign(x) * d), 'board', colour=tone, seg=(2, 1))
+    p.board((-w - .2, F - .03, .16), (w + .2, F - .03, .16), 1.25, .06, (0, 1, 0), 'board', colour=pale, seg=2); p.quad((w, E, -d), (-w, E, -d), (-w, F, -d), (w, F, -d), 'board', colour=tone); p.quad((-w, E, d - .06), (w, E, d - .06), (w, F, d - .06), (-w, F, d - .06), 'dark')
+    for z, y, t in ((d, E - .06, .11), (d, F + .04, .07), (d + .34, E - .08, .1)): p.board((-w - .13, y, z), (w + .13, y, z), t, .07, (0, 0, 1), 'board', colour=pale, seg=1)
+    if not p.far:
+        for s in (-1, 1): [p.board((s * (.03 + .4 * k), F + .07, d - .03), (s * (.03 + .4 * k), E - .12, d - .03), .04, .035, (0, 0, 1), 'board', colour=pale, seg=1, ends=False) for k in (0, 1)]; [p.board((s * (.03 + .08 * k), F + .35, d - .035), (s * (.03 + .08 * k), E - .12, d - .035), .014, .02, (0, 0, 1), 'board', colour=pale, seg=1, skip='b', ends=False) for k in (1, 2, 3, 4)]; p.board((s * .02, F + .33, d - .028), (s * .44, F + .33, d - .028), .035, .03, (0, 0, 1), 'board', colour=pale, seg=1, ends=False); p.quad((min(s * .05, s * .42), F + .3, d - .04), (max(s * .05, s * .42), F + .3, d - .04), (max(s * .05, s * .42), F + .08, d - .04), (min(s * .05, s * .42), F + .08, d - .04), 'board', colour=tone)
+        p.lathe((0, F + .62, d - .01), [(0, .03), (.012, .028), (.014, 0)], 'brass', 8, axis=(0, 0, 1))
+    # The rail around the floor, open in the middle
+    for s in (-1, 1):
+        for a, b, at in (((s * .3, .76), (s * .68, .76), (0, .5, 1)), ((s * .68, .76), (s * .68, -.3), (.5, 1))):
+            [p.board((a[0], F + y, a[1]), (b[0], F + y, b[1]), .035, .035, (0, 1, 0), 'board', colour=pale, seg=1) for y in ((.12, .24) if not p.far else (.2,))]
+            if not p.far: [p.board((a[0] + (b[0] - a[0]) * k, F, a[1] + (b[1] - a[1]) * k), (a[0] + (b[0] - a[0]) * k, F + .3, a[1] + (b[1] - a[1]) * k), .04, .04, (0, 0, 1), 'board', colour=pale, seg=1) for k in at]
+    # The rope and its strips
+    n = 4 if p.far else 12; x = np.linspace(-w, w, n + 1); at = np.stack([x, E - .16 - .13 * (1 - (x / w) ** 2), np.full(n + 1, d + .4)], 1); p.pole(at, .018 + .03 * (1 - np.abs(x / w)) ** .7, 'rope', 7, colour='#c9ac6c')
+    for i in range(0 if p.far else 4):
+        x0 = (-.33, -.12, .12, .33)[i]; y0 = E - .18 - .13 * (1 - (x0 / w) ** 2)
+        for k in range(3): e = .028 * (-1) ** k; q = [(x0 + e - .03, y0 - .07 * k, d + .43 + .01 * k), (x0 + e + .03, y0 - .07 * k, d + .43 + .01 * k), (x0 + e + .03, y0 - .07 * k - .085, d + .435 + .01 * k), (x0 + e - .03, y0 - .07 * k - .085, d + .435 + .01 * k)]; p.quad(*q, 'white', colour='#eee9da'); p.quad(q[1], q[0], q[3], q[2], 'white', colour='#cfcabb')
+    p.far or [p.pole([(q, E - .3, d + .4), (q, E - .5, d + .41)], [.012, .025], 'thatch', 5) for q in (-.23, 0., .23)]
+    # The roof: rows of shingles over a curve, thick at the edges
+    X = .98; curve = lambda t: (V(0, E + .64 - .56 * t ** .72 - .06 * t + .08 * t ** 3, -.02 + 1.22 * t)); back = lambda t: V(0, E + .64 - .56 * t ** .85, -.02 - .82 * t); wide = lambda t: X + .06 * t
+    for f, rows in ((curve, 7), (back, 5)):
+        rows = 2 if p.far else rows; s = np.linspace(0, 1, rows + 1); side = 1 if f is curve else -1; m = 2 if p.far else 6
+        for a, b in zip(s[:-1], s[1:]):
+            u = np.linspace(-1, 1, m + 1); sweep = lambda t: .07 * np.abs(u) ** 3 * (.4 + .6 * t); A, C = f(a), f(b); n_ = unit(V(0, abs(C[2] - A[2]), side * (A[1] - C[1]))); q = np.array([np.stack([u * wide(a), A[1] + sweep(a) + n_[1] * .012, np.full(m + 1, A[2]) + n_[2] * .012], 1), np.stack([u * wide(b), C[1] + sweep(b) + n_[1] * .042, np.full(m + 1, C[2]) + n_[2] * .042], 1), np.stack([u * wide(b), C[1] + sweep(b), np.full(m + 1, C[2])], 1)]); look = p.look('shake', '#55504a', spread=.12); g = np.clip(r.uniform(-.5, .6, (3, m + 1)), 0, 1)[..., None]; g[2] = 0
+            p.grid(q[:2], np.stack([q[:2, :, 0] + a * 3, np.repeat([[.05], [.95]], m + 1, 1)], -1), dict(look, c=(look['c'] * (1 - g[:2]) + linear('#66742e') * g[:2]).reshape(-1, 3)), to=n_); p.grid(q[1:], np.stack([q[1:, :, 0], np.repeat([[.4], [.6]], m + 1, 1)], -1), dict(look, c=look['c'] * .55), to=(0, -.2, side))
+        e = np.linspace(0, 1, 3 if p.far else 6); pts = [f(k) for k in e]
+        for x in (-1, 1): [p.board(a + V(x * wide(k) * .97, -.045 + .07, 0), b + V(x * wide(k) * .97, -.045 + .07, 0), .11, .05, (x, 0, 0), 'board', colour=pale, seg=1) for a, b, k in zip(pts[:-1], pts[1:], e)]
+        under = np.array([np.stack([np.linspace(-X, X, 2), np.full(2, f(k)[1] - .03), np.full(2, f(k)[2])], 1) for k in e]); p.grid(under, np.stack([under[..., 0], np.repeat(e[:, None], 2, 1)], -1), p.look('board', tone), to=(0, -1, 0))
+        if not p.far: [p.board(V(x, -.055, 0) + f(.45), V(x, -.055, 0) + f(.98), .035, .04, (0, 1, 0), 'board', colour=pale, seg=1) for x in np.linspace(-.8, .8, 7)]
+    for x in (-1, 1): p.soup(np.array([[(x * w, E + .56, 0), (x * w, E, d), (x * w, E, -d)]])[:, ::x], np.tile(V(x, 0, 0), (1, 3, 1)), np.array([[[.5, 0], [0, 1], [1, 1]]]), p.look('board', tone))
+    p.board((-X - .05, E + .7, -.02), (X + .05, E + .7, -.02), .2, .09, (0, 1, 0), 'dark', colour='#4a443e', seg=1 if p.far else 4, chamfer=.02); p.board((-X - .1, E + .77, -.02), (X + .1, E + .77, -.02), .11, .07, (0, 1, 0), 'dark', colour='#3f3a35', seg=1 if p.far else 4, chamfer=.015)
+    p.block((.9, .5, .78), (0, 0, 0)); p.block((.6, .95, .5), (0, 1.4, .05))
+
+def japan_torii(p):
+    """A small gate of timber on feet of stone: two posts that lean to each other, a beam through them, two on top whose ends rise, a rope of straw"""
+    r = p.r; red = '#9c4028'; H = 2.9
+    for s in (-1, 1):
+        p.board((s * 1.42, -.45, 0), (s * 1.42, .16, 0), .46, .46, (0, 0, 1), 'rock', colour='#8f8b7c', chamfer=.05, taper=.86, seg=1, skip=''); p.pole([(s * 1.42, .12, 0), (s * 1.36, 1.5, 0), (s * 1.3, H, 0)], [.135, .125, .115], 'cinnabar', 10, caps=False, colour=red); p.lathe((s * 1.42, .15, 0), [(0, .155), (.3, .148), (.31, .135)], 'black', 10); p.lathe((s * 1.3, H - .06, 0), [(0, .15), (.09, .17), (.1, .1)], 'black', 10)
+        p.far or [cushion(p, (s * 1.42 + r.uniform(-.17, .17), .15, r.choice((-1, 1)) * r.uniform(.14, .2)), (.1, .04, .07)) for _ in range(3)]
+        p.far or fern(p, (s * 1.75, 0, r.uniform(-.1, .25)), .26, 5)
+    p.board((-1.78, 2.28, 0), (1.78, 2.28, 0), .24, .13, (0, 0, 1), 'cinnabar', colour=red, seg=3, chamfer=.015); p.board((0, 2.38, 0), (0, H + .02, 0), .2, .1, (0, 0, 1), 'cinnabar', colour=red, seg=1); [p.board((s * 1.34 + k * .19 - .03, 2.44, 0), (s * 1.34 + k * .19 + .03, 2.44, 0), .1, .18, (0, 1, 0), 'cinnabar', colour=red, seg=1) for s in (-1, 1) for k in (-1, 1)] if not p.far else None
+    # The two beams on top follow one curve
+    x = np.linspace(-1, 1, 5 if p.far else 11); rise = lambda q: .2 * abs(q) ** 2.4
+    for y, long, h, w, stuff, c in ((H + .04, 1.95, .2, .2, 'cinnabar', red), (H + .24, 2.12, .13, .26, 'dark', '#3d3833'), (H + .37, 2.16, .05, .36, 'dark', '#35312d')):
+        for a, b in zip(x[:-1], x[1:]): p.board((a * long, y + rise(a) + h / 2 - .1, 0), (b * long, y + rise(b) + h / 2 - .1, 0), w, h, (0, 1, 0), stuff, colour=c, seg=1, ends=abs(a) == 1 or abs(b) == 1)
+    n = 5 if p.far else 14; q = np.linspace(-1.28, 1.28, n + 1); drop = lambda k: 2.12 - .2 * (1 - (k / 1.28) ** 2); p.pole([(k, drop(k), .13) for k in q], .022 + .035 * (1 - np.abs(q / 1.28)) ** .7, 'rope', 8, colour='#c9ac6c')
+    for x0 in () if p.far else (-.78, -.26, .26, .78):
+        for k in range(3): e = .035 * (-1) ** k; y0 = drop(x0) - .03 - .1 * k; z = .16 + .01 * k; c = [(x0 + e - .045, y0, z), (x0 + e + .045, y0, z), (x0 + e + .045, y0 - .115, z + .005), (x0 + e - .045, y0 - .115, z + .005)]; p.quad(*c, 'white', colour='#eee9da'); p.quad(c[1], c[0], c[3], c[2], 'white', colour='#cfcabb')
+    [p.block((.16, 1.5, .16), (s * 1.37, 1.4, 0)) for s in (-1, 1)]
+
+def stonelamp(p, k=1., deep=.5):
+    """Cut from granite, moss on its cap. A light behind bars of wood"""
+    b = lambda y0, y1, w0, w1, stuff='rock', ch=.03: p.board((0, y0 * k, 0), (0, y1 * k, 0), w0 * k, w0 * k, (0, 0, 1), stuff, taper=w1 / w0, chamfer=0 if p.far else ch * k, seg=1, skip='')
+    b(-deep / k, .12, .72, .68); b(.12, .26, .54, .44); b(.26, .86, .27, .22); b(.86, .95, .3, .52); b(.95, 1.02, .56, .56)
+    p.box((0, 1.17 * k, 0), (.31 * k, .29 * k, .31 * k), 'glow', light=1., colour='#ffbb66')
+    for t in range(4):
+        with p.at(turn=t * math.pi / 2):
+            p.board((.17 * k, 1.02 * k, .17 * k), (.17 * k, 1.33 * k, .17 * k), .075 * k, .075 * k, (0, 0, 1), 'rock', seg=1, ends=False)
+            if not p.far: [p.board((x * k, 1.02 * k, .165 * k), (x * k, 1.33 * k, .165 * k), .016 * k, .02 * k, (0, 0, 1), 'dark', seg=1, skip='b', ends=False) for x in (-.05, .05)]; p.board((-.15 * k, 1.17 * k, .165 * k), (.15 * k, 1.17 * k, .165 * k), .016 * k, .02 * k, (0, 0, 1), 'dark', seg=1, skip='b', ends=False)
+            # The cap: hollow slopes, corners that rise
+            m = 2 if p.far else 4; rows = [(1.56, .07, 0), (1.45, .18, 0), (1.37, .4, .05)] if not p.far else [(1.56, .07, 0), (1.37, .4, .05)]; q = np.array([[(s * r * k, (y + up * abs(s) ** 2) * k, r * k) for s in np.linspace(-1, 1, m + 1)] for y, r, up in rows]); p.grid(q, np.stack([q[..., 0], np.repeat(np.linspace(.1, .9, len(rows))[:, None], m + 1, 1)], -1), p.look('rock'), to=(0, 1, 1)); e = q[-1]; p.grid([e, e * (1, 1, 1) - V(0, .07 * k, 0)], np.stack([np.repeat(e[None, :, 0], 2, 0), np.repeat([[.3], [.5]], m + 1, 1)], -1), p.look('rock'), to=(0, 0, 1)); p.quad((-.4 * k, 1.31 * k, .4 * k), (.4 * k, 1.31 * k, .4 * k), (.12 * k, 1.32 * k, .12 * k), (-.12 * k, 1.32 * k, .12 * k), 'rock')
+    p.lathe((0, 1.55 * k, 0), [(0, .09 * k), (.04 * k, .1 * k), (.07 * k, .06 * k), (.12 * k, .085 * k), (.19 * k, .05 * k), (.23 * k, 0)], 'rock', 8)
+
+def japan_lantern(p):
+    stonelamp(p)
+    if not p.far: [p.stone((x, .02, z), (s, s * .5, s), 'mossy', detail=1, cut=2) for x, z, s in ((.42, .3, .16), (-.4, .34, .13), (-.38, -.36, .18))]
+    p.block((.34, .9, .34), (0, .6, 0))
+
+def japan_lanternpost(p):
+    p.board((0, -.7, 0), (.02, 2.55, 0), .13, .13, (0, 0, 1), 'dark', chamfer=.015, seg=3); p.board((-.2, 2.32, 0), (.62, 2.32, 0), .08, .08, (0, 1, 0), 'dark', seg=1); p.board((.03, 1.95, 0), (.36, 2.28, 0), .06, .05, (0, 0, 1), 'dark', seg=1); p.stone((0, .02, 0), (.2, .14, .19), 'rock', detail=1 if not p.far else 0, cut=4)
+    for s in (-1, 1): p.board((-.32, 2.64, s * .13), (.8, 2.64, s * .13), .3, .03, (0, 1, s * .45), 'shake', seg=1)
+    p.pole([(-.34, 2.72, 0), (.82, 2.72, 0)], .03, 'dark', 5); paper(p, (.45, 1.98, 0), .16, .44); p.block((.1, 1.4, .1), (0, 1.2, 0))
+
+MOUTH = (4.4, 2.5, 3.2)                         # Half of the way through, the straight wall, the vault on it: as in Worlds/Bores.js
+def bore(p, brick=False):
+    """The end of a tunnel. Nothing stands in its opening"""
+    w, foot, up = MOUTH; n = 12 if p.far else 24; X, top, wide = 9.5, 9.5, .62 if not brick else .5; stuff = 'mason' if not brick else 'concrete'; ang = np.linspace(0, np.pi, n + 1); arc = lambda a, k=0.: V(math.cos(a) * (w + k), foot + math.sin(a) * (up + k), 0); r = p.r
+    # Inside, as far as the vault of the tunnel
+    q = np.array([[(w, -1., z), (w, foot * .5, z), *[tuple(arc(a) + V(0, 0, z)) for a in ang], (-w, foot * .5, z), (-w, -1., z)] for z in (0, -1.6)]); long = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q[0], axis=0), axis=1))]); p.grid(q, np.stack([np.repeat(long[None], 2, 0), np.repeat([[.05], [.95]], len(long), 1)], -1), p.look(stuff), to=None, normals=np.array([[(-1, 0, 0)] * 2 + [(-math.cos(a), -math.sin(a), 0) for a in ang] + [(1, 0, 0)] * 2] * 2))
+    # The wall: courses from the edge of the arch to the outer end. Wet below the gutter, green below the cap, brown below iron
+    inner = lambda y: w + wide * .9 if y < foot else ((w + wide * .9) * math.sqrt(max(0, 1 - ((y - foot) / (up + wide * .9)) ** 2))); crown = foot + up + wide * .9; end = lambda x: top - .35 - max(0, abs(x) - 6.9) * .42
+    holes = [(s * x, y) for s in (-1, 1) for x, y in ((6., 3.1), (8.1, 2.6), (7.1, 5.9))]
+    def tint(P, look):
+        c = np.tile(look['c'], (len(P), 1)); x, y = P[:, 0], P[:, 1]; wet = .5 + .5 * np.sin(x * 2.3 + np.sin(x * 5.1) * 1.2); green = smooth(1.6, .1, y + .5 * np.sin(x * 3)) * .55 + smooth(top - 3.2 + wet * 1.6, top - .4, y) * .6; c = c * (1 - green[:, None]) + linear('#4d5c30') * green[:, None]; soot = smooth(1.1, .1, np.abs(np.hypot(x / w, np.maximum(0, y - foot) / up) - 1) * 3) * smooth(3.6, 5.4, y) * .45; c *= 1 - soot[:, None]
+        for hx, hy in holes: k = np.exp(-((x - hx) / .22) ** 2) * smooth(hy + .05, hy - .1, y) * smooth(hy - 2.6, hy, y) * .75; c = c * (1 - k[:, None]) + linear('#7a4326') * k[:, None]
+        return dict(look, c=c)
+    high = 1.05 if not brick else 1.55; courses = max(1, round((top + 1.6) / high)); ys = np.linspace(-1.6, top - .35, courses + 1); ys[np.abs(ys - crown).argmin()] = crown
+    if p.far: ys = np.array([-1.6, foot, crown, top - .35])
+    for y0, y1 in zip(ys[:-1], ys[1:]):
+        look = p.look(stuff, spread=.09) if brick or p.far else p.look('stone', '#4a4838'); m = 1 if p.far or not brick else 3; yy = np.linspace(y1, y0, m + 1)
+        for s in (-1, 1):
+            cs = np.linspace(0, 1, 3 if p.far else 9 if not brick else 7); q = np.array([[(s * (inner(y) + (X - inner(y)) * k), min(y, end(inner(y) + (X - inner(y)) * k)), .02 * (k > 0) * (k < 1) * math.sin(k * 40 + y0 * 7) - (.1 if not brick and not p.far else 0)) for k in cs] for y in yy]); p.grid(q, np.stack([q[..., 0] * (.45 if p.far or brick else 1.) + y0 * 3.1, np.repeat(np.linspace(.02, .98, m + 1)[:, None], len(cs), 1)], -1), tint(q.reshape(-1, 3), look), to=(0, 0, 1))
+    if not brick and not p.far:
+        def out(q):
+            # No stone reaches into the opening, nor over the cap
+            q = np.array(q); k = wide * .55; hit = np.hypot(q[:, 0] / (w + k), np.maximum(0, q[:, 1] - foot) / (up + k))
+            for i in np.flatnonzero(hit < 1): x, y = q[i]; q[i] = (math.copysign(w + k, x), y) if y < foot else (x / max(.05, hit[i]), foot + (y - foot) / max(.05, hit[i]))
+            q[:, 1] = np.minimum(q[:, 1], [end(x) - .05 for x in q[:, 0]]); return q
+        s = [q for q in rows_of(r, -7.3, 7.3, -.5, top - .3, 1.12, .76, 0) if math.hypot(q[0] / (w + wide), max(0, q[1] - foot) / (up + wide)) > 1.02]
+        fitted(p, s, range(len(s)), lambda u, v, o: V(u, v, -.03 + o), -.7, top - .32, 1.3, lambda u, v: .55 * smooth(5.6, 9., v) + .5 * smooth(1.5, .2, v) + .28 * math.sin(u * 1.7) * math.sin(v * 1.1 + 1) - .1, joint=.015, bulge=.085, round_=False, move=out)
+    q = np.array([[arc(a, k) + V(0, 0, .03) for a in ang] for k in (wide * 1.05, 0)]); p.grid(q, np.stack([np.repeat((ang * w)[None], 2, 0), np.repeat([[.1], [.9]], n + 1, 1)], -1), p.look(stuff, '#4c4a43'), to=(0, 0, 1))
+    # The ring: wedges and a key, below them dressed stones at the corner
+    stones = (7 if p.far else 19) if not brick else (9 if p.far else 1)
+    if not brick:
+        for i in range(stones):
+            a, b = i / stones * np.pi, (i + 1) / stones * np.pi; key = i == stones // 2; k = wide * (1.45 if key else 1 + .12 * (i % 2)); z = .3 if key else .14 + .05 * r.random(); g = .012; look = p.look('mason', spread=.13); face = [arc(a + g, .0), arc(b - g, .0), arc(b - g, k), arc(a + g, k)]; m_ = np.array([face[0], arc((a + b) / 2, 0), face[1]]); o_ = np.array([face[3], arc((a + b) / 2, k), face[2]]); c = (face[0] + face[2]) / 2
+            f = np.array([m_ + V(0, 0, z), o_ + V(0, 0, z)]); uv = np.stack([np.repeat(np.linspace(0, 1, 3)[None], 2, 0) + r.uniform(0, 3), np.repeat([[.1], [.55]], 3, 1)], -1); P_ = f.reshape(-1, 3); p.grid(f, uv, tint(P_, look), to=(0, 0, 1)); p.grid(np.array([o_ + V(0, 0, z), o_ - V(0, 0, .05)]), uv, look, to=c - V(0, foot, 0)); p.grid(np.array([m_ + V(0, 0, z), m_ - V(0, 0, .02)]), uv, look, to=V(0, foot, 0) - c); [p.grid(np.array([[u + V(0, 0, z), v + V(0, 0, z)], [u - V(0, 0, .05), v - V(0, 0, .05)]]), uv[:, :2], look, to=(u + v) / 2 - c) for u, v in ((face[0], face[3]), (face[1], face[2]))] if not p.far else None
+        for s in (-1, 1):
+            for i in range(1 if p.far else 5): h = (foot + .5) / (1 if p.far else 5); y = -.5 + h * (i + .5); k = wide * (1.25 if i % 2 else .95); p.board((s * (w + k / 2), y - h / 2 + .012, .02), (s * (w + k / 2), y + h / 2 - .012, .02), k, .3 + .05 * (i % 2), (0, 0, 1), 'mason', seg=1, skip='b', chamfer=.02 if not p.far else 0)
+    else:
+        # Three rings of brick on edge
+        for j in range(1 if p.far else 3):
+            m = 12 if p.far else 34; r0, r1 = (0, .5) if p.far else (j * .17, (j + 1) * .17)
+            for i in range(m): a, b = (i + .5 * (j % 2)) / m * np.pi, (i + .5 * (j % 2) + .9) / m * np.pi; b = min(b, np.pi); z = .1; p.quad(arc(b, r1) + V(0, 0, z), arc(a, r1) + V(0, 0, z), arc(a, r0) + V(0, 0, z), arc(b, r0) + V(0, 0, z), 'brick', v=(.2, .8), look=dict(p.look('brick', spread=.2)))
+        q = np.array([[arc(a, 0) + V(0, 0, z) for a in ang] for z in (.1, 0)]); p.grid(q, np.zeros((2, n + 1, 2)) + .3, p.look('brick'), normals=np.array([[(-math.cos(a), -math.sin(a), 0) for a in ang]] * 2)); q = np.array([[arc(a, .51) + V(0, 0, z) for a in ang] for z in (.1, 0)]); p.grid(q, np.zeros((2, n + 1, 2)) + .3, p.look('brick'), normals=np.array([[(math.cos(a), math.sin(a), 0) for a in ang]] * 2)); q = np.array([[arc(a, k) + V(0, 0, .09) for a in ang] for k in (.51, 0)]); p.grid(q, np.zeros((2, n + 1, 2)) + .3, p.look('concrete', '#6d6a64'), to=(0, 0, 1))
+        for s in (-1, 1): p.board((s * (w + .27), -.6, .03), (s * (w + .27), foot + .02, .03), .52, .16, (0, 0, 1), 'concrete', seg=2, skip='b'); p.board((s * (w + .27), foot - .1, .04), (s * (w + .27), foot + .08, .04), .7, .24, (0, 0, 1), 'concrete', seg=1)
+    # Pillars, a course that stands out, and the cap with its moss
+    for s in (-1, 1): x = s * 6.75; [p.board((x, y, .1), (x + r.uniform(-.015, .015), y + h - .015, .1 + r.uniform(-.02, .02)), .95 - .006 * y + r.uniform(-.03, .03) * (not brick), .5, (0, 0, 1), stuff if brick else 'rock', colour=None if brick else ('#8a8676', '#7d7a6e', '#948f7c')[r.integers(3)], seg=1, skip='b' if brick else '', chamfer=.05, ends=False, rough=.01) for y, h in ([(-1.4, top + .9)] if p.far else [(-1.4 + k * (top + .9) / 13, (top + .9) / 13) for k in range(13)])]; p.box((x, top - .3, .1), (1.2, .35, .85), 'rock' if not brick else 'concrete', chamfer=.04); p.board((s * 7.2, top - .32, .02), (s * (X + .05), end(X) + .06, .02), .62, .32, (0, 1, 0), 'rock' if not brick else 'concrete', seg=3)
+    p.board((-6.3, crown + 1.05, .1), (6.3, crown + 1.05, .1), .26, .34, (0, 0, 1), 'rock' if not brick else 'concrete', seg=8, skip='b'); caps_ = 3 if p.far else 9
+    for i in range(caps_): a = -6.2 + 12.4 * i / caps_; p.board((a + .02, top - .17, -.18), (a + 12.4 / caps_ - .02, top - .17, -.18), 1.0, .34, (0, 1, 0), 'rock' if not brick else 'concrete', seg=1, chamfer=0 if p.far else .04, rough=.02)
+    q = np.array([[(x, end(abs(x)) - .02, z) for x in (-X, -8.2, -6.9, 0, 6.9, 8.2, X)] for z in (-1.6, .0)]); p.grid(q, np.stack([q[..., 0], np.repeat([[0], [1]], 7, 1)], -1), p.look('mossy'), to=(0, 1, 0)); q = np.array([[(-s * X, y, z) for z in (0, -1.6)] for s in (1,) for y in (end(X), -1.6)]); p.grid(q, [[(0, 0), (1.6, 0)], [(0, 1), (1.6, 1)]], p.look(stuff), to=(-1, 0, 0)); p.grid(q * (-1, 1, 1), [[(0, 0), (1.6, 0)], [(0, 1), (1.6, 1)]], p.look(stuff), to=(1, 0, 0))
+    # Walls that come forward and hold the cut
+    for s in (-1, 1):
+        a, b = V(s * 7.12, 0, .1), V(s * 9.1, 0, 3.6); m = 1 if p.far else 4; ys_ = lambda t: 6.4 - 3.6 * t; s_ = np.linspace(0, 1, m + 1); rows = 2 if p.far else 4; q = np.array([[a + (b - a) * t + V(0, -1.4 + (ys_(t) + 1.4) * k, 0) for t in s_] for k in np.linspace(1, 0, rows)]); look = p.look(stuff)
+        if not brick and not p.far:
+            e = unit(b - a); long = np.linalg.norm(b - a); n_ = V(-s * abs(e[2]), 0, abs(e[0])); q_ = rows_of(r, .1, long, -.4, 6.3, .95, .72, 0); q_ = [k for k in q_ if k[1] < ys_(k[0] / long) - .15]; fitted(p, q_, range(len(q_)), lambda u, v, o: a + e * u + V(0, v, 0) + n_ * (o + .02), -.6, 6.4, 1.15, lambda u, v: .5 * smooth(2., 0., ys_(u / long) - v) + .3 * smooth(1.2, .1, v), joint=.015, bulge=.08, round_=False, move=lambda k: np.column_stack([np.clip(k[:, 0], 0, long), np.minimum(k[:, 1], ys_(np.clip(k[:, 0], 0, long) / long) - .02)])); look = p.look('stone', '#4a4838')
+        for i in range(rows - 1): p.grid(q[i:i + 2], np.stack([np.repeat((s_ * 4)[None], 2, 0) * (.45 if p.far else 1) + i * 1.7, np.repeat([[.02], [.98]], m + 1, 1)], -1), tint(q[i:i + 2].reshape(-1, 3), look), to=(-s, 0, .4))
+        p.board(a + V(-s * .05, ys_(0) + .06, 0), b + V(-s * .05, ys_(1) + .06, .1), .5, .24, (0, 1, 0), 'rock' if not brick else 'concrete', seg=1 if p.far else 4, rough=.02); p.block((.25, 2.6, 2.), (s * 8.35, 1.6, 1.9), s * .475)
+    if not brick:
+        # Ribs of iron inside the mouth, riveted, with ties from one to the next. They stand as close to the wall as those further in
+        zs = (-.45, -2., -3.55)
+        for z in zs[:1] if p.far else zs:
+            look = p.look('rusty', '#7d4a30', spread=.1); a = np.linspace(0, np.pi, 7 if p.far else 17); line = lambda k: np.array([(w - k, -.4, 0), (w - k, foot * .5, 0)] + [tuple(arc(t, -k)) for t in a] + [(-w + k, foot * .5, 0), (-w + k, -.4, 0)]); m = len(a) + 4; long = np.repeat(np.linspace(0, 16, m)[None], 2, 0); inn = np.array([(-1, 0, 0)] * 2 + [(-math.cos(t), -math.sin(t), 0) for t in a] + [(1, 0, 0)] * 2); tone = dict(look, c=look['c'] * (1 + r.uniform(-.25, .3, (2 * m, 1))))
+            p.grid([line(.17) + V(0, 0, z + .11), line(.17) + V(0, 0, z - .11)], np.stack([long, np.repeat([[.1], [.9]], m, 1)], -1), tone, [inn, inn]); e = np.tile(V(0, 0, 1), (m, 1))
+            for s in (1,) if p.far else (1, -1): p.grid([line(.17) + V(0, 0, z + s * .11), line(.14) + V(0, 0, z + s * .11)], np.stack([long, np.repeat([[.1], [.3]], m, 1)], -1), tone, [e * s, e * s]); p.grid([line(.14) + V(0, 0, z + s * .02), line(-.02) + V(0, 0, z + s * .02)], np.stack([long, np.repeat([[.1], [.9]], m, 1)], -1), dict(tone, c=tone['c'] * .8), [e * s, e * s])
+            if p.far: continue
+            for t in np.linspace(.18, np.pi - .18, 5): c = arc(t, -.175); p.board(c + V(-math.sin(t), math.cos(t), 0) * .26 + V(0, 0, z), c - V(-math.sin(t), math.cos(t), 0) * .26 + V(0, 0, z), .2, .02, (-math.cos(t), -math.sin(t), 0), 'rusty', seg=1, colour='#6e412b'); [p.lathe(c + V(-math.sin(t), math.cos(t), 0) * k + V(0, 0, z + s * .065), [(.01, .02), (.025, .012)], 'rusty', 6, axis=(-math.cos(t), -math.sin(t), 0)) for k in (-.17, .17) for s in (-1, 1)]
+            [p.box((s * (w - .1), .02, z), (.24, .22, .34), 'rusty', colour='#5e3a29') for s in (-1, 1)]
+        if not p.far: [p.pole([arc(t, -.08) + V(0, 0, zs[0]), arc(t, -.08) + V(0, 0, zs[-1])], .032, 'rusty', 5, caps=False) for t in (.0, .75, np.pi / 2, np.pi - .75, np.pi)]
+        # Ivy that comes over the cap and hangs around the arch, thickest on the left
+        for i in range((9 if p.far else 24) if not brick else 0):
+            x = r.uniform(-8.6, 8.4) if i % 3 else r.uniform(-8.4, -3.); y = end(abs(x)) + .25; free_ = max(.6, y - inner(0) * 0 - (foot + (up + wide * 1.2) * math.sqrt(max(0, 1 - (x / (w + wide * 1.2)) ** 2)) if abs(x) < w + wide else 1.2)); l = min(r.uniform(1.2, 5.2), free_ + .15); n = 6; z = .42 if abs(x) < 7.2 else .55
+            ivy(p, [(x + .22 * math.sin(k * 1.3 + i) * k / n, y - l * k / n + .06, z - .22 * min(1, k / 2) * (abs(x) < 6.2)) for k in range(n + 1)], .19 * (1.6 if p.far else 1), 8, .2)
+    if not p.far:
+        for hx, hy in holes if brick else (): p.lathe((hx, hy, -.05), [(0, .0), (.0, .06), (.16, .07), (.16, .05), (.05, .04)], 'rusty', 7, axis=(0, -.15, 1))
+        # Moss and ferns that hang over the edge
+        k = 14 if not brick else 12
+        for i in range(k): x = r.uniform(-8.8, 8.8); s = r.uniform(.14, .34); p.stone((x, end(abs(x)) + (.36 if abs(x) < 6.3 else .2), r.uniform(-.7, .25)), (s * 1.5, s * .55, s), 'moss', detail=0, flat=.2)
+        for i in range(12 if brick else 0): x = r.uniform(-8.6, 8.6) if i % 3 else r.uniform(-8.4, -5.); l = r.uniform(.8, 2.6); ivy(p, [(x + .2 * math.sin(j * 1.3 + i) * j / 5, end(abs(x)) + .3 - l * j / 5, .42) for j in range(6)], .19, 8, .2)
+    if not p.far:
+        for s in (-1, 1): p.board((s * 5.75, 4.75, .02), (s * 5.75, 4.75, .55), .06, .06, (0, 1, 0), 'black', seg=1); lantern(p, (s * 5.75, 4.42, .5), 1.7)
+        p.pole([(-5.3, -.5, .12), (-5.3, 4.9, .12), (-5.05, 5.6, .12), (-4.6, 6.3, .25)] if brick else [(5.35, -.5, .12), (5.35, 6.9, .12), (5.35, 7.2, .3)], .045, 'rusty', 5); [p.box((s * (6.75), 1.15, .4), (.16, .3, .04), 'amber', light=.7) for s in (-1, 1)]
+    [p.block((2.5, 5., .85), (s * 7.02, 4.2, -.8)) for s in (-1, 1)]
+
+def japan_portal(p): bore(p)
+def japan_portal2(p): bore(p, True)
+
+def hut(p, W, D, F, E, R, stuff='dark', base='stone', lean=0., cover='shake', deep=.45, holes=(), side=()):
+    """A small house of boards, its roof slopes to the front and to the back. "holes": openings in the front wall"""
+    plinth(p, -W - .15, W + .15, -D - .15, D + .15, F, -1.5, base, .08); top = lambda s: E + (R - E - .08) * (1 - abs(2 * s - 1))
+    wall(p, (-W, D), (W, D), F, E, (0, 1), holes, 'upright', .26, stuff, inner=False); wall(p, (W, -D), (-W, -D), F, E, (0, -1), (), 'upright', .45, stuff, inner=False); [wall(p, (s * W, s * D), (s * W, -s * D), F, E, (s, 0), side, 'upright', .3, stuff, top=top, inner=False) for s in (-1, 1)]
+    for x0, z0, x1, z1 in ((-W, D - .05, W, D - .05), (W - .05, D, W - .05, -D), (W, -D + .05, -W, -D + .05), (-W + .05, -D, -W + .05, D)): p.quad((x0, E, z0), (x1, E, z1), (x1, F, z1), (x0, F, z0), 'ink')
+    [p.board((sx * W, F, sz * (D + .02)), (sx * W, E, sz * (D + .02)), .15, .15, (0, 0, 1), 'dark', seg=1, ends=False) for sx in (-1, 1) for sz in (-1, 1)]; o = W + .4; low = E - (R - E) / D * deep
+    for s in (-1, 1):
+        a, b, c, d = (-o, R, 0), (o, R, 0), (o, low, s * (D + deep)), (-o, low, s * (D + deep))
+        shingles(p, a, b, c, d, 6) if cover == 'shake' else sheets(p, a, b, c, d, cover, mix=.3); [p.board((x, R - .1, 0), (x, low - .08, s * (D + deep - .04)), .08, .1, (0, 1, 0), 'dark', seg=1) for x in ((-o + .06, 0, o - .06) if not p.far else ())]
+    p.pole([(-o - .05, R + .05, 0), (o + .05, R + .05, 0)], .07, 'rust' if cover != 'shake' else 'dark', 6)
+
+def japan_keeperhut(p):
+    """Who watches the river sits here. The staff shows how high it stands: ten bars, red from the sixth"""
+    F = .3; hut(p, 1.35, 1.1, F, 2.5, 3.2, holes=[(.35, 1.45, F + .95, F + 1.75), (1.65, 2.5, F, F + 1.95)]); window(p, (-.45, F + 1.35, 1.13), (0, 1), 1.0, .75, .7); door(p, (.72, F, 1.13), (0, 1), .8, 1.92, 'green'); window(p, (1.38, F + 1.4, 0), (1, 0), .8, .65, .6); lantern(p, (.72, 2.42, 1.4), 1.2)
+    p.box((2.35, -.15, .9), (.62, .9, .5), 'concrete', chamfer=.03); p.board((2.35, .2, .95), (2.35, 3.15, .95), .34, .06, (0, 0, 1), 'white', seg=2)
+    for i in range(3 if p.far else 10): k = 3 if p.far else 10; h = 2.6 / k; p.board((2.35 + (.045 if i % 2 else -.045), .4 + h * i, .985), (2.35 + (.045 if i % 2 else -.045), .4 + h * i + h * .55, .985), .22, .012, (0, 0, 1), 'can' if i >= k * .5 else 'black', seg=1, skip='b')
+    p.board((2.35, 3.15, .95), (2.35, 3.2, .95), .42, .14, (0, 0, 1), 'steel', seg=1)
+    if not p.far:
+        p.pole([(-1.75, -.6, .9), (-1.75, 3.4, .9)], .045, 'steel', 6); p.board((-1.75, 3.5, .62), (-1.75, 3.15, 1.14), .75, .035, (0, .8, .6), 'glass', seg=1); p.box((-1.75, 2.3, .98), (.36, .5, .22), 'steel'); p.lathe((-1.12, 1.25, 1.2), [(-.05, .3), (0, .36), (.05, .3), (.0, .24), (-.05, .3)], 'orange', 14, axis=(0, 0, 1)); coil(p, (1.16, 1.5, 1.25), .15, 2, axis='z', thick=.018); p.box((-.45, F + .42, 1.4), (1.1, .045, .3), 'board'); [p.box((x, F + .2, 1.4), (.06, .42, .26), 'dark') for x in (-.85, -.05)]; tools(p, (1.4, .05, -.9), (1, 0), (0, 2))
+        p.box((.72, .12, 1.5), (1.1, .2, .6), 'rock')
+    p.block((1.5, 1.6, 1.25), (0, 1.4, 0)); p.block((.31, 1.6, .25), (2.35, 1.5, .9))
+
+def japan_portaloffice(p):
+    """The railway kept its books here: boards that were painted once, a platform, a lamp that swings no more"""
+    F = .5; hut(p, 2.1, 1.35, F, 3.0, 3.9, 'green_', 'concrete', cover='iron', deep=.6, holes=[(.4, 1.8, F + .9, F + 1.9), (2.5, 3.4, F, F + 2.05)], side=[(.7, 1.9, F + .9, F + 1.8)]); window(p, (-1.0, F + 1.4, 1.38), (0, 1), 1.3, .95, .7, 'grey'); door(p, (.85, F, 1.38), (0, 1), .9, 2.0, 'grey'); [window(p, (s * 2.13, F + 1.35, .05), (s, 0), 1.1, .85, .5, 'grey') for s in (-1, 1)]
+    p.box((0, F - .1, 2.2), (4.6, .2, 1.4), 'concrete'); [p.box((x, F - .7, 2.3), (.4, 1.1, 1.), 'concrete') for x in (-1.9, 1.9)]; p.board((-2.2, 2.55, 1.4), (2.2, 2.55, 1.4), .1, .1, (0, 1, 0), 'grey'); sheets(p, (-2.3, 2.75, 1.4), (2.3, 2.75, 1.4), (2.3, 2.5, 2.7), (-2.3, 2.5, 2.7), mix=.7); [(p.board((x, F, 2.6), (x, 2.5, 2.6), .1, .1, (0, 0, 1), 'grey', seg=1), p.board((x, 2.05, 2.6), (x * .8, 2.46, 2.6), .06, .06, (0, 0, 1), 'grey', seg=1)) for x in (-2.15, 2.15)]
+    if not p.far:
+        stairs(p, (.85, F - .02, 2.9), 0, 1.2, F, .8, 'concrete', .17, .3, 'concrete', hold=False); p.box((-1.1, F + .44, 1.72), (1.5, .05, .4), 'board'); [p.box((x, F + .22, 1.72), (.07, .44, .36), 'black') for x in (-1.7, -.5)]; lantern(p, (1.75, 2.2, 1.75), 1.4, hang=.15); p.board((-1.8, F + .75, 1.52), (-.4, F + .75, 1.5), .3, .03, (0, .1, 1), 'board')
+        # Two levers of the old points, and a lamp of the signal
+        for i, k in enumerate((-.25, .15)): p.pole([(2.75 + i * .22, -.3, 1.9), (2.75 + i * .22, 1.35, 1.9 + k)], .025, 'steel', 5); p.pole([(2.75 + i * .22, 1.2, 1.9 + k * .9), (2.75 + i * .22, 1.42, 1.9 + k * 1.1)], .032, ('can', 'blue')[i], 6)
+        p.box((2.86, .05, 1.9), (.7, .4, .6), 'rusty'); p.pole([(-2.75, -.6, 1.2), (-2.75, 3.3, 1.2)], .05, 'steel', 6); p.box((-2.75, 3.0, 1.32), (.3, .62, .18), 'black'); [p.lathe((-2.75, 3.14 - i * .28, 1.41), [(0, .1), (.03, .085), (.035, 0)], 'amber' if i else 'glass', 9, axis=(0, 0, 1), light=.8 * i) for i in range(2)]; barrel(p, (-1.75, F, 2.15), 'rusty', .27, .8, bands=False)
+    p.block((2.25, 1.8, 1.5), (0, 1.6, 0)); p.block((2.3, .45, .75), (0, .1, 2.2))
+
+def japan_forestryhut(p):
+    """The hut of the foresters: an open lean-to with saws and ropes, logs with marks of paint"""
+    F = .25; hut(p, 1.7, 1.4, F, 2.55, 3.45, 'board', holes=[(.4, 1.5, F + .9, F + 1.75), (2.0, 2.95, F, F + 1.95)]); window(p, (-.75, F + 1.35, 1.43), (0, 1), 1., .8, .6); door(p, (.78, F, 1.43), (0, 1), .85, 1.92, 'dark')
+    A, B, C, Q = (1.75, 2.55, -1.4), (1.75, 2.55, 1.4), (3.9, 2.05, 1.5), (3.9, 2.05, -1.5); sheets(p, A, B, C, Q, mix=.6); [p.board((3.75, -.8, z), (3.75, 2.05, z), .13, .13, (0, 0, 1), 'dark', seg=2) for z in (-1.3, 1.3)]; p.board((3.75, 2.0, -1.5), (3.75, 2.0, 1.5), .12, .12, (0, 1, 0), 'dark')
+    # On the wall below it
+    if not p.far:
+        p.board((1.78, 1.75, -1.2), (1.78, 1.75, 1.2), .12, .05, (1, 0, 0), 'board'); coil(p, (1.9, 1.5, .95), .18, 2, 'rope', 'z', .03)
+        for z in (-.8,): p.pole([(1.87, 1.72, z), (1.87, .95, z)], .017, 'board', 5); p.box((1.88, .95, z), (.05, .1, .2), 'steel')
+        for i, z in enumerate((-.1, .45)): p.box((2.05, .98, z), (.2, .22, .36), 'orange' if i else 'can', chamfer=.03); p.board((2.05, .95, z + .18), (2.05, .95, z + .62), .09, .012, (1, 0, 0), 'steel', seg=1); p.pole([(2.05, 1.05, z - .15), (2.05, 1.2, z - .02), (2.05, 1.1, z + .15)], .014, 'black', 4)
+        p.box((2.05, .83, .2), (.4, .05, 1.5), 'board'); [p.box((2.05, .4, z), (.3, .8, .06), 'dark') for z in (-.45, .85)]; can(p, (2.7, 0, -.9), .4); [p.lathe((-1.4 + i * .3, 1.95 + .0, 1.5), [(0, .14), (.09, .13), (.14, .06), (.15, 0)], ('yellow', 'white')[i], 7, axis=(0, .25, 1)) for i in range(2)]
+    # Logs in a stack, their ends pale and marked, a block to split wood on
+    for i, (z, y) in enumerate(((2.4, .19), (2.85, .2), (3.3, .18), (2.62, .55), (3.07, .55))[:4 if not p.far else 3]):
+        r = .2 + .02 * (i % 3); p.pole([(-3.1, y, z), (-1.4, y + .01, z), (.3, y, z + .03)], r, 'bark', 6, caps=False, wobble=.03)
+        for x, s in ((-3.1, -1), (.3, 1)): p.lathe((x, y, z + (.03 if s > 0 else 0)), [(0, r), (.004, 0)], 'board', 9, axis=(s, 0, 0), colour='#c09a68'); p.far or s < 0 or p.lathe((x + s * .006, y, z + .03), [(0, r * .45), (.001, 0)], 'paint', 5, axis=(s, 0, 0))
+    firewood(p, (-2.05, 0, .1), -math.pi / 2, .6, 3, .45); p.lathe((2.6, -.05, 1.9), [(0, .3), (.45, .27)], 'bark', 8); p.lathe((2.6, .4, 1.9), [(0, .27), (.002, 0)], 'board', 8, colour='#c09a68')
+    if not p.far: p.pole([(2.58, .42, 1.9), (2.3, 1.05, 1.9)], .017, 'board', 5); p.board((2.55, .38, 1.9), (2.68, .52, 1.9), .12, .035, (0, 0, 1), 'steel', seg=1)
+    p.block((1.85, 1.6, 1.55), (0, 1.4, 0)); p.block((1.75, .4, .7), (-1.4, .3, 2.85))
+
+def japan_station(p):
+    """The relay on the ridge: a shed of concrete and painted iron, and a low deck that looks into the valley. The yard is in front"""
+    W, D, F, E = 2.6, 2.0, .3, 3.05; ox = 2.9; stain = 'concrete'
+    with p.at(ox):
+        plinth(p, -W - .25, W + .25, -D - .25, D + .25, F, -5.5, stain, .04); [p.quad((a[0], F + 1.15, a[1]), (b[0], F + 1.15, b[1]), (b[0], F - .1, b[1]), (a[0], F - .1, a[1]), stain, seg=(1 if p.far else 4, 1), v=(.05, .95)) for a, b in (((-W, D), (W, D)), ((W, D), (W, -D)), ((W, -D), (-W, -D)), ((-W, -D), (-W, D)))]
+        for a, b, o in (((-W, D), (W, D), (0, 1)), ((W, D), (W, -D), (1, 0)), ((W, -D), (-W, -D), (0, -1)), ((-W, -D), (-W, D), (-1, 0))): n = 1 if p.far else 3; long = math.hypot(b[0] - a[0], b[1] - a[1]); [p.quad((a[0] + (b[0] - a[0]) * i / n + o[0] * .04, E + .3, a[1] + (b[1] - a[1]) * i / n + o[1] * .04), (a[0] + (b[0] - a[0]) * (i + 1) / n + o[0] * .04, E + .3, a[1] + (b[1] - a[1]) * (i + 1) / n + o[1] * .04), (a[0] + (b[0] - a[0]) * (i + 1) / n + o[0] * .04, F + 1.12, a[1] + (b[1] - a[1]) * (i + 1) / n + o[1] * .04), (a[0] + (b[0] - a[0]) * i / n + o[0] * .04, F + 1.12, a[1] + (b[1] - a[1]) * i / n + o[1] * .04), 'iron', look=dict(p.look('iron', '#8f9a90', spread=.05), row='iron')) for i in range(n)]
+        p.board((-W - .06, F + 1.15, D + .06), (W + .06, F + 1.15, D + .06), .09, .1, (0, 0, 1), 'steel'); [p.board((s * (W + .06), F + 1.15, -D), (s * (W + .06), F + 1.15, D), .09, .1, (s, 0, 0), 'steel') for s in (-1, 1)]; [p.board((sx * (W + .04), F, sz * (D + .04)), (sx * (W + .04), E + .3, sz * (D + .04)), .12, .12, (0, 0, 1), 'steel', seg=1, ends=False) for sx in (-1, 1) for sz in (-1, 1)]
+        sheets(p, (-W - .45, E + .72, -D - .45), (W + .45, E + .72, -D - .45), (W + .45, E + .28, D + .85), (-W - .45, E + .28, D + .85), 'iron', mix=.35); p.board((-W - .45, E + .2, D + .82), (W + .45, E + .2, D + .82), .16, .06, (0, 0, 1), 'steel'); [p.board((s * (W + .44), E + .62, -D - .45), (s * (W + .44), E + .2, D + .85), .16, .06, (s, 0, 0), 'steel') for s in (-1, 1)]; p.quad((-W - .4, E + .2, D + .8), (W + .4, E + .2, D + .8), (W + .4, E + .6, -D - .4), (-W - .4, E + .6, -D - .4), 'black')
+        # A door of steel, a lamp over it, a window with the light of the racks
+        p.box((-1.35, F + 1.08, D + .09), (1.05, 2.12, .06), 'green', colour='#4c6a62'); [p.board((-1.35 + s * .57, F, D + .1), (-1.35 + s * .57, F + 2.2, D + .1), .09, .12, (0, 0, 1), 'steel', seg=1) for s in (-1, 1)]; p.board((-1.96, F + 2.2, D + .1), (-.74, F + 2.2, D + .1), .1, .13, (0, 0, 1), 'steel', seg=1); p.far or [p.board((-1.75, F + .3 + i * .055, D + .13), (-.95, F + .3 + i * .055, D + .13), .035, .02, (0, .6, 1), 'steel', seg=1, skip='b') for i in range(6)]; p.box((-1.72, F + 1.05, D + .15), (.05, .18, .07), 'black') if not p.far else None
+        lantern(p, (-1.35, F + 2.42, D + .3), 1.25); window(p, (1.05, F + 1.75, D + .07), (0, 1), 1.7, .8, .8, 'steel'); window(p, (-W - .07, F + 1.75, .2), (-1, 0), 1.6, .8, .6, 'steel'); p.board((-1.35, F - .09, D + .25), (-1.35, F - .09, D + 1.15), 1.5, .18, (0, 1, 0), stain, seg=1)
+        # Cables come out of the wall and go up to the mast on the right
+        if not p.far:
+            for i in range(3): p.pole([(W + .12, .1, -1.2 + i * .13), (W + .12, 2.5 + i * .12, -1.2 + i * .13), (W + .5, 2.75 + i * .12, -1.2 + i * .13), (W + 1.3, 2.75 + i * .12, -1.1 + i * .1)], .035, ('steel', 'black', 'steel')[i], 5)
+            [p.box((W + .1, y, -1.07), (.06, .05, .5), 'steel') for y in (.8, 1.7, 2.4)]; p.box((W + .2, F + 1.0, .5), (.3, .9, .7), 'steel', chamfer=.02); p.box((W + .36, F + 1.0, .5), (.02, .8, .6), 'steel', colour='#93999c'); p.pole([(W + .2, F + .55, .5), (W + .2, -.3, .5)], .04, 'black', 5)
+        # The sun and the weather
+        for x in (.15, 1.65): p.board((x, E + .62, -1.35), (x, E + 1.45, -2.2 + .0), 1.4, .05, (0, .7, .7), 'glass', seg=1); [p.pole([(x + s * .55, E + .55, -2.1), (x + s * .55, E + 1.4, -2.15)], .025, 'steel', 4) for s in (-1, 1)]; p.far or [p.board((x + k * .23, E + .65, -1.34), (x + k * .23, E + 1.48, -2.19), .012, .055, (0, .7, .7), 'steel', seg=1, skip='b') for k in (-2, -1, 0, 1, 2)]
+        p.pole([(-W + .3, E + .5, -1.6), (-W + .3, E + 2.6, -1.6)], .03, 'steel', 5); p.pole([(-W - .25, E + 2.3, -1.6), (-W + .85, E + 2.3, -1.6)], .018, 'steel', 4)
+        if not p.far: [p.lathe((-W + .85 + math.cos(a) * .17, E + 2.52, -1.6 + math.sin(a) * .17), [(-.05, .0), (0, .055), (.04, .05)], 'black', 6, axis=(-math.sin(a), 0, math.cos(a))) for a in (0, 2.1, 4.2)]; p.pole([(-W + .85, E + 2.3, -1.6), (-W + .85, E + 2.52, -1.6)], .012, 'steel', 4); p.board((-W - .5, E + 2.5, -1.6), (-W - .02, E + 2.5, -1.6), .02, .02, (0, 1, 0), 'steel', seg=1); p.board((-W - .55, E + 2.5, -1.6), (-W - .3, E + 2.5, -1.6), .2, .012, (0, 0, 1), 'can', seg=1)
+    # The deck, a step above the yard, on posts where the slope falls away
+    x0, x1, z0, z1, y = -5.4, .1, -3.6, 2.0, .28; n = 4 if p.far else 20; [p.board((x0, y, z0 + (z1 - z0) * (i + .5) / n), (x1, y, z0 + (z1 - z0) * (i + .5) / n), (z1 - z0) / n * .94, .06, (0, 1, 0), 'grey', seg=2, rough=.004) for i in range(n)]; [p.board((x, y - .14, z0), (x, y - .14, z1), .16, .2, (0, 1, 0), 'dark', seg=2) for x in (x0 + .1, (x0 + x1) / 2, x1 - .1)]
+    [p.board((x, -5.5, z), (x, y - .1, z), .18, .18, (0, 0, 1), 'dark', seg=2) for x in (x0 + .1, (x0 + x1) / 2, x1 - .1) for z in (z0 + .15, (z0 + z1) / 2, z1 - .15)]; p.board((x0, y - .15, z1 + .01), (x1, y - .15, z1 + .01), .24, .06, (0, 0, 1), 'dark')
+    for a, b in (((x0 + .06, y, z0 + .06), (x1 - .1, y, z0 + .06)), ((x0 + .06, y, z1 - .06), (x0 + .06, y, z0 + .06)), ((x0 + .06, y, z1 - .06), (x0 + 2., y, z1 - .06)), ((x1 - .06, y, z0 + .06), (x1 - .06, y, -2.1))): rail(p, a, b, 1.02, stuff='grey', kind='bars', r=.05)
+    p.box((-1.2, .1, z1 + .4), (2., .2, .7), 'concrete')
+    [p.board((-4.3, y + .46, -2.75 + k * .19), (-1.5, y + .46, -2.75 + k * .19), .17, .05, (0, 1, 0), 'board', seg=1) for k in range(1 if p.far else 3)]; [p.box((x, y + .23, -2.56), (.1, .44, .5), 'dark') for x in (-3.9, -1.9)]
+    # A white box with slats for the thermometer
+    p.pole([(-4.8, .2, 1.3), (-4.8, 1.6, 1.3)], .05, 'white', 6); p.box((-4.8, 1.95, 1.3), (.52, .56, .46), 'white')
+    if not p.far: [p.board((-4.8 - .24, 1.74 + i * .075, 1.3 + s * .245), (-4.8 + .24, 1.74 + i * .075, 1.3 + s * .245), .07, .015, (0, .5, s), 'white', seg=1, skip='b') for i in range(6) for s in (-1, 1)]; [p.board((-4.8 + s * .275, 1.74 + i * .075, 1.3 - .2), (-4.8 + s * .275, 1.74 + i * .075, 1.3 + .2), .07, .015, (s, .5, 0), 'white', seg=1, skip='b') for i in range(6) for s in (-1, 1)]; p.box((-4.8, 2.27, 1.3), (.64, .05, .58), 'steel')
+    if not p.far: p.pole([(-3.0, y, z0 + .5), (-3.0, y + 1.15, z0 + .5)], .05, 'steel', 6); p.lathe((-3.0, y + 1.3, z0 + .55), [(-.2, .045), (-.12, .07), (.16, .1), (.22, .1), (.22, 0)], 'steel', 8, axis=(0, -.1, -1)); crate(p, (4.6, 0, D + .75), (.8, .5, .55), .1); barrel(p, (W + ox + .55, -.1, -1.0 + 2.4), 'blue', .29, .88)
+    p.block((W + .2, 1.8, D + .2), (ox, 1.6, 0)); p.block(((x1 - x0) / 2, .16, (z1 - z0) / 2), ((x0 + x1) / 2, .14, (z0 + z1) / 2)); p.block((.1, .6, (z1 - z0) / 2), (x0 + .05, .8, (z0 + z1) / 2)); p.block(((x1 - x0) / 2, .6, .1), ((x0 + x1) / 2, .8, z0 + .05))
+
+def japan_relaymast(p):
+    H, a, b = 16., .85, .24; k = lambda y: a + (b - a) * y / H; q = [(sx, sz) for sx in (-1, 1) for sz in (-1, 1)]; n = 2 if p.far else 10; ys = [H * i / n for i in range(n + 1)]; steel = 'rusty_'
+    p.box((0, -.55, 0), (2.7, 1.3, 2.7), 'concrete', chamfer=.06); p.far or [p.box((sx * k(0), .13, sz * k(0)), (.42, .08, .42), 'rusty') for sx, sz in q]
+    for sx, sz in q: p.board((sx * k(0), .05, sz * k(0)), (sx * k(H), H, sz * k(H)), .1, .1, (0, 0, 1), steel, seg=4, skip='', ends=False)
+    for i, (y0, y1) in enumerate(zip(ys[:-1], ys[1:])):
+        for t in range(4):
+            with p.at(turn=t * math.pi / 2):
+                p.pole([(-k(y1), y1, k(y1)), (k(y1), y1, k(y1))], .022, steel, 4, caps=False); p.pole([(-k(y0), y0, k(y0)), (k(y1), y1, k(y1))], .018, steel, 4, caps=False); p.far or p.pole([(k(y0), y0, k(y0)), (-k(y1), y1, k(y1))], .018, steel, 4, caps=False)
+    p.pole([(0, H - .2, 0), (0, H + 1.6, 0)], .04, 'steel', 5); p.box((0, H + .02, 0), (.75, .06, .75), 'steel')
+    # The lamp on the top. The red is its own light
+    p.lathe((0, H + 1.6, 0), [(0, .1), (.05, .12), (.06, .09)], 'black', 8); p.lathe((0, H + 1.66, 0), [(0, .1), (.14, .105), (.22, .06), (.24, 0)], 'glow', 9, light=1., colour='#ff3a22')
+    # Dishes on brackets, flat aerials, rods on insulators
+    for y, turn, r in ((8.6, .5, .62), (11.2, -1.9, .48), (6.4, 2.6, .4)):
+        with p.at(0, y, 0, turn=turn): z = k(y) + .42; p.pole([(0, 0, k(y) * .6), (0, 0, z)], .045, 'steel', 5); p.lathe((0, 0, z), [(0, .09), (.03, r * .5), (.12, r * .85), (.22, r), (.23, r * .97)], 'white', 12, axis=(0, .05, 1), colour='#c9c8c0'); p.lathe((0, 0, z + .02), [(.02, 0), (.1, r * .7), (.2, r * .95)], 'white', 12, axis=(0, .05, 1), colour='#aeada6') if not p.far else p.lathe((0, 0, z + .2), [(0, r), (.01, 0)], 'white', 12, axis=(0, .05, 1)); p.far or (p.pole([(0, 0, z), (0, .02, z + .48)], .014, 'steel', 4), p.lathe((0, .02, z + .44), [(0, .05), (.08, .05), (.08, 0)], 'black', 6, axis=(0, 0, 1)))
+    for t in range(3):
+        with p.at(0, 14.3, 0, turn=t * 2.094 + .3): p.box((0, 0, .72), (.24, 1.45, .12), 'white', colour='#c4c5c0'); p.far or [p.pole([(0, y, k(14)), (0, y, .68)], .022, 'steel', 4) for y in (-.45, .45)]
+    if not p.far:
+        for x in (-1, 1): p.pole([(0, 12.6, 0), (x * 1.5, 12.6, 0)], .03, 'steel', 5); [p.lathe((x * (.75 + i * .6), 12.6, 0), [(.0, .03), (.03, .07), (.06, .035), (.09, .07), (.12, .035), (.18, .02)], 'cream', 5, colour='#8d5a3c') for i in range(2)]; [p.pole([(x * (.75 + i * .6), 12.75, 0), (x * (.75 + i * .6), 14.2 - i * .4, 0)], .012, 'steel', 4) for i in range(2)]
+        # A ladder with the cables beside it, down to the shed on the left, and the wire to the ground
+        for s in (-.17, .17): p.pole([(s, .2, k(0) + .08), (s, H, k(H) + .08)], .018, 'steel', 4, caps=False)
+        [p.pole([(-.17, y, k(y) + .08), (.17, y, k(y) + .08)], .012, 'steel', 3, caps=False) for y in np.arange(.8, H, 1.3)]; [p.pole([(-k(y) * .5 + i * .06, y, -k(y) + .05) for y in (14., 8., 3.2)] + [(-1.2, 2.9, -.9 + i * .1), (-2.4, 2.8, -.8 + i * .1)], .024, 'black', 4, caps=False) for i in range(3)]
+        p.pole([(k(9) + .05, 9., -k(9)), (k(0) + .06, .3, -k(0)), (1.5, .05, -1.1), (1.6, -.4, -1.2)], .012, 'brass', 4, caps=False, colour='#7f6a3f'); p.box((.0, 1.6, k(1.6) + .3), (.5, .7, .3), 'steel')
+    for t in (.5, 2.6, 4.7): rope(p, (0, 12.2, 0), (math.sin(t) * 5.2, -.2, math.cos(t) * 5.2), 0, .012, 1, 'black')
+    p.block((1.35, 1.2, 1.35), (0, -.4, 0)); p.block((.9, 4., .9), (0, 4., 0))
+
+def japan_mirror(p):
+    """Round and curved, for the corner nobody sees around"""
+    p.pole([(0, -.7, 0), (0, 2.95, 0)], .045, 'orange', 8, look=dict(p.look('orange', '#b8632b'), row='metal')); y = 2.55; axis = unit(V(0, -.1, 1)); c = V(0, y, .13); p.box((0, y, .05), (.12, .3, .1), 'steel')
+    p.lathe(c, [(0, .0), (.0, .42), (.03, .46), (.09, .46), (.095, .42)], 'orange', 18, axis=axis, look=dict(p.look('orange', '#c06a2c'), row='metal')); p.lathe(c, [(.085, .42), (.115, .32), (.135, .18), (.142, 0)], 'mirror', 18, axis=axis)
+    q = np.array([[c + axis * z + V(math.cos(a) * r, math.sin(a) * r, 0) for a in np.linspace(.35, math.pi - .35, 4 if p.far else 9)] for z, r in ((.05, .475), (.32, .5))]); p.cloth(q, 'orange', look=dict(p.look('orange', '#b8632b'), row='metal')); p.lathe((0, 1.0, 0), [(0, .05), (.25, .05)], 'white', 8); p.box((0, .02, 0), (.42, .12, .42), 'concrete'); p.block((.08, 1.5, .08), (0, 1.3, 0))
+
+def japan_railcart(p):
+    """A trolley of the track workers on what is left of the rails. The rails lie along x"""
+    L, g = 2.7, .42; n = 5 if p.far else 9
+    for i in range(n): x = -L + .3 + i * (2 * L - .6) / (n - 1); p.board((x + p.r.uniform(-.03, .03), .0, -.85), (x, .0, .85), .22, .16, (0, 1, 0), 'grey', seg=1, rough=.01)
+    for s in (-1, 1): p.board((-L, .09, s * g), (L - .25 * (s > 0), .09, s * g), .13, .025, (0, 1, 0), 'rusty', seg=2); p.board((-L, .15, s * g), (L - .25 * (s > 0), .15, s * g), .025, .12, (0, 1, 0), 'rusty', seg=1); p.board((-L, .21, s * g), (L - .25 * (s > 0), .21, s * g), .07, .04, (0, 1, 0), 'steel', seg=2, colour='#8a6f5c')
+    if not p.far: [p.stone((x, -.05, z), (r_, r_ * .7, r_), 'rock', detail=0) for x, z, r_ in ((p.r.uniform(-L, L), p.r.uniform(-1., 1.), p.r.uniform(.05, .11)) for _ in range(34))]
+    for x in (-.75, .75):
+        p.pole([(x, .45, -.55), (x, .45, .55)], .035, 'rusty', 6); [p.lathe((x, .45, s * g), [(-.05, .0), (-.05, .19), (-.04, .22), (.04, .22), (.05, .26), (.065, .26), (.065, 0)], 'rusty', 12, axis=(0, 0, -s)) for s in (-1, 1)]; [p.box((x, .52, s * .58), (.2, .18, .1), 'black') for s in (-1, 1)]
+    [p.board((-1.25, .66, s * .5), (1.25, .66, s * .5), .16, .12, (0, 0, 1), 'dark', seg=1) for s in (-1, 1)]; k = 2 if p.far else 8; [p.board((-1.25 + 2.5 * (i + .5) / k, .76, -.68), (-1.25 + 2.5 * (i + .5) / k, .76, .68), 2.5 / k * .94, .05, (0, 1, 0), 'board', seg=1, rough=.004) for i in range(k)]
+    p.pole([(-1.2, .75, .5), (-1.22, 1.65, .5), (-1.22, 1.65, -.5), (-1.2, .75, -.5)], .028, 'rusty', 6); crate(p, (.55, .79, -.15), (.75, .45, .55), .08); barrel(p, (-.45, .79, .2), 'rusty', .25, .7)
+    if not p.far: p.pole([(-1.2, 1.2, .5), (-1.2, 1.2, -.5)], .02, 'rusty', 5); p.pole([(.2, .5, .72), (.05, 1.25, .78)], .02, 'steel', 5); lantern(p, (1.05, 1.0, .5), 1.2); coil(p, (1.0, .83, -.45), .17, 3); p.board((.0, .82, .56), (1.3, .84, .5), .05, .04, (0, 1, 0), 'steel', seg=1); p.box((L - .1, .3, 0), (.2, .22, 1.7), 'dark')
+    p.block((1.35, .55, .75), (0, .65, 0))
+
+def japan_pole(p):
+    """Carries the wires of the village"""
+    p.pole([(0, -1.6, 0), (.02, 3.5, 0), (.0, 7.9, 0)], [.15, .13, .1], 'bark', 8, wobble=.02); p.lathe((0, 7.88, 0), [(0, .13), (.05, .1), (.12, 0)], 'steel', 7)
+    for y, w in ((7.35, 1.05), (6.75, .75)):
+        p.board((-w, y, .13), (w, y, .13), .11, .09, (0, 1, 0), 'dark', seg=1); p.far or [p.board((s * w * .6, y - .05, .1), (0, y - .5, .08), .035, .015, (0, 0, 1), 'steel', seg=1) for s in (-1, 1)]
+        [p.lathe((x, y + .05, .13), [(0, .02), (.06, .02), (.07, .055), (.11, .05), (.12, .03), (.15, .045), (.2, .02), (.2, 0)] if not p.far else [(0, .05), (.2, .04)], 'cream', 7, colour='#dcd8cc') for x in (-w + .1, -w * .45, w * .45, w - .1)]
+    p.lathe((.0, 5.35, -.32), [(0, .0), (0, .2), (.62, .2), (.66, .12), (.66, 0)], 'steel', 10, colour='#7d8482'); p.box((0, 5.5, -.14), (.1, .4, .14), 'black')
+    if not p.far: [p.lathe((x, 6.0, -.32), [(0, .025), (.04, .045), (.08, .025), (.12, .04), (.15, 0)], 'cream', 6, colour='#8d5a3c') for x in (-.1, .1)]; [p.pole([(x, 6.13, -.32), (x * 1.6, 6.45, -.1), (x * 4, 6.75, .1)], .01, 'black', 3, caps=False) for x in (-.1, .1)]; p.pole([(.13, -.2, .04), (.13, 2.4, .04)], .03, 'steel', 5); [p.pole([(-.1 if i % 2 else .1, 2.3 + i * .4, 0), (-.26 if i % 2 else .26, 2.32 + i * .4, 0)], .012, 'steel', 4) for i in range(8)]; p.lathe((0, 1.2, 0), [(0, .148), (.6, .146)], 'yellow', 8); p.pole([(0, 4.6, .1), (0, 4.85, .5), (0, 4.8, .85)], .022, 'steel', 5); p.lathe((0, 4.72, .9), [(-.02, .13), (.06, .06), (.1, 0)], 'green', 8); p.lathe((0, 4.7, .9), [(-.07, 0), (-.05, .06), (0, .07)], 'glow', 7, light=1.)
+    p.block((.16, 2.5, .16), (0, 2., 0))
+
 def melt(a, b, k):
     h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h)
 
@@ -1079,14 +1961,21 @@ MAPS = {
     'amazon': dict(cover='#5c7032', earth='#4a3423', parts=dict(start=(amazon_start, 5000, dict(floor=None, cover=(.6, .35))), checkpoint=(amazon_checkpoint, 5000, dict(floor=None, cover=(.6, .3))), hero=(amazon_hero, 12500, dict(cover=(.7, .18), dirty=.6)), hut=(amazon_hut, 3800, dict(cover=(.5, .25), dirty=.6)), dock=(amazon_dock, 4000, dict(cover=(.3, .1), dirty=.3)), canoe=(amazon_canoe, 1000, dict(cover=(.1, .1), dirty=.25)), camp=(amazon_camp, 1000, dict(cover=(.15, .1), dirty=.3)))),
     'safari': dict(cover='#bf9a6a', earth='#9a6a45', parts=dict(start=(safari_start, 5000, dict(floor=None, cover=(.4, .2))), checkpoint=(safari_checkpoint, 5000, dict(floor=None, cover=(.3, .15))), hero=(safari_hero, 10000, dict(cover=(.35, .15), dirty=.45)), tower=(safari_tower, 5200, dict(cover=(.3, .1), dirty=.4)), mound=(safari_mound, 1000, dict(cover=(.25, .1), dirty=.25)), camp=(safari_camp, 1000, dict(cover=(.3, .2), dirty=.4)), stores=(safari_stores, 1000, dict(cover=(.4, .3), dirty=.4)))),
     'redrock': dict(cover='#c98f68', earth='#a5583a', parts=dict(start=(redrock_start, 5000, dict(floor=None, cover=(.3, .2))), checkpoint=(redrock_checkpoint, 5000, dict(floor=None, cover=(.3, .2))), hero=(redrock_hero, 14000, dict(cover=(.5, .25), dirty=.45)), windpump=(redrock_windpump, 1500, dict(cover=(.2, .1), dirty=.3)), camp=(redrock_camp, 1000, dict(cover=(.35, .3), dirty=.4)), rockfall=(redrock_rockfall, 1000, dict(cover=(.55, .4), dirty=.3)))),
+    'japan': dict(cover='#5b6f33', earth='#4a3a28', parts=dict(start=(japan_start, 5000, dict(floor=None, cover=(.4, .2))), checkpoint=(japan_checkpoint, 5000, dict(floor=None, cover=(.4, .15))), camp=(japan_camp, 1800, dict(cover=(.15, .1), dirty=.3)),
+        house=(japan_house, 9000, dict(cover=(.5, .12), dirty=.45)), house2=(japan_house2, 9000, dict(cover=(.5, .16), dirty=.45)), mill=(japan_mill, 9000, dict(floor=None, cover=(.6, .3), dirty=.4)), wheel=(japan_wheel, 2500, dict(floor=None, dirty=0)), workshop=(japan_workshop, 9000, dict(cover=(.35, .15), dirty=.4)), teashed=(japan_teashed, 2500, dict(cover=(.6, .55), dirty=.4)), temple=(japan_temple, 12000, dict(floor=None, cover=(.6, .12), dirty=.18)),
+        lantern=(japan_lantern, 2500, dict(cover=(.7, .75), dirty=.4)), lanternpost=(japan_lanternpost, 2500, dict(cover=(.4, .3), dirty=.4)), portal=(japan_portal, 11000, dict(cover=(.7, .7), dirty=.25)), portal2=(japan_portal2, 4500, dict(cover=(.6, .5), dirty=.25)), keeperhut=(japan_keeperhut, 2500, dict(cover=(.6, .5), dirty=.45)), portaloffice=(japan_portaloffice, 2500, dict(cover=(.5, .2), dirty=.45)), forestryhut=(japan_forestryhut, 2500, dict(cover=(.6, .45), dirty=.45)),
+        wall_a=(japan_wall_a, 3600, dict(floor=0., cover=(0.5, 0.6), dirty=0.3)), wall_b=(japan_wall_b, 3600, dict(floor=0., cover=(0.5, 0.6), dirty=0.3)), wall_c=(japan_wall_c, 3600, dict(floor=0., cover=(0.5, 0.6), dirty=0.3)), rail_a=(japan_rail_a, 2500, dict(floor=0., cover=(0.6, 0.6), dirty=0.35)), rail_b=(japan_rail_b, 2500, dict(floor=0., cover=(0.6, 0.6), dirty=0.35)), torii=(japan_torii, 2500, dict(cover=(.2, .2), dirty=.3)), shrine=(japan_shrine, 3000, dict(floor=0., cover=(.5, .1), dirty=.3)), toro=(japan_toro, 2500, dict(floor=0., cover=(0.7, 0.6), dirty=0.3)), toro_small=(japan_toro_small, 2000, dict(floor=0., cover=(0.7, 0.6), dirty=0.35)),
+        station=(japan_station, 9000, dict(floor=None, cover=(.35, .08), dirty=.25)), relaymast=(japan_relaymast, 2500, dict(cover=(.4, 0), dirty=.2)), mirror=(japan_mirror, 2500, dict(cover=(.3, 0), dirty=.3)), railcart=(japan_railcart, 2500, dict(cover=(.4, .2), dirty=.35)), pole=(japan_pole, 2500, dict(cover=(.4, 0), dirty=.4)))),
 }
 
 def build(name, only=None, rays=48):
     m = MAPS[name]; out = []
+    # What stands along the road many times is laid out by the game itself, and has its light version under another name
+    light_ = lambda part: part + ('_far' if part.startswith(('wall_', 'rail_', 'toro')) else '-far')
     for i, (part, (make, most, how)) in enumerate(m['parts'].items()):
         if only and part not in only: continue
         for far in (False, True):
-            p = Part(part + ('-far' if far else ''), far, 11 + i * 7, earth=m['earth'], **how); make(p); d = finish(p, rays if not far else 24); d['solid'] = d['solid'] if not far else []; n = len(d['T']); print(f"{name:8}{d['name']:18}{n:7} triangles{len(d['P']):7} points", 'TOO MANY' if n > (most if not far else most * (.2 if most > 1500 else .35)) else '', flush=True); out.append(d)
+            p = Part(light_(part) if far else part, far, 11 + i * 7, earth=m['earth'], **how); make(p); d = finish(p, rays if not far else 24); d['solid'] = d['solid'] if not far else []; n = len(d['T']); print(f"{name:8}{d['name']:18}{n:7} triangles{len(d['P']):7} points", 'TOO MANY' if n > (most if not far else most * (.2 if most > 1500 else .35)) else '', flush=True); out.append(d)
     if name == 'redrock' and (not only or 'relief' in only): out += relief(rays)
     return out
 
@@ -1108,7 +1997,8 @@ def main():
     if '--atlas' in args or not os.path.exists(f'{OUT}/surface.webp'): surface()
     for name in names:
         models = build(name, rays=12 if '--draft' in args else 64); work = tempfile.mkdtemp(); file(f'{work}/plain.glb', models)
-        subprocess.run(['gltf-transform', 'draco', f'{work}/plain.glb', f'{OUT}/{name}.glb', '--quantize-position', '14', '--quantize-normal', '8', '--quantize-texcoord', '11', '--quantize-color', '8'], check=True, stdout=subprocess.DEVNULL); print(name, os.path.getsize(f'{OUT}/{name}.glb'), 'bytes')
+        subprocess.run(['gltf-transform', 'weld', f'{work}/plain.glb', f'{work}/weld.glb'], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(['gltf-transform', 'draco', f'{work}/weld.glb', f'{OUT}/{name}.glb', '--encode-speed', '0', '--decode-speed', '5', '--quantize-position', '14', '--quantize-normal', '8', '--quantize-texcoord', '11', '--quantize-color', '8'], check=True, stdout=subprocess.DEVNULL); print(name, os.path.getsize(f'{OUT}/{name}.glb'), 'bytes')
         if at('--blend') or at('--show'):
             bpy.ops.wm.read_factory_settings(use_empty=True); x = 0
             for m in models: o = into_blender(m, MAPS[name]['cover']); wide = np.ptp(m['P'][:, 0]); o.location.x = x + wide / 2; x += wide + 2

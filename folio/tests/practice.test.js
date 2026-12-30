@@ -105,7 +105,7 @@ test('practice: cleaner is better, then quicker, and not through is no best', ()
 test('practice: every obstacle is where the trail has it, with room before it, and the store reads only what it wrote', () =>
 {
     const read = (name) => JSON.parse(fs.readFileSync(new URL(`../sources/data/${name}.json`, import.meta.url))), source = fs.readFileSync(new URL('../sources/data/offroad.js', import.meta.url), 'utf8')
-    for(const [ map, file ] of Object.entries({ peak: 'trail', amazon: 'amazon', safari: 'safari', redrock: 'redrock' }))
+    for(const [ map, file ] of Object.entries({ peak: 'trail', amazon: 'amazon', safari: 'safari', redrock: 'redrock', japan: 'japan' }))
     {
         const { parts, extras = [], length } = read(file), list = getObstacles(map)
         assert.equal(new Set(list.map(({ name }) => name)).size, list.length)

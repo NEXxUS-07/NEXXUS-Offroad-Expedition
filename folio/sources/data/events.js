@@ -1,5 +1,5 @@
 /**
- * The large events of the four maps: what happens at which metre, and how it goes on once it has begun. Everything in here follows from the seed
+ * The large events of the five maps: what happens at which metre, and how it goes on once it has begun. Everything in here follows from the seed
  * of the drive and from the seconds since an event began, so that two cars, a car that comes later and a drive that is taken up again see
  * the same avalanche and the same missing planks. World/Events/ draws it and lets the car feel it. Only in an expedition, as the winch
  * lines: races, points and Extreme keep the way they always had
@@ -75,6 +75,24 @@ export const SEQUENCES = {
             // Behind the slot the carved cliff stands over the bend: whoever has it in front of them is right
             id: 'sandstorm', kind: 'storm', at: 3052, late: 3080, from: 3060, to: 3200, safe: 3050, times: [ 4, 30, 6 ], air: 'sand', landmark: { part: 'relief', metres: 3045 },
             words: 'Sandstorm. Leave the carved faces behind you and follow the poles', signs: [], poles: { from: 3056, to: 3204, every: 14 }
+        }
+    ],
+    japan: [
+        {
+            // Before the way parts: whoever does not want to wait takes the upper bridge
+            id: 'surge', kind: 'flood', at: 3916, late: 3944, from: 4022, to: 4062, safe: 3914, times: [ 8, 18, 12 ],
+            words: 'The river rises! Wait for the water, or take the upper bridge on the right', calm: 'The river falls. The spillway is open',
+            lines: [], signs: [ [ 3936, - 3.3, 'bridge' ], [ 4012, 3.3, 'bank' ] ], river: 4042, bonus: 8
+        },
+        {
+            // It lies on the direct lane, behind the turn into the Forest road, which stays free
+            id: 'landslip', kind: 'slide', at: 8202, late: 8226, from: 8262, to: 8288, safe: 8200, times: [ 4, 8, 6 ],
+            words: 'The bank gives way! Wait in the pullout, or take the Forest road around it', calm: 'It lies still. Pass on the left, or take the Forest road',
+            signs: [ [ 8204, - 6.6, 'pullout' ], [ 8252, 3.4, 'rocks' ] ], pullout: { from: 8206, to: 8228, room: 3 }, wall: 1, lane: - 1.5, bonus: 8
+        },
+        {
+            id: 'cloud', kind: 'storm', at: 11168, late: 11186, from: 11192, to: 11332, safe: 11166, times: [ 4, 26, 6 ], air: 'cloud',
+            words: 'Cloud over the ridge. Slowly from pole to pole', signs: [], poles: { from: 11190, to: 11336, every: 14 }
         }
     ]
 }

@@ -14,7 +14,7 @@ import { buildRival } from '../World/Props.js'
 import { getCar, loadCars, loadLightCar } from '../World/Cars.js'
 import { OtherCar } from '../World/OtherCar.js'
 import { PAINTS } from '../World/Cars.js'
-import { CARS, MAPS } from '../../data/offroad.js'
+import { CARS, MAPS, readStage } from '../../data/offroad.js'
 import { clamp } from '../utilities/maths.js'
 import { Link } from './Link.js'
 import { FriendsList } from './FriendsList.js'
@@ -36,7 +36,7 @@ const GONE = 4.5                        // Seconds without a word on a direct li
 const QUIET = 8                         // Seconds without a word: the rider has left, or is back under a new number
 const FLYING = 1
 const TRUCK = 2, NAMES = Object.keys(CARS)          // Which of the four cars is in the two bits after it
-const WAIT = { peak: 40, amazon: 45, safari: 50, redrock: 50 }      // Seconds to choose a car after an invitation. The others drive meanwhile
+const WAIT = { peak: 40, amazon: 45, safari: 50, redrock: 50, japan: 55 }      // Seconds to choose a car after an invitation. The others drive meanwhile
 const PLACES = { scanner: 720, camera: 940, vault: 1160, rooftop: 1400, crown: 1640, drag: 1900, sea: 1770, canyon: 3300, ...Object.fromEntries(WORLD_NAMES.map((name, i) => [ name, MOTO_PLACES[i][2] ])) }      // Small worlds, from their origin
 
 const escape = (text) => String(text).replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`)
@@ -649,7 +649,7 @@ export class Party
     hearPlan(rider, { m, s, h, k })
     {
         const before = rider.plan, isHost = h === 1
-        rider.plan = Object.hasOwn(MAPS, m) ? { map: m, stage: [ 0, 1, 2, 3, 4 ].includes(s) ? s : 4, isHost, isReady: k === 1 } : null
+        rider.plan = Object.hasOwn(MAPS, m) ? { map: m, stage: readStage(m, s), isHost, isReady: k === 1 } : null
         this.onPlan?.()
         const { plan } = rider, card = this.element.querySelector('.invite[data-plan]')
         if(!plan?.isHost)
@@ -795,7 +795,7 @@ export class Party
         rider.car?.dispose()
         rider.car = null
         if(name)
-            loadCars(name).catch(() => {}).then(() => { if(rider.isTruck === name && !rider.car && getCar(name, '-far') && this.riders.get(rider.id) === rider) rider.car = new OtherCar(name, PAINTS[rider.look] ?? rider.tint, !this.game.quality.isMobile, rider.sign) })
+            loadCars(name).catch(() => {}).then(() => { if(rider.isTruck === name && !rider.car && getCar(name, '-far') && this.riders.get(rider.id) === rider) rider.car = new OtherCar(name, PAINTS[rider.look] ?? rider.tint, !this.game.quality.isMobile, rider.sign), rider.car.setDriver() })
     }
 
     addSample(rider, position, quaternion, late = LATE, stamp = null, age = 0)
@@ -1017,13 +1017,15 @@ export class Party
             this.game.world.trail.hazards.sequences.tell()
             this.game.world.trail.openRun(message.r) && this.tell(`${peer.name} drives along`, 'Right behind you', 2.5)
         }
+        else if(message.e === 'trail-tree')
+            this.game.world.trail.extreme.hear(message)
         else if(message.e === 'trail-event')
             this.game.world.trail.hazards.sequences.hear(message, late)
         else if(message.e === 'trail-invite')
         {
             const since = performance.now() - late * 1000, seed = Number.isInteger(message.r) ? message.r : 1
             this.drives.add(`${peer.id} ${seed}`)
-            const map = Object.hasOwn(MAPS, message.m) ? message.m : 'peak', stage = [ 0, 1, 2, 3, 4 ].includes(message.s) ? message.s : 4
+            const map = Object.hasOwn(MAPS, message.m) ? message.m : 'peak', stage = readStage(map, message.s)
             const { trail } = this.game.world
             this.start = { seed, here: new Set([ peer.id ]) }
             const end = since + (WAIT[map] - 5) * 1000, refuse = () => { this.link.say({ e: 'trail-no', r: seed }) }

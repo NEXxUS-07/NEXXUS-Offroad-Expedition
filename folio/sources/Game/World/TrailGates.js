@@ -1,3 +1,4 @@
+import { isOnStrait, STRAIT } from '../../data/lands.js'
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Game } from '../Game.js'
@@ -166,6 +167,9 @@ export class TrailGates
     {
         if(Math.hypot(x - PEAK.x, z - PEAK.z) < PEAK.radius)
             return 'peak'
+        // The bridge belongs to the land one comes from, up to its other end
+        if(isOnStrait(x, z) && (this.zone === 'redrock' || this.zone === 'japan'))
+            return z > STRAIT.to[1] + 3 ? 'japan' : z < STRAIT.from[1] - 1 ? 'redrock' : this.zone
         return this.game.terrain.getRadius(x, z) > JUNGLE ? this.game.worlds?.getRing(x, z) ?? 'amazon' : null
     }
 
@@ -180,6 +184,10 @@ export class TrailGates
         const zone = isAway ? null : this.getZone(position), isJump = this.last.distanceTo(position) > 8 || this.isBrought
         if(!isAway)
             this.isBrought = false
+        // Over the bridge in the middle of an expedition: that one is kept for later, and the other land asks
+        const { run } = this.trail
+        if(run?.map === this.zone && run.state === 'running' && zone && zone !== this.zone && this.trail.isCrossing)
+            this.trail.stop()
         if(zone === this.zone || this.trail.run || plane?.isActive || isJump || !zone)
         {
             this.zone = zone
@@ -189,8 +197,8 @@ export class TrailGates
                 this.isAsked = false
             return
         }
-        const middle = zone === 'peak' ? PEAK : { x: terrain.center?.x ?? 120, z: terrain.center?.z ?? 0 }
-        const way = zone === 'peak' ? 1 : - 1
+        const middle = isOnStrait(position.x, position.z) ? { x: position.x, z: zone === 'japan' ? 5000 : - 5000 } : zone === 'peak' ? PEAK : { x: terrain.center?.x ?? 120, z: terrain.center?.z ?? 0 }
+        const way = zone === 'peak' || isOnStrait(position.x, position.z) ? 1 : - 1
         const dx = (position.x - middle.x) * way, dz = (position.z - middle.z) * way, length = Math.hypot(dx, dz) || 1
         const { body } = vehicle.chassis.physical, { y } = body.linvel()
         body.setLinvel({ x: dx / length * 3, y, z: dz / length * 3 }, true)

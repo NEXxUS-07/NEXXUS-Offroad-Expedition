@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { MAPS } from '../../data/offroad.js'
 import { clamp } from '../utilities/maths.js'
 import { withTint } from '../Worlds/Worlds.js'
 import { box, part } from './Props.js'
@@ -37,14 +38,14 @@ export class Flow
         {
             const { goal, best, gold } = JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? {}
             this.saved.goal = clamp(Math.floor(Number(goal)) || 0, 0, 9999)
-            for(const map of [ 'peak', 'amazon', 'safari', 'redrock' ])
+            for(const map in MAPS)
             {
                 this.saved.best[map] = clamp(Math.floor(Number(best?.[map])) || 0, 0, 1e7)
                 this.saved.gold[map] = Array.isArray(gold?.[map]) ? gold[map].filter(i => Number.isInteger(i) && i >= 0 && i < GOLD) : []
             }
         }
         catch(error) {}
-        for(const map of [ 'peak', 'amazon', 'safari', 'redrock' ])
+        for(const map in MAPS)
             this.saved.gold[map] ??= []
 
         const element = this.element = document.createElement('div')

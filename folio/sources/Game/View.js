@@ -315,7 +315,8 @@ export class View
 
         this.game.inputs.events.on('zoomToggle', (action) =>
         {
-            if(action.active)
+            // The same press is a trick of the motorcycle: one thing at a time
+            if(action.active && !this.game.stunts?.canTrick)
             {
                 this.zoom.toggle -= this.zoom.toggleLast
                 this.zoom.toggleLast = this.zoom.toggle

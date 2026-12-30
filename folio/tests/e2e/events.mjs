@@ -48,7 +48,7 @@ export const prepare = (run) => run(() =>
     test.until = (id, state, most = 60) => { let time = 0; for(; time < most && test.state(id) !== state; time += 0.1) test.go(0.1); return time }
 })
 
-const FIRST = { peak: 'avalanche', amazon: 'flood', safari: 'migration', redrock: 'rockslide' }
+const FIRST = { peak: 'avalanche', amazon: 'flood', safari: 'migration', redrock: 'rockslide', japan: 'surge' }
 
 // What all four have in common: begun at its place, not right after a reset, waited out without harm, begun again, and kept in a seat
 const common = (id) =>
@@ -103,6 +103,38 @@ export const events = async (map, isPhone = false) =>
 }
 
 const WAYS = {
+    // The river comes over the spillway and not up to the bridge beside it. Behind the slip the way is free on the left
+    japan: async (run) =>
+    {
+        const { rise, ford, bridge, past, hits, over, slip } = await run(() =>
+        {
+            const { trail } = game.world, { sequences } = trail.hazards, { data } = trail.map, { spec, clock } = test.item('surge'), { terrain } = game, out = {}
+            const at = trail.getPlace(spec.river), { points } = data.ways.find(({ name }) => name === 'Upper bridge')
+            Object.assign(clock, { age: - 1, tries: 5 })
+            test.put(spec.at - 6)
+            clock.start()
+            let rise = 0
+            for(let t = 0; t < 30; t += 0.1) { test.go(0.1); rise = Math.max(rise, sequences.getRise(at.x, at.z)) }
+            out.rise = rise
+            out.ford = terrain.getHeight(at.x, at.z)
+            // The highest place of the way over the bridge, over the bed of the ford
+            out.bridge = Math.max(...points.map(point => point[2])) - data.points[Math.round(spec.river / 3)][2]
+            const { spec: land } = test.item('landslip')
+            test.put(land.at - 8)
+            test.drive(land.at + 3, () => 0, 3, 20)
+            test.stop()
+            test.until('landslip', 'resolved', 60)
+            test.hits = 0
+            out.past = test.drive(land.to + 10, () => land.lane, 2.5, 60)
+            out.slip = test.state('landslip')
+            out.hits = test.hits
+            out.over = game.physicalVehicle.upward.y
+            return out
+        })
+        const what = JSON.stringify({ rise, ford, bridge, past, hits, over, slip })
+        assert.ok(rise > 0.4 && bridge > rise + 0.3 && past && hits === 0 && over > 0.7 && slip === 'resolved', what)
+        return `river +${rise.toFixed(2)} m, the bridge ${bridge.toFixed(1)} m above the ford; past the slip on the left`
+    },
     peak: async (run) =>
     {
         const slope = await run(() =>
@@ -174,7 +206,9 @@ const WAYS = {
             // Across the ford on the left when the water is down
             out.ford = test.drive(2316, () => - 1.7, 2.5, 60)
             out.mud = trail.kind
-            // The bank behind it with a soft foot
+            // The bank behind it with a soft foot, and the soft tyres and the low gear that the game asks for in a swamp
+            trail.psi = trail.goal = 9
+            trail.setGear('L')
             test.put(2309)
             out.soft = test.drive(2337, () => 0, 1.5, 60) && trail.hazards.sequences.bonus
             Object.assign(clock, { age: - 1, tries: 5 })

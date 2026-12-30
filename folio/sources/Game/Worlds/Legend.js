@@ -1,13 +1,10 @@
 import * as THREE from 'three/webgpu'
 import { ball, box, part, tube } from '../World/Props.js'
-import { Jobs } from './Jobs.js'
+import { Story } from './Story.js'
 import { person } from './people.js'
-import { Player } from '../Player.js'
-import { clamp } from '../utilities/maths.js'
 import data from '../../data/redrock.json'
 
 const WOOD = '#8f5c3c', DARK = '#3b3a3c', STEEL = '#a9adb2', ORANGE = '#ff6a1c', SKIN = [ '#8a5a3a', '#c58a62' ]
-const SCENE = 15
 // Where people and things of the story are: metres, and on which side. Flat places, looked up in the heights
 export const PLACES = { log: [ 30, 1 ], prints: [ 882, 1 ], ray: [ 3756, - 1 ], plate0: [ 5160, - 1 ], plate1: [ 5922, 1 ], plate2: [ 6336, - 1 ], june: [ 8316, - 1 ], camp: [ 8970, 1 ] }
 const PLATES = [ 0, 1, 2 ].map(i => PLACES[`plate${i}`][0])
@@ -26,7 +23,7 @@ const JOBS = [
     { name: 'camp', needs: 'june', title: 'Bring June’s map to Tess', metres: data.length - 6, say: 'Tess: bring it to the rim camp. Slowly!', late: 'The map stays in the old car' }
 ]
 
-export class Legend extends Jobs
+export class Legend extends Story
 {
     constructor(land)
     {
@@ -85,17 +82,6 @@ export class Legend extends Jobs
             .filter(job => run.mode !== 'extreme' && (job.places?.[0] ?? job.metres) > from + 14 && job.metres <= run.to && !(job.name === 'log' && run.mode === 'race')))
     }
 
-    // Heard over the radio, when nothing else is said
-    onNext(job)
-    {
-        this.words = { text: job.say, wait: 3.4 }
-    }
-
-    onStop()
-    {
-        this.words = null
-    }
-
     follow(job, ahead)
     {
         if(job.name !== 'dusk' || ahead > 0)
@@ -117,59 +103,18 @@ export class Legend extends Jobs
             job.state = 'done'
     }
 
-    /**
-     * The end: around the car on the rim, with what became of her
-     */
-    arrive()
+    // What became of her
+    getLines()
     {
-        if(this.isFilmed)
-            return
-        const { player, audio, haptics } = this.game
-        this.isFilmed = true
-        this.time = 0
-        this.line = - 1
-        this.lines = this.isFound ? [ 'June drew this land in 1962', 'Her name was left off the map', 'You brought it back to the rim', 'Red Rock, by June and by you' ] : [ 'Nine kilometres of red rock', 'June drew it first, in 1962', 'Her map is still out there', 'Come back and find it' ]
-        this.middle = player.position.clone()
-        player.state = Player.STATE_LOCKED
-        document.documentElement.classList.add('is-cheering', 'is-filming')
-        audio.groups.get('fanfare')?.play()
-        haptics?.play('win')
+        return this.isFound ? [ 'June drew this land in 1962', 'Her name was left off the map', 'You brought it back to the rim', 'Red Rock, by June and by you' ] : [ 'Nine kilometres of red rock', 'June drew it first, in 1962', 'Her map is still out there', 'Come back and find it' ]
     }
 
-    film(delta)
-    {
-        const { view: { cinematic, camera }, player, world, terrain } = this.game, t = this.time += delta, { middle } = this, k = clamp(t / SCENE, 0, 1), camp = this.sites.camp
-        // Low around the car first, then up and back, until the whole land lies behind it
-        const angle = - camp.turn + 0.9 + k * 2.4, rise = k * k * (3 - 2 * k), far = (camera.aspect < 1 ? 13 : 10) + rise * 24
-        cinematic.progress = 1
-        cinematic.position.set(middle.x + Math.cos(angle) * far, 0, middle.z + Math.sin(angle) * far)
-        cinematic.position.y = Math.max(terrain.getHeight(cinematic.position.x, cinematic.position.z) + 2.2, middle.y + 2.6 + rise * 13)
-        cinematic.target.set(middle.x, middle.y + 1.4 + rise * 1.5, middle.z)
-        const line = Math.min(this.lines.length - 1, Math.floor(t / 3.6))
-        if(line !== this.line)
-        {
-            this.line = line
-            world.arena.hud.say(this.lines[line], 3.2)
-        }
-        if(t < SCENE)
-            return
-        cinematic.progress = 0
-        this.isFilmed = false
-        document.documentElement.classList.remove('is-cheering', 'is-filming')
-        if(player.state === Player.STATE_LOCKED)
-            player.state = Player.STATE_DEFAULT
-    }
+    get last() { return this.sites.camp }
 
     update(delta)
     {
-        this.updateJobs(delta)
-        this.isFilmed && this.film(delta)
-        const { words, game } = this, { trail } = game.world, time = game.ticker.elapsed
-        if(words && trail.run?.state === 'running' && (words.wait -= delta) < 0)
-        {
-            this.words = null
-            words.text && trail.warn(words.text, 'tip')
-        }
+        this.updateStory(delta)
+        const time = this.game.ticker.elapsed
         this.tess.rotation.z = Math.sin(time * 1.3) * 0.012
         this.ray.rotation.z = Math.abs(Math.sin(time * 2.2)) * 0.05
         this.keeper.rotation.z = Math.sin(time * 1.1) * 0.012

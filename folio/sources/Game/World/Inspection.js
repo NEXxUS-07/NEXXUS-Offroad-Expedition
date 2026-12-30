@@ -2,12 +2,14 @@ import { Game } from '../Game.js'
 import { Player } from '../Player.js'
 import { BAYS, SITES, toWorld } from '../../data/headquarters.js'
 import { clamp } from '../utilities/maths.js'
+import { Hood } from './Hood.js'
 
 const PARTS = [ 'horn', 'radio', 'station' ]                // What can be used in the cabin
 const EYE = 0.3             // Metres the camera keeps from a wall
 const TURN = 2.1, NOD = [ - 0.45, 0.4 ]                     // As far as a driver on the seat looks around
 const WIDTH = 5                                             // Metres to a friend's car, or the next bay is taken
 const FAR = 45                                              // Metres from the garage: from further away the car would have to jump there
+const STANDS = 1.1                                          // Metres of the middle of the bike above the ground, on its wheels
 const SEATS = { seat: 'interior', under: 'underbody' }
 
 /**
@@ -26,6 +28,7 @@ export class Inspection
         this.room = 1
         this.element = this.game.domElement.querySelector('.js-inspection')
         this.buttons = Object.fromEntries([ ...this.element.querySelectorAll('[data-inspect]') ].map(button => [ button.dataset.inspect, button ]))
+        this.hood = new Hood(this)
         this.setInputs()
         // After the car, its kit and the cabin of this image
         this.game.ticker.events.on('tick', () => { this.isOn && this.update() }, 14)
@@ -69,7 +72,8 @@ export class Inspection
         inputs.events.on('studioClose', ({ active }) => { active && this.isLoading && this.game.ticker.wait(1, () => { this.cancel() }) })
 
         for(const [ name, button ] of Object.entries(buttons))
-            if(name !== 'horn')
+            // Those of the bonnet belong to Hood.js
+            if(press[name])
                 button.addEventListener('click', () => { button.blur(); this.isOn && press[name]() })
         buttons.horn.addEventListener('pointerdown', (event) => { buttons.horn.setPointerCapture?.(event.pointerId); this.honk(true) })
         for(const type of [ 'pointerup', 'pointercancel', 'lostpointercapture', 'blur' ])
@@ -159,12 +163,25 @@ export class Inspection
         this.game.notifications.show(`<div class="top"><div class="title">${words}</div></div>`, '', 2.5, null, 'garage')
     }
 
+    // Who comes in while the bike still falls onto its wheels, as after each start, gets it back on the ground and not in the air
+    getLanded(x, y, z)
+    {
+        const { RAPIER, physics, terrain, physicalVehicle: vehicle } = this.game, { body } = vehicle.chassis.physical, flags = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC
+        if(vehicle.isTruck)
+            return y
+        const hit = physics.world.castRay(new RAPIER.Ray({ x, y, z }, { x: 0, y: - 1, z: 0 }), 10, true, flags, undefined, undefined, body)
+        // How many wheels touch is only known after the next step. On its springs it never goes that fast, and on a slope it stands a little higher
+        const above = y - Math.max(terrain.getHeight(x, z), hit ? y - hit.timeOfImpact : - Infinity) - STANDS
+        return above > 0.2 || above > 0 && Math.abs(body.linvel().y) > 0.25 ? y - above : y
+    }
+
     // From the first moment on: the body has no way to move, whatever pushes or was held
     hold()
     {
         const { RAPIER, player, inputs, world: { trail }, view: { chase }, physicalVehicle: { chassis: { physical: { body } } } } = this.game
         this.turn++
-        this.before = { view: chase.carView, ride: chase.choice.ride, player: player.state }
+        const { x, y, z } = body.translation(), { forward } = this.game.physicalVehicle
+        this.before = { view: chase.carView, ride: chase.choice.ride, player: player.state, place: { x, y: this.getLanded(x, y, z), z, rotation: Math.atan2(- forward.z, forward.x) } }
         this.phase = 'entering'
         this.game.screens.update()
         player.state = Player.STATE_LOCKED
@@ -236,6 +253,9 @@ export class Inspection
     look(seat)
     {
         const { view: { chase }, studio } = this.game
+        if(this.hood.isOn)
+            return
+        this.hood.isShut || this.hood.cancel()
         this.seat = this.seat === seat ? null : seat
         chase.look.yaw = chase.look.pitch = 0
         chase.carView = this.seat ?? 'far'
@@ -274,6 +294,7 @@ export class Inspection
         if(trail.run || worlds.current || !trail.truck.isOn || party?.race || Math.hypot(x - this.place.x, z - this.place.z) > 0.5)
             return this.leave(true)
         player.state = Player.STATE_LOCKED
+        this.hood.update(this.game.ticker.delta)
         kit.isParked = true
         trail.damage = this.before.damage
         trail.fuel = this.before.fuel
@@ -306,6 +327,8 @@ export class Inspection
         const { RAPIER, physicalVehicle: vehicle, player, view: { chase }, studio, stick, inputs, world: { trail } } = this.game, { kit } = this, { body } = vehicle.chassis.physical
         this.honk(false)
         this.turn++
+        // Down at once: the bonnet of a car that drives is always closed
+        this.hood.leave()
         this.phase = 'closed'
         this.seat = null
         this.element.parentElement.classList.remove('is-inside', 'is-below')
@@ -324,12 +347,12 @@ export class Inspection
         body.setAngvel({ x: 0, y: 0, z: 0 }, true)
         if(trail.truck.isOn)
         {
-            trail.gear = 'A'
-            kit.ignite()
-            kit.isParked = true
+            // It was only looked at: back on the bike, where one came from
+            const { x, y, z, rotation } = this.before.place
+            kit.stall()
             trail.box.take(false)
-            trail.choice.free()
-            trail.choice.ask(false)
+            trail.home.change()
+            vehicle.moveTo({ x, y, z, clone() { return { x, y, z } } }, rotation)
         }
         stick.release()
         player.state = Player.STATE_DEFAULT

@@ -10,13 +10,13 @@ import { CabinSounds } from './CabinSounds.js'
 import { CabinScreen } from './CabinScreen.js'
 import { GearPad } from './GearPad.js'
 import { CabinTouch } from './CabinTouch.js'
-import { getDragged, getFov, getGears, getGlance, getLamps, getLean, getLook, getNeedle, getReached, getRun, getWeather, Head, STEERING, Wipers } from '../../data/cabin.js'
+import { getDragged, getFov, getGears, getGlance, getLamps, getLean, getLook, getNeedle, getReached, getRun, getWeather, STEERING, Wipers } from '../../data/cabin.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { inside } from './Cars.js'
 import { blink } from './Lamps.js'
 import { clamp } from '../utilities/maths.js'
 
-const VERSION = 3
+const VERSION = 4
 const SURFACES = 8                                   // In grain.webp: leather, moulded, smooth, rubber, cloth, brushed, wood, carpet
 const TILES = [ 0.021, 0.024, 0.06, 0.05, 0.05, 0.12, 0.34, 0.05 ], DEEP = [ 0.8, 0.7, 0.3, 0.6, 0.9, 0.5, 0.55, 1 ]     // How wide one square is in metres, how deep
 const PATIENCE = 60                                  // Seconds for all the files of a cabin
@@ -48,7 +48,6 @@ export class Cabin
         this.item = null
         this.isShown = false
         this.early = { name: null }
-        this.head = new Head()
         this.lens = null
         this.wipe = new Wipers()
         this.weather = {}
@@ -1045,7 +1044,6 @@ export class Cabin
 
     reset()
     {
-        this.head.reset()
         this.place = null
         this.weather = {}
         this.isFresh = true
@@ -1213,9 +1211,9 @@ export class Cabin
         for(const [ name, value ] of [ [ 'inclinometer_pitch', lean.pitch ], [ 'inclinometer_roll', - lean.roll ] ])
             this.bend(name, 'z', ease(name, clamp(value, - 0.9, 0.9), 9))
         const turned = this.touch.isClean ? this.touch.getTurn(delta, vehicle.steer, vehicle.steeringAmplitude) : vehicle.steer * STEERING
-        this.bend('steering_wheel', 'z', turned)
+        this.bend('steering_wheel', 'z', this.turned = turned)
         this.bend('accelerator_pedal', 'x', ease('accelerator_pedal', clamp(box.pedal, 0, 1), 20) * 0.3)
-        this.bend('brake_pedal', 'x', ease('brake_pedal', clamp(vehicle.car.pedal, 0, 1), 20) * 0.26)
+        this.bend('brake_pedal', 'x', ease('brake_pedal', this.game.player.braking > 0.02 ? clamp(vehicle.car.pedal, 0, 1) : 0, 20) * 0.26)
         this.bend('handbrake', 'x', ease('handbrake', vehicle.handbrake ? 1 : 0, 10) * (parts.handbrake?.pull ?? 0) * Math.PI / 180)
         const gear = GEARS[trail.gear] ?? GEARS.N, swing = (parts.gear_selector?.swing ?? 0) * Math.PI / 180
         // From one side to the other through the middle, as its gate lets it
@@ -1285,7 +1283,7 @@ export class Cabin
     updateCamera(delta)
     {
         const { view, physicalVehicle: vehicle } = this.game, { chase, camera, defaultCamera } = view, { item, truck, turns, vectors } = this
-        const share = this.glance.share = this.updateGlance(delta), { to } = this.glance
+        const share = this.glance.share = this.updateGlance(delta), { to } = this.glance, { driver } = this.trail
         this.setLens(true)
         // Not further than a head turns
         Object.assign(chase.look, getLook(chase.look.yaw, chase.look.pitch))
@@ -1295,10 +1293,9 @@ export class Cabin
         // Somewhere else at once: a checkpoint, the winch of a friend, another map
         const { position } = vehicle
         if(this.place && this.place.distanceTo(position) > 4)
-            this.head.reset()
+            driver.reset()
         ;(this.place ??= new THREE.Vector3()).copy(position)
-        const speed = vectors.speed.copy(vehicle.chassis.physical.body.linvel()).applyQuaternion(turns.inverse.copy(vehicle.quaternion).invert())
-        const at = this.head.update(delta, [ speed.z, speed.y, - speed.x ], this.isCalm ? 0 : 1)
+        const at = driver.getMotion(this.isCalm).head
         const eye = vectors.eye.copy(item.eye.bone.position)
         eye.x += at[0] + GLANCE.lean[0] * share
         eye.y += at[1] + GLANCE.lean[1] * share

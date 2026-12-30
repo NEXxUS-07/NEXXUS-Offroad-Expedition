@@ -27,9 +27,12 @@ export class Flood extends Scene
         this.rise = 0
         // The part of the river around the ford, in the world
         this.way = data.river.map(([ x, z, y ]) => [ origin.x - x, origin.z - z, y + origin.y ]).filter(([ x, z ]) => Math.hypot(x - this.middle.x, z - this.middle.z) < NONE + 6)
-        this.setDeck(deck)
+        // Not every ford has an old bridge beside it
+        this.parts = []
+        deck && this.setDeck(deck)
         this.setRiver()
-        this.setRoots(this.lines.find(({ look }) => look === 'roots'))
+        const roots = this.lines.find(({ look }) => look === 'roots')
+        roots && this.setRoots(roots)
         this.bank = this.lines.find(({ isThrottle }) => isThrottle)
         this.slip = { time: 0, sum: 0, far: 0 }
         this.creak = 0
@@ -149,6 +152,8 @@ export class Flood extends Scene
         this.place()
         // The mud on the far bank: a soft foot is worth something
         const { bank, slip } = this, { metres } = trail
+        if(!bank)
+            return
         if(trail.run.state !== 'running' || trail.isTowing || metres < bank.from || metres > bank.to + 3)
             slip.time = slip.sum = slip.far = 0
         else if(metres > bank.to)

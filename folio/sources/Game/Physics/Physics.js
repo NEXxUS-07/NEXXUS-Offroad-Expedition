@@ -1,6 +1,7 @@
 import { Game } from '../Game.js'
 import * as THREE from 'three/webgpu'
 import { Reach } from './Reach.js'
+import { getImmersion, getSolid } from '../../data/immersion.js'
 
 export class Physics
 {
@@ -28,7 +29,6 @@ export class Physics
 
         this.physicals = []
         this.reach = new Reach(this)
-        this.tempPosition = { x: 0, y: 0, z: 0 }
 
         this.groups = {
             all: 0b0000000000000001,
@@ -59,10 +59,8 @@ export class Physics
         // this.world.lengthUnit = 1 // 1
         // this.world.integrationParameters.lengthUnit = 1 // 1
         
-        this.game.ticker.steps.on(() =>
-        {
-            this.update()
-        }, 3)
+        // False ends the step: nothing after it may read a world that failed, see Steps.js
+        this.game.ticker.steps.on(() => this.update(), 3)
 
         if(this.game.debug.active)
         {
@@ -243,14 +241,37 @@ export class Physics
             sleeping: physical.body.isSleeping() 
         }
 
+        if(physical.type === 'dynamic')
+            physical.solid = getSolid(_physicalDescription.colliders.map(collider => ({ ...collider, ...collidersOverwrite })))
+        physical.immersion = 0
+
         this.physicals.push(physical)
         this.reach.add(physical, _physicalDescription)
 
         return physical
     }
 
+    // Part of a body that is under water. Around the island that is the sea, in the lands their river and pools, the same as UnderView.js sees.
+    // A car whose own water holds it back, see soak() in CarPhysics.js, isn't held back by this one too
+    getImmersion(physical)
+    {
+        const { physicalVehicle: vehicle, worlds, water, world } = this.game, isLand = !!worlds?.current && !worlds.isAway
+        if(worlds?.isAway || vehicle?.isTruck && physical === vehicle.chassis.physical && (isLand || vehicle.car.water))
+            return 0
+        const { x, y, z } = physical.body.translation()
+        if(!isLand)
+            return getImmersion(physical.solid, y, physical.body, water.surfaceElevation)
+        const near = world?.trail?.getWater()?.(x, z, this.river ??= { x: 0, y: 0, z: 0 })
+        return near ? getImmersion(physical.solid, y, physical.body, near.y) : 0
+    }
+
+    // True when the world made its step
     update()
     {
+        const { guard } = this.game.core
+        // It broke before: each further step of it fails too
+        if(guard.isHalted)
+            return false
         this.world.timestep = this.game.ticker.deltaScaled
         this.reach.update()
 
@@ -260,23 +281,16 @@ export class Physics
             if(physical.isFar || physical.body.isSleeping())
                 continue
 
-            const waterDepth = Math.max(- physical.body.translation(this.tempPosition).y, this.game.water.surfaceElevation)
-            // physical.body.setGravityScale(1 + waterDepth * physical.waterGravityMultiplier)
-
-            if(waterDepth > 0)
-            {
-                physical.body.setLinearDamping(1)
-                physical.body.setAngularDamping(1)
-            }
-            else
-            {
-                physical.body.setLinearDamping(physical.linearDamping)
-                physical.body.setAngularDamping(physical.angularDamping)
-            }
+            // Under water it comes to rest sooner, by as much of it as is in there
+            const immersion = physical.solid ? this.getImmersion(physical) : 0
+            if(immersion === physical.immersion)
+                continue
+            physical.immersion = immersion
+            physical.body.setLinearDamping(physical.linearDamping + (1 - physical.linearDamping) * immersion)
+            physical.body.setAngularDamping(physical.angularDamping + (1 - physical.angularDamping) * immersion)
         }
         
         // this.world.step()
-        const { guard } = this.game.core
         // Before the step too: a speed that is no number breaks the engine for good
         guard.check()
         try
@@ -285,7 +299,8 @@ export class Physics
         }
         catch(error)
         {
-            return guard.failPhysics(error)
+            guard.failPhysics(error)
+            return false
         }
         guard.check()
 
@@ -338,5 +353,6 @@ export class Physics
                     callback2(force, bodyPosition)
             }
         })
+        return true
     }
 }

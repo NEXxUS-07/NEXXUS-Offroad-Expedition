@@ -4,7 +4,6 @@
 html.input-filter-studio
     .minimap,
     .menu-trigger,
-    .map-trigger,
     .screen-trigger,
     .touch-buttons,
     .arena,
@@ -130,7 +129,7 @@ html.input-filter-studio
 
         @media (max-aspect-ratio: 1/1)
             left calc(14px + env(safe-area-inset-left))
-            top calc(150px + env(safe-area-inset-top))
+            top calc(154px + env(safe-area-inset-top))
             max-width calc(100vw - 100px)
             transform none
 
@@ -143,15 +142,6 @@ html.input-filter-studio
         .arrow
             width 22px
             height 22px
-
-.minimap
-    .photo-button
-        right 34px
-        top -46px
-
-    .garage-button
-        right 90px
-        top -50px
 
 // Races put their panel there
 html.input-filter-racing .minimap .garage-button,
@@ -823,20 +813,6 @@ html.has-ride-pads
 @keyframes coins-spin
     from
         transform rotateY(360deg) scale(1.4)
-
-// The images per second make room for the race panel, and stay beside the map in the plane
-html.is-mode-touch
-    &.input-filter-racing .minimap .fps,
-    .arena:has(.panel.is-visible) ~ .minimap .fps
-        left calc(var(--size) + 54px)
-
-        @media (max-height: 500px)
-            left calc(var(--size) / 2 - 20px)
-            top calc(var(--size) + 28px)
-
-    &.input-filter-flying .minimap .fps
-        left calc(var(--size) + 8px)
-        top 24px
 
 /**
  * Slider under the left thumb

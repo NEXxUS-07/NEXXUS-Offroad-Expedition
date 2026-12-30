@@ -5,12 +5,12 @@ import { COURSES } from '../sources/data/extreme.js'
 import { getEscape } from '../sources/Game/Worlds/escape.js'
 
 // The last metre of each trail, as the game shows it
-const LENGTHS = { peak: 1996, amazon: 3289, safari: 6999, redrock: 8999 }
+const LENGTHS = { peak: 1996, amazon: 3289, safari: 6999, redrock: 8999, japan: 11999 }
 
-test('every map has one hard place with help, and Extreme stays on three maps', () =>
+test('every map has one hard place with help, and Extreme is on three maps and on the way of the Last Signal', () =>
 {
-    assert.deepEqual(Object.keys(POINTS).sort(), [ 'amazon', 'peak', 'redrock', 'safari' ])
-    assert.deepEqual(Object.keys(COURSES).sort(), [ 'amazon', 'peak', 'redrock' ])
+    assert.deepEqual(Object.keys(POINTS).sort(), [ 'amazon', 'japan', 'peak', 'redrock', 'safari' ])
+    assert.deepEqual(Object.keys(COURSES).sort(), [ 'amazon', 'japan', 'peak', 'redrock' ])
     for(const [ map, { at, posts, line, rows, words, name } ] of Object.entries(POINTS))
     {
         const end = LENGTHS[map]

@@ -6,6 +6,7 @@ import { withTint } from '../Worlds/Worlds.js'
 import { CARS } from '../../data/offroad.js'
 import { getFairlead, getSocket } from './Recovery/hooks.js'
 import { SIZE } from './Cars.js'
+import { getHold, getPace, wear } from '../../data/extreme.js'
 import { creakSound, hookSound, snapSound } from './Recovery/sounds.js'
 
 const STIFF = 170, DAMP = 20                    // Of the line, in the units of the physics
@@ -37,6 +38,7 @@ export class Winch
         this.way = vector()
         this.tip = vector()             // What is drawn while the hook is carried out
         this.charge = 1
+        this.worn = { cable: 1, cell: 1 }        // Only where a course says so, see data/extreme.js
         this.reset()
     }
 
@@ -48,7 +50,7 @@ export class Winch
     get strength()
     {
         const { trail } = this
-        return (trail.run?.settings.rope ?? CARS[trail.truck.name].rope ?? 1) * this.hold
+        return (trail.run?.settings.rope ?? CARS[trail.truck.name].rope ?? 1) * this.hold * getHold(this.worn.cable)
     }
 
     get state()
@@ -145,6 +147,30 @@ export class Winch
         return this.isOver ? most : 0
     }
 
+    // Cable and battery. A new drive has new ones
+    age(delta, load)
+    {
+        const { trail } = this, { run } = trail
+        if(this.owner !== run)
+        {
+            this.owner = run
+            this.worn = { cable: 1, cell: 1 }
+            this.isFrayed = this.isFlat = false
+        }
+        if(!run || !trail.extreme?.course?.isWorn)
+            return
+        this.worn = wear(this.worn, delta, { load, isIn: this.isIn, isOver: this.isOver, isRunning: trail.kit.isRunning })
+        if(this.worn.cable < 0.5 && !this.isFrayed)
+        {
+            this.isFrayed = true
+            trail.warn('The cable frays: lead it past the rocks', 'gust')
+        }
+        const isFlat = this.worn.cell < 0.2
+        if(isFlat && !this.isFlat)
+            trail.warn('The battery is low. Let the engine charge it', 'gust')
+        this.isFlat = isFlat || this.isFlat && this.worn.cell < 0.35
+    }
+
     /**
      * For CarPhysics.js
      */
@@ -193,6 +219,7 @@ export class Winch
         if(!this.isOn)
         {
             this.charge = Math.min(1, this.charge + delta * 0.05)
+            this.age(delta, 0)
             return
         }
         const { player } = game, strength = this.strength, side = this.isRear ? - 1 : 1
@@ -235,12 +262,14 @@ export class Winch
         this.isAcross = isAcross
         this.isIn = (this.reel > 0 || this.reel === 0 && drives && this.isArmed) && !this.isHot && !isAcross
         // Wound on by hand it is quick, with a load the motor sets the pace and gives up slowly
-        const wanted = this.reel < 0 ? - 2.4 : this.isIn && this.length > SHORTEST ? isLoose ? FAST : SLOW * Math.sqrt(strength) * clamp(1.06 - this.load ** 2, 0, 1) : 0
-        this.speed += (wanted - this.speed) * Math.min(1, delta * (Math.abs(wanted) < Math.abs(this.speed) ? 11 : 4.5))
+        const wanted = this.reel < 0 ? - 2.4 : this.isIn && this.length > SHORTEST ? isLoose ? FAST : SLOW * getPace(this.worn.cell) * Math.sqrt(strength) * clamp(1.06 - this.load ** 2, 0, 1) : 0
+        // The same drum at 30 images a second as at 144: the whole curve, and the way of the middle of the image
+        const old = this.speed
+        this.speed = wanted + (old - wanted) * Math.exp(- delta * (Math.abs(wanted) < Math.abs(old) ? 11 : 4.5))
         if(this.load > 0.985 && this.speed > 0)
             this.speed = 0
         const was = this.length
-        this.length = clamp(this.length - this.speed * delta, SHORTEST, REEL + 3)
+        this.length = clamp(this.length - (this.speed ? (old + this.speed) / 2 : 0) * delta, SHORTEST, REEL + 3)
         // More than it holds: the brake of the drum slips
         if(this.load > 0.97)
             this.length = Math.min(REEL + 3, Math.max(this.length, this.distance - this.most / STIFF))
@@ -253,14 +282,17 @@ export class Winch
         }
         else if(this.charge > 0.25)
             this.isHot = false
+        this.age(delta, isLoose ? 0 : this.load)
         this.creak -= delta
         if(this.load > 0.45 && this.creak < 0)
         {
             this.creak = 0.25 + Math.random() * 0.6 * (1.3 - this.load)
             creakSound(this.load)
+            Math.random() < 0.4 && this.trail.feel?.wild.cable(this.load)
             this.load > 0.7 && game.haptics?.play('road', this.load)
         }
-        if(game.physicalVehicle.handbrake && this.isIn && this.load > 0.9)
+        // Against it, or let out behind a car that stays where it is
+        if(game.physicalVehicle.handbrake && (this.isIn && this.load > 0.9 || this.reel < 0 && isLoose && this.length > this.distance + 1))
             trail.warn('The handbrake holds the car', 'gust')
         // A stake works itself loose
         this.strain = this.isGround && this.load > 0.93 ? this.strain + delta : Math.max(0, this.strain - delta)
@@ -315,7 +347,7 @@ export class WinchView
         this.way = new THREE.Vector3()
         this.turn = new THREE.Quaternion()
         this.items = []
-        this.gears = null               // For each winch: { mount, drum, hook }
+        this.gears = null               // For each winch: { mount, drum, hook, coil }
         this.corners = [ new THREE.Vector3(), new THREE.Vector3() ]
         this.ends = [ new THREE.Vector3(), new THREE.Vector3() ]
     }
@@ -334,13 +366,23 @@ export class WinchView
                 for(const [ key, from ] of [ [ 'position', 'position' ], [ 'normal', 'normal' ], [ 'ink', 'color' ], [ 'look', 'color_1' ] ])
                     geometry.setAttribute(key, attributes[from])
             }
+            // The line on the drum is a part of its own: it gets thinner as the line runs out
+            const { index, attributes: { position } } = meshes.drum, coil = [], rest = [], isLine = (i) => Math.abs(position.getZ(i)) < 0.139
+            for(let i = 0; i < index.count; i += 3)
+            {
+                const corners = [ index.getX(i), index.getX(i + 1), index.getX(i + 2) ]
+                ;(corners.every(isLine) ? coil : rest).push(...corners)
+            }
+            meshes.coil = meshes.drum.clone().setIndex(coil)
+            meshes.drum.setIndex(rest)
             this.gears = [ 0, 1 ].map(() =>
             {
-                const [ mount, drum, hook ] = [ 'mount', 'drum', 'hook' ].map((name) => { const mesh = new THREE.Mesh(meshes[name], truck.plain); mesh.name = `winch ${name}`; mesh.castShadow = name !== 'drum'; return mesh })
+                const [ mount, drum, hook, coil ] = [ 'mount', 'drum', 'hook', 'coil' ].map((name) => { const mesh = new THREE.Mesh(meshes[name], truck.plain); mesh.name = `winch ${name}`; mesh.castShadow = name !== 'drum' && name !== 'coil'; return mesh })
+                drum.add(coil)
                 drum.position.x = BACK
                 mount.add(drum)
                 truck.body.add(mount)
-                return { mount, drum, hook }
+                return { mount, drum, hook, coil }
             })
         }).catch((error) => { console.warn('The winch did not load:', error.message) })
     }
@@ -357,8 +399,9 @@ export class WinchView
     }
 
     // At the rollers, hanging down
-    stow({ mount, hook })
+    stow({ mount, hook, coil })
     {
+        coil.scale.setScalar(1)
         if(hook.parent === mount)
             return
         mount.add(hook)
@@ -420,12 +463,14 @@ export class WinchView
                 items.push({ key: `${i}a`, from: start, to: eye, length: start.distanceTo(eye) + loose, tension: load })
             if(gear)
             {
-                const { hook, drum } = gear
+                const { hook, drum, coil } = gear
                 hook.parent === scene || scene.add(hook)
                 hook.scale.setScalar(SIZE)
                 hook.position.copy(eye)
                 hook.quaternion.setFromUnitVectors(axis, way)
                 drum.rotation.z = winch.turned
+                const full = 1 - 0.34 * clamp(winch.length / REEL, 0, 1)
+                coil.scale.set(full, full, 1)
             }
             set.belt.visible = isDone && !winch.isGround && !winch.vehicle
             set.belt.position.copy(target)

@@ -251,6 +251,9 @@ export class Stick
             return null
         }
 
+        // Another window, or the phone was turned: a thumb that is still down counts only when it is put down again
+        addEventListener('blur', () => { thumbs.clear() })
+
         for(const button of Object.values(this.held))
         {
             button.addEventListener('contextmenu', event => event.preventDefault())

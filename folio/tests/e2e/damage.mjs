@@ -122,10 +122,11 @@ export const damageCars = async (isPhone) =>
     const places = []
     for(const car of [ 'ridge', 's70', 'runner', 's79' ])
     {
-        // The clock is in the hand of the test since the first of them: it goes on until the next one stands at the start
+        // The clock is in the hand of the test since the first of them: until the next one stands at the start it goes by the wall again, as in the
+        // game. With 16.7 ms for each image, however long that took, nine seconds of a countdown were a minute on a slow computer
         if(car !== 'ridge')
         {
-            await run(() => { game.world.trail.stop(); game.rendering.renderer.setAnimationLoop(() => { test.time += 16.7; game.ticker.update(test.time) }) })
+            await run(() => { game.world.trail.stop(); const { time } = test, begun = performance.now(); test.time = null; game.rendering.renderer.setAnimationLoop(() => game.ticker.update(time + performance.now() - begun)) })
             await page.waitForTimeout(1500)
         }
         await kit.trail(car === 's70' ? 'amazon' : car === 'runner' ? 'redrock' : 'safari', { car, at: 400, mode: 'explore' })

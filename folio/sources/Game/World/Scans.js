@@ -38,7 +38,9 @@ const LANDS = {
     peak: { grey: 0.72, tone: [ 1.75, 1.74, 1.72 ], moss: 0.3 },
     jungle: { grey: 0.6, tone: [ 1.32, 1.36, 1.24 ], moss: 0.85 },
     savanna: { grey: 0.12, tone: [ 1.75, 1.42, 1.18 ], moss: 0.04 },
-    redrock: { grey: 0.62, tone: [ 1.8, 1.16, 0.92 ], moss: 0 }
+    redrock: { grey: 0.62, tone: [ 1.8, 1.16, 0.92 ], moss: 0 },
+    // Grey stone that never dries
+    japan: { grey: 0.78, tone: [ 1.2, 1.24, 1.22 ], moss: 0.62 }
 }
 const WOOD = { grey: 0, tone: [ 1.5, 1.42, 1.34 ], moss: 0.2 }
 

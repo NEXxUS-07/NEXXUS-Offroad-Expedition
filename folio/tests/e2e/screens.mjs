@@ -160,6 +160,75 @@ export const laptop = async (car) =>
     return kit
 }
 
+// Pedals under the left thumb, as a visitor moves them, before the next size of the screen: the class alone went again with it
+const lefty = ({ run }, isLeft) => run((isLeft) => { const { layout } = game, { wide } = layout.saved; for(const [ name, x, y ] of [ [ 'pedal', 0.12, 0.75 ], [ 'brake', 0.25, 0.8 ], [ 'slider', 0.8, 0.8 ] ]) isLeft ? wide[name] = { x, y, size: 1 } : delete wide[name]; layout.apply() }, isLeft)
+
+// What lies on the button of the seat, on the gears and on the large screen, each with the whole of what a finger gets: the middle, and close to its four edges
+const getBlocked = ({ run }) => run(() =>
+{
+    const isShown = (element) => element.offsetWidth > 0 && getComputedStyle(element).visibility !== 'hidden', out = []
+    const others = [ ...document.querySelectorAll('.minimap .disc, .minimap .camera, .ride-buttons .pedal, .ride-buttons .brake, .ride-slider, .trail .close, .trail .tools button, .trail .quest button, .menu-trigger, .car-kit button, .cabin-hud .all, .js-cockpit .gate, .js-gear-pad') ].filter(isShown)
+    for(const name of [ '.js-seat-toggle', '.js-axles-toggle', '.js-cockpit .gate', '.js-gear-pad' ])
+    {
+        const element = document.querySelector(name), a = element.getBoundingClientRect()
+        if(!isShown(element))
+            continue
+        for(const [ x, y ] of [ [ 0.5, 0.5 ], [ 0.08, 0.5 ], [ 0.92, 0.5 ], [ 0.5, 0.08 ], [ 0.5, 0.92 ] ])
+        {
+            const hit = document.elementFromPoint(a.left + a.width * x, a.top + a.height * y)
+            element.contains(hit) || out.push(`${name} ${x} ${y}: ${hit?.className ?? 'out of the screen'}`)
+        }
+        for(const other of others)
+        {
+            const b = other.getBoundingClientRect()
+            // The large screen is only there when asked for, and on a low phone it lies over the task meanwhile
+            other !== element && !(name === '.js-gear-pad' && other.closest('.quest')) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5 && out.push(`${name} and ${other.className || other.closest('[class]').className}`)
+        }
+    }
+    return out
+})
+
+// Every size of a phone, both ways up, both hands, and beside a notch: outside, in the seat and with the large screen, each control does its own and nothing else
+const areas = async ({ kit, page, run, wait }, car) =>
+{
+    const cdp = await page.context().newCDPSession(page), { touchscreen } = page
+    const tap = async (name) => { const at = await run((name) => { const { left, top, width, height } = document.querySelector(name).getBoundingClientRect(); return [ left + width / 2, top + height / 2 ] }, name); await touchscreen.tap(...at) }
+    const gears = async (where) =>
+    {
+        for(const [ gear, letter ] of [ [ 'N', '.at-rm' ], [ 'A', '.at-rt' ] ])
+        {
+            const before = await run(() => game.view.chase.carView)
+            await tap(`.js-cockpit .gate b${letter}`)
+            await frames(kit)
+            assert.deepEqual(await run(() => [ game.world.trail.gear, game.view.chase.carView ]), [ gear, before ], `${where}: a finger on ${gear}`)
+        }
+    }
+    await run(() => { game.world.trail.kit.isParked = true; game.world.trail.gear === 'A' || game.world.trail.setGear('A') })
+    for(const [ width, height, isLeft, isNotched ] of [ [ 568, 320 ], [ 640, 360 ], [ 667, 375 ], [ 800, 360 ], [ 740, 360 ], [ 844, 390 ], [ 932, 430 ], [ 844, 390, true ], [ 568, 320, true ], [ 844, 390, false, true ], [ 915, 412 ] ])
+    {
+        const where = `${car} ${width} × ${height}${isLeft ? ', left-handed' : ''}${isNotched ? ', beside a notch' : ''}`
+        await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: isNotched ? { left: 47, right: 47, bottom: 21 } : {} })
+        await lefty(kit, isLeft)
+        await page.setViewportSize({ width, height })
+        await page.waitForFunction(([ width, height ]) => game.viewport.width === width && game.viewport.height === height, [ width, height ])
+        await wait(700)
+        assert.deepEqual(await getBlocked(kit), [], `${where}: in the seat`)
+        await gears(where)
+        await run(() => { game.world.trail.kit.cabin.pad.open('status') })
+        await wait(300)
+        assert.deepEqual(await getBlocked(kit), [], `${where}: with the large screen`)
+        await tap('.js-seat-toggle')
+        await seated(kit, false)
+        await wait(700)
+        assert.deepEqual(await getBlocked(kit), [], `${where}: outside`)
+        await gears(where)
+        const { gear } = await look(kit)
+        await tap('.js-seat-toggle')
+        await seated(kit)
+        assert.equal((await look(kit)).gear, gear, `${where}: the seat leaves the gears alone`)
+    }
+}
+
 export const phone = async (car) =>
 {
     const tools = await hands(car), { kit, page, run, down, up, move, start, wait, middle } = tools, map = [ 'safari', 'peak', 'redrock', 'amazon' ][CARS.indexOf(car)]
@@ -170,7 +239,7 @@ export const phone = async (car) =>
     for(const [ width, height, isLeft ] of [ [ 568, 320, false ], [ 844, 390, true ], [ 640, 360, false ] ])
     {
         const where = `${car} ${width} × ${height}`
-        await run((isLeft) => { document.documentElement.classList.toggle('is-left-handed', isLeft) }, isLeft)
+        await lefty(kit, isLeft)
         await page.setViewportSize({ width, height })
         await page.waitForFunction((width) => game.viewport.width === width, width)
         await wait(700)
@@ -238,6 +307,7 @@ export const phone = async (car) =>
         await page.locator('.js-seat-toggle').tap()
         await seated(kit)
     }
-    kit.note = 'three sizes, both hands'
+    await areas(tools, car)
+    kit.note = 'three sizes, both hands, and eleven screens where nothing lies on the seat or the gears'
     return kit
 }

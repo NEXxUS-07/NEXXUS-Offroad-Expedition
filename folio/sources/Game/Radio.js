@@ -22,7 +22,8 @@ export class Radio
         { name: 'Baguira', by: 'Kounine', path: 'sounds/musics/Baguira.mp3', gain: 1.25 },
         { name: 'Full Throttle', by: 'NEXXUS29', path: 'sounds/musics/FullThrottle.mp3', gain: 0.4, isLoop: true },
         { name: 'Deep Packet', by: 'NEXXUS29', path: 'sounds/musics/DeepPacket.mp3', gain: 0.45, isLoop: true },
-        { name: 'First Light', by: 'NEXXUS29', path: 'sounds/musics/FirstLight.mp3', gain: 0.62, isLoop: true }
+        { name: 'First Light', by: 'NEXXUS29', path: 'sounds/musics/FirstLight.mp3', gain: 0.62, isLoop: true },
+        { name: 'The Last Signal', by: 'NEXXUS29', path: 'sounds/musics/LastSignal.mp3', gain: 0.6, isLoop: true }
     ]
 
     // Station of each situation. "open": how clear it sounds at rest, from 0 to 1. "wait": seconds before it starts
@@ -42,7 +43,8 @@ export class Radio
         sea: { station: 2, open: 0.2, wait: 0 },
         amazon: { station: 2, open: 0.3, wait: 0 },
         safari: { station: 0, open: 0.35, wait: 0 },
-        redrock: { station: 1, open: 0.35, wait: 0 }
+        redrock: { station: 1, open: 0.35, wait: 0 },
+        japan: { station: 7, open: 0.6, wait: 0 }
     }
 
     constructor()
@@ -190,7 +192,8 @@ export class Radio
     // Plays or rests
     follow()
     {
-        const isOn = !this.isQuiet && !this.isAway && !this.isSwitching && !this.game.audio.mute.active
+        // "isFilm": the end of the story has music of its own
+        const isOn = !this.isFilm && !this.isQuiet && !this.isAway && !this.isSwitching && !this.game.audio.mute.active
         for(const deck of this.decks)
             if(isOn && deck.station && (deck.wanted || deck.fade > 0.01))
                 deck.element.play()?.catch(() => {})

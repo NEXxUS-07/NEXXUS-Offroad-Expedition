@@ -30,13 +30,14 @@ export class Bumpers
         this.items.delete(key)
     }
 
-    // The box of the own car for this. It weighs nothing, and is not there on the bike
+    // The box of the own car for this. It weighs nothing, and goes with the car
     setOwn(isOn)
     {
         const { physics, RAPIER, physicalVehicle: vehicle } = this.game
-        if(!this.own)
-            this.own = physics.world.createCollider(RAPIER.ColliderDesc.cuboid(LONG, HIGH, WIDE).setDensity(0).setFriction(0.25).setRestitution(0.08), vehicle.chassis.physical.body)
-        this.own.setCollisionGroups(isOn ? GROUPS : 0)
+        this.own && physics.world.removeCollider(this.own, true)
+        this.own = null
+        if(isOn)
+            this.own = physics.world.createCollider(RAPIER.ColliderDesc.cuboid(LONG, HIGH, WIDE).setDensity(0).setFriction(0.25).setRestitution(0.08).setCollisionGroups(GROUPS), vehicle.chassis.physical.body)
         this.isOwn = isOn
     }
 
@@ -94,7 +95,7 @@ export class Bumpers
     update()
     {
         const { ticker, party, world, plane, physicalVehicle: vehicle, reveal } = this.game, { trail } = world ?? {}
-        if(reveal?.step !== 2 || !vehicle?.isTruck && !this.items.size)
+        if(reveal?.step !== 2 || !vehicle?.isTruck && !this.isOwn && !this.items.size)
             return
         const delta = Math.min(0.1, ticker.deltaScaled)
         if(!!vehicle.isTruck !== !!this.isOwn)

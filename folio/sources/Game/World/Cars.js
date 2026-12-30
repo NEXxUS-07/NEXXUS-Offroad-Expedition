@@ -17,7 +17,7 @@ export const getWheels = (name) => { const [ x, z ] = CARS[name].place; return [
 export const PAINTS = [ '#c9301c', '#e39a1b', '#2766a8', '#4a6b35', '#dcd8cd', '#3a3e44', '#aab2ba' ]
 export const LOOSE = [ 'bar', 'load', 'spare' ]         // Tear off in this order
 
-const VERSION = 4
+const VERSION = 5
 const loads = new Map()
 const cars = {}
 
@@ -120,7 +120,7 @@ export const arch = uniform(1.3)
 export const old = uniform(0)
 // While one sits in the car that is driven, its shell is left out around the seat: behind the windscreen, in front of "box.x", above
 // "box.z". Bonnet, bed and wheels stay, its shadow too. For the others nothing changes: only the material with axles asks
-export const inside = { isOn: uniform(0), box: uniform(new THREE.Vector4()), glass: uniform(new THREE.Vector4()), dirt }
+export const inside = { isOn: uniform(0), clear: uniform(0), box: uniform(new THREE.Vector4()), glass: uniform(new THREE.Vector4()), dirt }
 const getShell = () => Fn(() =>
 {
     const { x, y } = positionLocal, { isOn, box, glass } = inside
@@ -129,6 +129,9 @@ const getShell = () => Fn(() =>
     const isAbove = step(glass.w.sub(0.02), y).mul(step(x, glass.x.add(0.25)))
     return isOn.mul(step(box.x, x)).mul(step(box.z, y)).mul(step(x, pane.add(0.03)).max(isAbove)).oneMinus()
 })()
+const getHoles = (isOn) => step(0.985, attribute('look', 'vec4').x).mul(attribute('ink', 'vec4').a.step(0.5).oneMinus()).mul(isOn).oneMinus()
+let clear = null
+export const getClearMaterial = () => clear ??= getCarMaterial(null, false, true)
 export const paint = uniform(new THREE.Color(PAINTS[0]))
 export const getInk = () => { const ink = attribute('ink', 'vec4'); return mix(ink.rgb.max(0).pow(2.2), paint, ink.a.step(0.5)) }
 
@@ -229,9 +232,10 @@ export const getUnderMaterial = () =>
 
 let material = null
 // "positionNode" is for the car that is driven, whose axles move: a second material, with the same paint
-export const getCarMaterial = (positionNode = null, hasShell = false) =>
+// "isClear": the panes are cut out, real glass and a real cabin are behind them, see Driver.js
+export const getCarMaterial = (positionNode = null, hasShell = false, isClear = false) =>
 {
-    if(material && !positionNode)
+    if(material && !positionNode && !isClear)
         return material
     const { fog, lighting } = Game.getInstance()
     const look = attribute('look', 'vec4'), gloss = look.x, metal = look.y, open = look.z
@@ -280,10 +284,10 @@ export const getCarMaterial = (positionNode = null, hasShell = false) =>
         base = base.mul(mix(float(1), high.mul(0.1).add(0.66), near))
         shine = shine.mul(near.mul(0.6).oneMinus()).add(fog.color.mul(mix(float(0.75), float(1.35), high)).mul(coat))
     }
-    const made = new MeshDefaultMaterial({ colorNode: (positionNode && !hasShell ? base.mul(old.mul(1.1).add(1)) : base).add(shine).add(ink.mul(look.w).mul(clean.max(0.6)).mul(1.2)), hasWater: false, ...positionNode && hasShell ? { alphaNode: getShell() } : {} })
+    const made = new MeshDefaultMaterial({ colorNode: (positionNode && !hasShell ? base.mul(old.mul(1.1).add(1)) : base).add(shine).add(ink.mul(look.w).mul(clean.max(0.6)).mul(1.2)), hasWater: false, ...hasShell || isClear ? { alphaNode: hasShell ? getShell().mul(getHoles(inside.clear)) : getHoles(float(1)) } : {} })
     if(positionNode)
         made.positionNode = positionNode
-    else
+    else if(!isClear)
         material = made
     return made
 }

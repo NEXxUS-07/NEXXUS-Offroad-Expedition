@@ -3,9 +3,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Player } from '../Player.js'
 import { clamp, lerp, smoothstep } from '../utilities/maths.js'
 import { withTint } from '../Worlds/Worlds.js'
-import { getCar, getCarMaterial, SIZE } from './Cars.js'
+import { getCar, getCarMaterial, getClearMaterial, SIZE } from './Cars.js'
 import { WHEELS } from '../../data/damage.js'
 import { box, part, tube } from './Props.js'
+import { getGlassMaterial, getPanes } from './Driver.js'
 import { Mechanic, STRIDE } from './Mechanic.js'
 import { DOORS, WINDOW } from './CarName.js'
 import { doorSound, pumpSound, puncture, ratchetSound } from './Recovery/sounds.js'
@@ -176,8 +177,28 @@ export class Repair
         truck.body.add(this.hinge, this.frame, inside)
     }
 
+    // Once the real cabin is there: no dark box in the hole, no made-up room in the pane of the door
+    setLined()
+    {
+        const { hinge, frame, inside } = this
+        if(!hinge || this.isLined)
+            return
+        this.isLined = true
+        inside.material.visible = false
+        hinge.children[1].visible = false
+        for(const mesh of [ hinge.children[0], frame ])
+        {
+            mesh.material = getClearMaterial()
+            const pane = new THREE.Mesh(getPanes(mesh.geometry), getGlassMaterial())
+            pane.name = 'panes'
+            pane.renderOrder = 2
+            mesh.add(pane)
+        }
+    }
+
     removeDoor()
     {
+        this.isLined = false
         // "open" shares its points with the body: that one is not thrown away here
         this.frame?.geometry.dispose()
         this.trail.truck.sign?.hang(null, this.trail.truck.body)

@@ -1,10 +1,18 @@
+// The round map in its corner, the bar with the buttons bent around it, and the name of the place below. Where each button stands and the shape
+// of the bar: Game/MapBar.js, from the numbers here. "--from" is the angle of the first one, "--pitch" the way from one middle to the next, "--gap"
+// what is free between the map and the bar. "--span": the degrees all of them have at most,
+// more of them are smaller. "--most": the largest a button gets
 .minimap
     --size 156px
-    --accent #ffceca
+    --most 44
+    --from 126
+    --pitch 54
+    --gap 6
+    --span 210
     display none
     position absolute
     left calc(20px + env(safe-area-inset-left))
-    bottom calc(20px + env(safe-area-inset-bottom))
+    bottom calc(52px + env(safe-area-inset-bottom))
     width var(--size)
     color var(--text)
     font-family "Nunito", sans-serif
@@ -31,44 +39,68 @@
         overflow hidden
         background #181818
         border 4px solid #181818
-        box-shadow 0 0 0 2px var(--accent)
+        box-shadow 0 0 0 3px #ff9500, 0 4px 14px 2px rgba(0, 0, 0, 0.3)
         box-sizing border-box
         cursor pointer
-        transition box-shadow 0.5s
 
     canvas
         display block
         width 100%
         height 100%
 
+    .bar
+        position absolute
+        left 0
+        top 0
+        width 100%
+        height 100%
+        overflow visible
+        pointer-events none
+        filter drop-shadow(0 3px 6px rgba(0, 0, 0, 0.28))
+
+        path
+            fill rgba(18, 18, 22, 0.7)
+            stroke rgba(255, 255, 255, 0.09)
+            stroke-width 1
+
+    // The letters of the signs in the game. As wide as the name
     .place
         position absolute
         left 50%
-        bottom -8px
-        max-width 130%
-        padding 2px 12px 3px
+        top calc(100% + 9px)
+        box-sizing border-box
+        width max-content
+        padding 2px 14px 3px
+        border-radius 99px
         transform translateX(-50%)
-        background #181818
-        color var(--accent)
-        font-size 13px
-        font-weight 800
+        background rgba(18, 18, 22, 0.7)
+        box-shadow inset 0 0 0 1px rgba(255, 255, 255, 0.09), 0 3px 8px rgba(0, 0, 0, 0.25)
+        color #ffffff
+        font 700 19px / 1.1 "Amatic SC", sans-serif
+        letter-spacing 1.6px
+        text-transform uppercase
         white-space nowrap
         pointer-events none
 
-    .camera
+    .camera,
+    .fps
         display flex
         align-items center
         justify-content center
         position absolute
-        right -14px
-        top -4px
-        width 44px
-        height 44px
+        box-sizing border-box
+        width var(--button)
+        height var(--button)
         border-radius 50%
-        background #181818
-        color var(--text)
+        animation map-bar-in 0.18s ease-out
+
+    .camera
+        padding 0
+        background transparent
+        color #ffffff
         cursor pointer
         touch-action manipulation
+        transition background-color 0.18s ease-out, scale 0.15s ease-out
 
         svg
             width 24px
@@ -78,25 +110,20 @@
             display none
 
         &.is-active
-            background var(--accent)
-            color #181818
+            background #ff6b00
 
-    .drone
-        top 48px
-        right -34px
+        &:active
+            scale 0.93
 
-    // Images per second: a disc like the buttons, its orange ring fills up to the speed of the screen
+    @media (hover: hover)
+        .camera:not(.is-active):hover
+            background rgba(255, 255, 255, 0.12)
+
+    // Images per second, as wide with one digit as with three
     .fps
-        display flex
         flex-direction column
-        align-items center
-        justify-content center
-        position absolute
-        width 44px
-        height 44px
-        border-radius 50%
-        background radial-gradient(circle closest-side, #181818 86%, transparent 88%), conic-gradient(from 180deg, #ff5a26 calc(var(--part, 1) * 100%), #4a3a4a 0)
-        color #ff8a3c
+        background rgba(30, 30, 34, 0.65)
+        color #ff9500
         font-size 9px
         font-weight 800
         line-height 9px
@@ -104,109 +131,78 @@
         pointer-events none
 
         b
-            color var(--text)
-            font-size 15px
-            line-height 15px
-
-    // Six discs, evenly around the map
-    html:not(.is-mode-touch) &
-        .camera,
-        .fps
-            right auto
-
-        .garage-button
-            left -3px
-            top -28px
-
-        .photo-button
-            left 51px
-            top -46px
-
-        .camera:not(.drone):not(.photo-button):not(.garage-button):not(.plane-button):not(.seat-button):not(.axles-button)
-            left 106px
-            top -33px
-
-        .drone
-            left 145px
-            top 7px
-
-        .plane-button
-            left 158px
-            top 61px
-
-        .seat-button
-            left 200px
-            top 34px
-
-        .axles-button
-            left 204px
-            top 84px
-
-        .fps
-            left 140px
-            top 115px
+            color #ffffff
+            font-size 16px
+            line-height 16px
 
     .disc:focus-visible,
     .camera:focus-visible
         outline 3px solid #ffffff
         outline-offset 2px
 
+    // Nothing here can be taken along: no picture, no canvas, no word
+    &, *
+        -webkit-user-drag none
+        -webkit-touch-callout none
+
+    .disc
+        touch-action manipulation
+
     // Thumbs steer at the bottom
     html.is-mode-touch &
-        --size 88px
-        top calc(12px + env(safe-area-inset-top))
-        left calc(12px + env(safe-area-inset-left))
+        --size 72px
+        --most 32
+        --from 26
+        --pitch 44.2
+        --gap 4
+        --span 141
+        top calc(8px + env(safe-area-inset-top))
+        left calc(8px + env(safe-area-inset-left))
         bottom auto
 
         .disc
             border-width 3px
 
-        // Under the map, not on it
+        // Below the bar, from the edge of the screen
         .place
-            bottom auto
-            top calc(var(--size) + 5px)
-            max-width none
-            padding 1px 8px 2px
-            font-size 11px
+            top calc(100% + 41px)
+            left 0
+            transform none
+            padding 1px 9px 2px
+            font-size 15px
+            letter-spacing 1.1px
 
-        // Two even rows beside the map
-        .camera
-            right auto
-            left calc(var(--size) + 8px)
-            top 1px
-            width 40px
-            height 40px
+        // Small to look at. For the thumb each goes from the map to beyond the bar
+        .camera::before
+            content ''
+            position absolute
+            left calc(50% - 22px)
+            top 0
+            width 44px
+            height 100%
+            transform rotate(var(--turn, 0deg))
 
-            svg
-                width 21px
-                height 21px
-
-            &.drone
-                top 47px
-
-            &.photo-button
-                left calc(var(--size) + 54px)
-
-            &.garage-button
-                left calc(var(--size) + 54px)
-                top 47px
-
-            &.plane-button
-                left calc(var(--size) + 100px)
-
-            &.seat-button
-                left calc(var(--size) + 146px)
-                top 47px
-
-            &.axles-button
-                left calc(var(--size) + 146px)
-
-        // The free place at the end of the second row
         .fps
-            left calc(var(--size) + 100px)
-            top 47px
-            width 40px
-            height 40px
+            font-size 7px
+            line-height 7px
+
+            b
+                font-size 11px
+                line-height 11px
+
+        .camera svg
+            width 62%
+            height 62%
+
+@keyframes map-bar-in
+    from
+        opacity 0
+
+@media (prefers-reduced-motion: reduce)
+    .minimap .camera,
+    .minimap .fps
+        animation none
+        transition none
 
 // Phones: map, race panel, warning, then the big message
 html.is-mode-touch .arena
@@ -276,21 +272,3 @@ html.is-mode-touch .arena .panel
         font-weight 800
         font-variant-numeric tabular-nums
         text-shadow 0 1px 4px #181818
-
-// The places of the garage and the photo are free on a trail
-html.is-mode-touch.is-on-trail .minimap .camera.axles-button
-    left calc(var(--size) + 54px)
-
-html.is-mode-touch.is-on-trail .minimap .camera.seat-button
-    left calc(var(--size) + 54px)
-
-// No room beside the map: under the panel of the tilt, or beside it when the screen is low
-@media (max-width: 700px)
-    html.is-mode-touch.is-on-trail .minimap .camera.axles-button
-        left 12px
-        top calc(206px + env(safe-area-inset-top))
-
-@media (max-width: 700px) and (orientation: landscape)
-    html.is-mode-touch.is-on-trail .minimap .camera.axles-button
-        left 170px
-        top calc(118px + env(safe-area-inset-top))
