@@ -24,10 +24,10 @@ export const grades = async (car) =>
                     test.floor(grade, grip)
                     gear('N')
                     test.pads = { go }
-                    test.go(0.6)
+                    test.go(1.2)
                     const from = vehicle.forwardSpeed
-                    test.go(0.5)
-                    return [ vehicle.forwardSpeed - from, vehicle.forwardSpeed ]
+                    test.go(1)
+                    return [ (vehicle.forwardSpeed - from) * 2, vehicle.forwardSpeed ]
                 }).slice(1)
                 o.neutral.push([ grade, grip, speeds[0][0], speeds[0][1], speeds[1][1] ])
                 for(const name of [ 'L-', 'L', 'L+' ])
@@ -82,7 +82,7 @@ export const grades = async (car) =>
     for(const [ grade, grip, gained, speed, full ] of o.neutral)
     {
         const wanted = - 9.81 * Math.sin(grade * Math.PI / 180), name = `${car} N ${grade} ${grip}: ${gained} of ${wanted}, ${speed} ${full}`
-        // Half a second of the game is one of the physics. Tyres that turn along and rolling take their part, nothing is added
+        // Metres per second, each second. Its speed is told in the unit of the island: two metres a second each, see data/clock.js. Tyres that turn along and rolling take their part, nothing is added
         assert.ok(Math.abs(gained) <= Math.abs(wanted) * 1.03 + 0.05, name)
         assert.ok(!grade || Math.sign(gained) === Math.sign(wanted) && Math.abs(gained) > Math.abs(wanted) * 0.62 - 0.16, name)
         assert.ok(Math.abs(speed - full) < 0.01, `${name}: the pedal does something`)

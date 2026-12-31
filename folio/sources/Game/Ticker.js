@@ -3,6 +3,7 @@ import { Events } from './Events.js'
 import { Game } from './Game.js'
 import { Steps } from './Steps.js'
 import gsap from 'gsap'
+import { UNIT } from '../data/clock.js'
 
 export class Ticker
 {
@@ -34,6 +35,12 @@ export class Ticker
         this.steps.owner = 'Physics steps'
     }
 
+    // Seconds of the physics in this step. Only a car can have a clock of its own, see data/clock.js
+    get deltaPhysics()
+    {
+        return this.game.physicalVehicle?.isTruck ? this.deltaScaled * UNIT : this.deltaScaled
+    }
+
     update(elapsed)
     {
         const elapsedSeconds = elapsed / 1000
@@ -54,15 +61,11 @@ export class Ticker
         this.deltaScaled = this.delta * this.scale
         this.elapsedScaled += this.deltaScaled
 
+        // Of the last thirty. By thirty-one it was three percent short, and even images made an uneven clock
         this.lastDeltas.unshift(this.delta)
-        const arrayLength = this.lastDeltas.length
-        const count = 30
-        if(arrayLength > count)
-        {
-            this.lastDeltas.splice(count, arrayLength - count)
-        }
-        this.deltaAverage = this.lastDeltas.reduce((total, value) => total + value) / arrayLength
-
+        if(this.lastDeltas.length > 30)
+            this.lastDeltas.length = 30
+        this.deltaAverage = this.lastDeltas.reduce((total, value) => total + value) / this.lastDeltas.length
 
         this.elapsedUniform.value = this.elapsed
         this.deltaUniform.value = this.delta

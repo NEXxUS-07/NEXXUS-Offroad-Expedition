@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { Fn, abs, attribute, cameraPosition, cos, float, fract, mix, normalLocal, normalWorld, positionLocal, positionWorld, sin, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl'
+import { Fn, abs, attribute, cameraPosition, cos, float, fract, mix, normalLocal, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { World } from './World.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { ball, box, buildProp, part, tube } from '../World/Props.js'
 import { SeaSounds } from '../World/SeaSounds.js'
 import { clamp } from '../utilities/maths.js'
+import { fin, skin } from '../World/animalShapes.js'
 
 const STORAGE_KEY = 'ride-sea'
 const TOP = { x: - 156, y: 17 }, FOOT = - 74         // The tunnel goes down from "TOP" to the level of the city
@@ -24,6 +25,17 @@ const PEARLS = [
     { x: - 112, y: 0, z: 3.4, isTunnel: true }, { x: 0, y: TOWER.height, z: 0, onTower: true }, { x: - 33, y: 0, z: - 21.5 }, { x: 45, y: 0, z: 22 },
     { x: 16, y: 9.2, z: 36 }, { x: 13.5, y: 0, z: - 46 }, { x: 47, y: 0, z: - 12 }
 ]
+
+// One wing of a ray in four strips, so that it bends when it beats: [ front, back ] along the body, further out narrower and swept back
+const getWing = (side, high, colours) =>
+{
+    const edge = [ [ 0.4, 0.95, - 0.75 ], [ 1.05, 0.72, - 0.62 ], [ 1.65, 0.3, - 0.5 ], [ 2.2, - 0.18, - 0.52 ], [ 2.65, - 0.62, - 0.66 ] ]
+    return edge.slice(1).map(([ z, front, back ], i) =>
+    {
+        const [ az, aFront, aBack ] = edge[i], h = high * (1 - i / 4), next = high * (0.75 - i / 4)
+        return fin([ [ aBack, h, side * az ], [ aFront, h, side * az ], [ front, next, side * z ], [ back, next, side * z ] ], [ colours[0], colours[i > 1 ? 1 : 0] ])
+    })
+}
 
 /**
  * The world below the sea: a glass tunnel past whales, corals and through a wreck, and a city under a dome with seven
@@ -566,8 +578,28 @@ export default class DeepSea extends World
             part(new THREE.ConeGeometry(0.6, 1.2, 4).scale(1, 1, 0.3), '#355fae', [ - 2.4, 1.75, 0 ], [ 0, 0, 0.6 ]),
             ...[ - 1, 1 ].flatMap(s => [ ball(0.2, '#fff6e6', [ 4.7, 0.1, s * 1.5 ]), ball(0.13, '#1d1721', [ 4.86, 0.1, s * 1.62 ]) ])
         ])
-        const fish = flat([ body(0.55, 0.13, 0.27, '#ffffff', '#ffffff', 6, 5), part(new THREE.ConeGeometry(0.3, 0.36, 3).scale(1, 1, 0.16).rotateZ(- Math.PI / 2), '#ffffff', [ - 0.66, 0, 0 ]) ])
-        const manta = flat([ body(1.6, 0.7, 0.36, '#5b4bb8', '#e8e2ff', 8, 6), ...[ - 1, 1 ].map(s => part(new THREE.ConeGeometry(1.1, 2.6, 3).scale(1, 1, 0.13).rotateX(s * Math.PI / 2), '#5b4bb8', [ 0.1, 0.02, s * 1.6 ])), tube(0.03, 0.08, 2.2, 4, '#5b4bb8', [ - 2.4, 0, 0 ], [ 0, 0, Math.PI / 2 ]) ])
+        // A reef fish: high and thin, dark back and light belly, a forked tail, fins and an eye. White, each school paints it
+        const FIN = [ '#b4bcc6', '#ffffff' ]
+        const fish = flat([
+            skin([ [ - 0.52, 0, 0, 0 ], [ - 0.5, 0, 0.05, 0.016 ], [ - 0.36, 0, 0.075, 0.032 ], [ - 0.08, 0.01, 0.215, 0.082 ], [ 0.2, 0.01, 0.22, 0.09 ], [ 0.42, - 0.01, 0.12, 0.062 ], [ 0.55, - 0.02, 0.022, 0.018 ], [ 0.553, - 0.02, 0, 0 ] ], [ '#b4bcc6', '#f4f7fa', '#ffffff' ], { sides: 8, smooth: 1 }),
+            fin([ [ - 0.49, 0, 0 ], [ - 0.6, 0.1, 0 ], [ - 0.82, 0.25, 0 ], [ - 0.72, 0, 0 ], [ - 0.82, - 0.24, 0 ], [ - 0.6, - 0.1, 0 ] ], FIN),
+            fin([ [ 0.05, 0.2, 0 ], [ 0.24, 0.21, 0 ], [ 0.08, 0.34, 0 ], [ - 0.2, 0.28, 0 ], [ - 0.3, 0.09, 0 ] ], FIN),
+            fin([ [ - 0.1, - 0.18, 0 ], [ 0.02, - 0.19, 0 ], [ - 0.14, - 0.32, 0 ], [ - 0.27, - 0.24, 0 ], [ - 0.3, - 0.09, 0 ] ], FIN),
+            ...[ - 1, 1 ].flatMap(s => [
+                fin([ [ 0.24, - 0.05, s * 0.084 ], [ 0.23, 0, s * 0.088 ], [ 0.03, 0, s * 0.19 ], [ 0.05, - 0.12, s * 0.17 ], [ 0.21, - 0.09, s * 0.08 ] ], FIN),
+                fin([ [ 0.4, 0.04, s * 0.072 ], [ 0.425, 0.04, s * 0.068 ], [ 0.4, 0.068, s * 0.066 ], [ 0.375, 0.04, s * 0.078 ], [ 0.4, 0.012, s * 0.074 ], [ 0.425, 0.04, s * 0.068 ] ], [ '#0b0a0d', '#1c1a20' ])
+            ])
+        ])
+        // A ray: a flat body that runs out into its wings, two horns before the mouth, and a tail like a whip
+        const WING = [ '#5b4bb8', '#43368f' ]
+        const manta = flat([
+            skin([ [ - 1.35, 0, 0, 0 ], [ - 1.3, 0, 0.05, 0.1 ], [ - 0.7, 0.02, 0.2, 0.42 ], [ 0.1, 0.03, 0.3, 0.72 ], [ 0.8, 0.01, 0.24, 0.68 ], [ 1.12, 0, 0.12, 0.56 ], [ 1.16, 0, 0, 0.5 ] ], [ '#5b4bb8', '#5b4bb8', '#e8e2ff' ], { sides: 10, smooth: 1 }),
+            ...[ - 1, 1 ].flatMap(s => [
+                ...getWing(s, 0.035, WING), ...getWing(s, - 0.035, [ '#e8e2ff', '#a99be0' ]),
+                fin([ [ 1, 0, s * 0.42 ], [ 1.1, 0.02, s * 0.56 ], [ 1.55, - 0.06, s * 0.5 ], [ 1.5, - 0.08, s * 0.4 ], [ 1.05, - 0.02, s * 0.32 ] ], WING)
+            ]),
+            skin([ [ - 3.3, 0, 0, 0 ], [ - 2.6, 0, 0.014, 0.014 ], [ - 1.2, 0, 0.05, 0.05 ] ], [ '#43368f' ], { sides: 4, smooth: 2 })
+        ])
 
         const material = new MeshDefaultMaterial({ colorNode: Fn(() =>
         {
@@ -575,7 +607,10 @@ export default class DeepSea extends World
             const paint = attribute('color', 'vec3')
             // Fish have a colour of their own, by school
             const school = vec3(sin(hue.mul(6.28)).mul(0.4).add(0.6), sin(hue.mul(6.28).add(2.1)).mul(0.3).add(0.42), sin(hue.mul(6.28).add(4.2)).mul(0.4).add(0.5))
-            return mix(paint, paint.mul(school), hue.greaterThan(0).select(float(1), float(0)))
+            // Rows of scales, a stripe behind the gills, and the light that dances on their backs
+            const p = positionGeometry, row = p.y.mul(30), scale = sin(p.x.mul(52).add(row.floor().mod(2).mul(Math.PI))).mul(sin(row.fract().mul(Math.PI))).mul(0.09)
+            const stripe = p.x.sub(0.3).abs().smoothstep(0.02, 0.05).mul(0.3).add(0.7), isFish = hue.greaterThan(0.01).select(float(1), float(0))
+            return mix(paint, paint.mul(school), hue.greaterThan(0).select(float(1), float(0))).mul(mix(1, scale.add(1).mul(stripe), isFish))
         })(), hasWater: false, hasDropShadows: false, hasLightBounce: false, normalNode: varying(Fn(() =>
         {
             const round = attribute('round', 'vec4'), way = attribute('way', 'vec4')
@@ -593,11 +628,14 @@ export default class DeepSea extends World
             const heading = angle.add(way.x.sign().mul(Math.PI / 2))
             const point = positionLocal.mul(size).toVar()
             // The tail swings: whales up and down, fish from side to side
-            const isWhale = way.w.equal(0)
+            const isWhale = way.w.equal(0), isRay = way.w.greaterThan(0).and(way.w.lessThan(0.01))
             const back = smoothstep(size.mul(2.5), size.mul(- 7), point.x)
             const swing = sin(this.time_.mul(isWhale.select(float(1.5), float(9))).add(way.y.mul(9)).add(point.x.div(size).mul(isWhale.select(float(0.28), float(3)))))
             point.y.addAssign(isWhale.select(swing.mul(back.mul(back)).mul(size).mul(2.4), float(0)))
-            point.z.addAssign(isWhale.select(float(0), swing.mul(size).mul(0.12)))
+            // The head hardly moves and the tail most. A ray beats its wings, the tips after the root
+            const along = point.x.div(size), out = point.z.abs().div(size), flap = sin(this.time_.mul(1.7).add(way.y.mul(9)).sub(out.mul(0.8)))
+            point.z.addAssign(isWhale.select(float(0), isRay.select(sin(this.time_.mul(1.3).add(along)).mul(smoothstep(- 3.3, - 1, along).oneMinus()).mul(0.3), swing.mul(smoothstep(- 0.85, 0.35, along).oneMinus().mul(0.2).add(0.015))).mul(size)))
+            point.y.addAssign(isRay.select(flap.mul(out.mul(out)).mul(size).mul(0.13), float(0)))
             const x = point.x.mul(cos(heading)).sub(point.z.mul(sin(heading))), z = point.x.mul(sin(heading)).add(point.z.mul(cos(heading)))
             const bob = sin(this.time_.mul(0.5).add(way.y.mul(3))).mul(isWhale.select(float(1.6), float(0.4)))
             return vec3(x.add(round.x).add(cos(angle).mul(round.z)), point.y.add(round.w).add(bob), z.add(round.y).add(sin(angle).mul(round.z)))

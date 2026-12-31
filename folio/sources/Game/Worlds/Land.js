@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { attribute, color, Fn, If, max, mix, normalWorldGeometry, positionWorld, texture, vec2, vec3 } from 'three/tsl'
+import { attribute, cameraPosition, color, Fn, If, max, mix, normalWorldGeometry, positionWorld, sin, texture, time, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { World } from './World.js'
 import { buildProp, props } from '../World/Props.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
@@ -40,8 +40,17 @@ export class Land extends World
     {
         const { STEP } = this.steps
         const { rows: R, half: HALF, origin: ORIGIN, data, files } = this.spec, { name } = this.item
-        const response = await fetch(files.heights)
-        const packed = new Uint16Array(await response.arrayBuffer())
+        // Everything that comes over the network is asked for before anything is built: what fails here can simply be done again
+        const load = async () =>
+        {
+            const stop = this.item.stop = new AbortController(), timer = setTimeout(() => { stop.abort(new Error(`The ground of ${name} did not come in a minute`)) }, 60000)
+            const response = await fetch(files.heights, { signal: stop.signal }), data = response.ok ? new Uint16Array(await response.arrayBuffer()) : []
+            if(data.length < R * R)
+                throw new Error(`The ground of ${name} did not load: ${response.status}`)
+            clearTimeout(timer)
+            return data
+        }
+        const packed = await load()
         await Promise.all([ this.loadMore(), loadPictures(), loadBodies(name).catch(() => loadBodies(name)).catch((error) => { this.game.core.errors.add('animals', error) }), loadCars(this.game.world.trail?.records.choice.car ?? 'ridge') ])
         const { trailTexture } = await this.game.resourcesLoader.load([ [ 'trailTexture', files.trail, 'texture', (resource) => { resource.flipY = false; resource.generateMipmaps = false; resource.minFilter = THREE.LinearFilter } ] ])
         this.trailTexture = trailTexture
@@ -51,7 +60,7 @@ export class Land extends World
         let last = performance.now()
         const rest = async (budget = 4) =>
         {
-            const { isMoving, isCovered } = this.worlds, isFree = isMoving || isCovered
+            const { isMoving, isCovered, isAwaited } = this.worlds, isFree = isMoving || isCovered || isAwaited
             budget &&= isFree ? 14 : budget
             if(performance.now() - last < budget)
                 return
@@ -412,6 +421,44 @@ export class Land extends World
         trail.map.name !== name && trail.setMap(name)
         const { x, y, z, angle } = trail.getPlace(clamp(trail.metres, 11, this.spec.data.length - 19))
         return { name: 'world', isWorld: true, position: new THREE.Vector3(x, y + 1.6, z), rotation: angle }
+    }
+
+    // The sea far outside
+    getSea()
+    {
+        this.dark ??= uniform(0)
+        const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), { fog, noises } = this.game
+        material.outputNode = Fn(() =>
+        {
+            const p = positionWorld.xz, cloud = texture(noises.perlin, p.mul(0.05).add(time.mul(0.012))).r, wave = sin(p.x.mul(2.1).add(p.y.mul(1.3)).add(cloud.mul(14)).add(time.mul(1.4))).mul(0.5).add(0.5)
+            const colour = mix(color('#123f5c'), color('#3f8ea3'), cloud.mul(0.25)).toVar()
+            colour.addAssign(wave.smoothstep(0.9, 1).mul(this.dark.mul(- 0.13).add(0.16)))
+            colour.mulAssign(this.dark.mul(- 0.62).add(1))
+            const flat = cameraPosition.sub(positionWorld).normalize().y.clamp(0, 1).oneMinus().pow(3)
+            colour.assign(mix(colour, fog.color.mul(1.05), flat.mul(0.7).add(0.06)))
+            // All mist where it ends, and then nothing: no line between the water and the sky
+            const out = p.sub(cameraPosition.xz).length()
+            return vec4(mix(colour, fog.color, max(fog.strength, out.smoothstep(90, 185))), out.smoothstep(225, 175).mul(0.93))
+        })()
+        return material
+    }
+
+    // Goes with the eye, as far as the mist: the ground ends before that
+    setSea()
+    {
+        this.sea = new THREE.Mesh(new THREE.PlaneGeometry(470, 470).rotateX(- Math.PI / 2), this.getSea())
+        this.sea.position.y = this.game.water.surfaceElevation
+        this.sea.visible = false
+    }
+
+    // The renderer sorts nothing, see Rendering.js: the painted mountains come first, then the sun, then the sea, and all else one sees through is in front of them
+    addFar(...meshes)
+    {
+        for(const [ i, mesh ] of meshes.entries())
+            mesh.renderOrder = i - meshes.length
+        this.game.scene.add(...meshes)
+        const { children } = this.game.scene
+        children.unshift(...children.splice(- meshes.length))
     }
 
     stop()

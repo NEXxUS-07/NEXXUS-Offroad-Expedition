@@ -153,7 +153,8 @@ export class Leaves
             return newPosition.add(leavePosition)
         })()
 
-        this.size = float(this.game.view.optimalArea.radius * 2)
+        this.reach = this.game.view.optimalArea.radius
+        this.size = float(this.reach * 2)
 
         // Init
         const init = Fn(() =>
@@ -302,7 +303,16 @@ export class Leaves
 
     update()
     {
-        this.focusPoint.value.set(this.game.view.optimalArea.position.x, this.game.view.optimalArea.position.z)
+        // They are around the visitor wherever that is, but Terrain.biomeNode makes them nothing east of 106, and it wobbles by 3 metres
+        const { position } = this.game.view.optimalArea
+        this.mesh.visible = position.x - this.reach < 110
+        if(!this.mesh.visible)
+        {
+            this.explosion.value.w = 0
+            return
+        }
+
+        this.focusPoint.value.set(position.x, position.z)
 
         this.vehicleVelocity.value.copy(this.game.physicalVehicle.velocity)
         this.vehiclePosition.value.copy(this.game.physicalVehicle.position)

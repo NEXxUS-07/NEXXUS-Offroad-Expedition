@@ -15,7 +15,8 @@ export const PATIENCE = { over: 40, dry: 30, lost: 14 }
 
 /**
  * "ration": fuel at each gate, "cans": spare cans on the roof, both in parts of a tank. Measured:
- * a clean drive takes 1.9 tanks on the Peak, 3.1 in the Amazon, 5.3 on Red Rock and 10.5 in Japan. A full tank, the gates and the can together give about 1.3 times that.
+ * a clean drive takes 1.3 tanks on the Peak, 2.1 in the Amazon, 5 on Red Rock and 9.8 in Japan. A gate cannot give more than the tank holds, so it is the
+ * hardest stretch that counts: the car gets home with 1.3 times the use, on the way of the Last Signal with 1.2 times.
  * "rows" lie across the track, metres from the start: "step" a ledge from side to side, "notch" two rocks with a gap, "log" wet timber,
  * "root" thinner. "high" in metres. "narrow": posts on both sides, and the car stays between them, "half" metres to each side.
  * "mud": soaked ground, but for the "firm" strip on one side
@@ -23,30 +24,30 @@ export const PATIENCE = { over: 40, dry: 30, lost: 14 }
  * "slides": wet leaves on clay downhill, where no brake holds a car, with a post above it, for the winch at the back. "fallen": a tree that the winch turns out of the way
  */
 // The line is 22 metres long: wherever a car gets stuck in it, the post is closer than that
-const PULL = { before: 7, after: 7, high: 0.7, kind: 'swamp', grip: 0.5, moss: 0.55, sides: [ - 2.25, - 1.35, - 0.45, 0.45, 1.35, 2.25 ] }
+const PULL = { before: 7, after: 7, high: 0.7, kind: 'swamp', grip: 0.3, moss: 0.3, sides: [ - 2.25, - 1.35, - 0.45, 0.45, 1.35, 2.25 ] }
 const pull = (at, post = 12, high = PULL.high) => ({ at, post: at + post, high })
 export const COURSES = {
     peak: {
-        version: 2, car: 'ridge', ration: 0.22, cans: 1, final: [ 1776, 1874 ],
+        version: 3, car: 'ridge', ration: 0.09, cans: 1, final: [ 1776, 1874 ],
         name: 'The last wall', words: 'Stop on the ledge, start again on the wall, then down between the posts',
         rows: [ { kind: 'step', metres: 1800, high: 0.2 }, { kind: 'step', metres: 1806.5, high: 0.22 }, { kind: 'step', metres: 1813, high: 0.24 } ],
         narrow: [ { from: 1836, to: 1872, half: 1.75 } ]
     },
     amazon: {
-        version: 2, car: 'runner', ration: 0.4, cans: 1, final: [ 3104, 3226 ],
+        version: 3, car: 'runner', ration: 0.28, cans: 1, final: [ 3104, 3226 ],
         name: 'River and bank', words: 'Through the river, then up the soaked bank. The gravel on the left is firm, at 14 psi or more',
         rows: [ { kind: 'root', metres: 3150, high: 0.1 }, { kind: 'log', metres: 3164, high: 0.17 }, { kind: 'root', metres: 3193, high: 0.11 }, { kind: 'log', metres: 3201, high: 0.16 } ],
         mud: [ { from: 3184, to: 3222, firm: { side: - 1.15, half: 1.1 } } ]
     },
     redrock: {
-        version: 2, car: 's79', ration: 0.36, cans: 1, final: [ 8586, 8794 ],
+        version: 3, car: 's79', ration: 0.55, cans: 1, final: [ 8586, 8794 ],
         name: 'Notch and shelf', words: 'One tyre on each side of the notch, then up the shelf. The winch reaches it',
         rows: [ { kind: 'notch', metres: 8592, high: 0.42, gap: 0.62 }, { kind: 'step', metres: 8603, high: 0.26 }, { kind: 'step', metres: 8615, high: 0.28 } ],
         narrow: [ { from: 8676, to: 8716, half: 1.85 } ]
     },
     // The whole way of the Last Signal. Fifteen times the winch: twelve ledges, a tree and two slides
     japan: {
-        version: 1, car: 'ridge', ration: 0.53, cans: 1, isWorn: true, final: [ 11580, 11712 ],
+        version: 2, car: 'ridge', ration: 0.7, cans: 1, isWorn: true, final: [ 11580, 11712 ],
         name: 'The last cable', words: 'Between the posts, then the last ledge. Let the winch cool down before it',
         pulls: [ pull(770), pull(1650, 12, 0.78), pull(3342, 12, 0.88), pull(3366, 12, 0.78), pull(3660), pull(4835, 12, 0.8), pull(6286), pull(7365), pull(8700), pull(8724), pull(9880), pull(11690) ],
         slides: [ { post: 9531, from: 9534, to: 9556 }, { post: 11001, from: 11004, to: 11026 } ],

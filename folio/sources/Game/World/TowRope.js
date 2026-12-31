@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { CARS } from '../../data/offroad.js'
+import { CLOCK } from '../../data/clock.js'
 import { clamp } from '../utilities/maths.js'
 import { getHook, HOOKS, FRONT, REAR } from './Recovery/hooks.js'
 import { EQUIPMENT, getLimit, KN, Line, TYPES } from './Recovery/Line.js'
@@ -12,6 +13,7 @@ import { Convoy } from './Recovery/Convoy.js'
 
 const OVER = 0.6                // Metres a rope is lifted by a stone it lies on
 const NEAR = 24                 // Metres in which a car can be asked
+const OTHER_CLOCK = 'One of you has an earlier version of the game open. Reload the page'
 const WAIT = 15                 // Seconds for an answer
 const PAUSE = 3, SULK = 12      // Seconds until the next request, and after a no
 const MOST = 2                  // Ropes at one car
@@ -310,7 +312,7 @@ export class TowRope
         }
         this.pauses.set(other.id, now + PAUSE * 1000)
         this.asked = { key, type, from, hook: to, to: other.id, name: other.name, left: WAIT, seals: [ this.getSeal(me), this.getSeal(other.id) ] }
-        this.say('ask', this.asked, { t: TYPES.indexOf(type), f: from, h: to, w: kind === 'help' ? 1 : 0, s: this.isFar(other.id) ? 1 : 0 })
+        this.say('ask', this.asked, { t: TYPES.indexOf(type), f: from, h: to, w: kind === 'help' ? 1 : 0, s: this.isFar(other.id) ? 1 : 0, c: CLOCK })
         this.game.audio.groups.get('click')?.play()
     }
 
@@ -372,6 +374,9 @@ export class TowRope
                     return
                 this.asked = null
             }
+            // Another clock, another pull: a page of an earlier version
+            if(message.c !== CLOCK)
+                return answer(5)
             if(this.request)
                 return answer(2)
             if(this.getProblem({ who: rider.id, hook: message.f }, { who: this.me, hook: message.h }, type))
@@ -390,7 +395,7 @@ export class TowRope
         {
             this.pauses.set(rider.id, performance.now() + SULK * 1000)
             this.asked = null
-            this.tell([ `${rider.name} said no`, `${rider.name} takes no ropes`, `${rider.name} is asked by somebody else`, 'It moved too far away', `${rider.name} gave no answer` ][message.r] ?? 'No')
+            this.tell([ `${rider.name} said no`, `${rider.name} takes no ropes`, `${rider.name} is asked by somebody else`, 'It moved too far away', `${rider.name} gave no answer`, OTHER_CLOCK ][message.r] ?? 'No')
         }
         else if(a === 'yes' && isGood)
         {
@@ -401,7 +406,7 @@ export class TowRope
             isMine && (this.asked = null)
             const ends = { a: { who: to, hook: message.f }, b: { who: rider.id, hook: message.h } }
             // Somebody drove on while the answer was on its way
-            const problem = isMine && (!this.isSame(this.me, seals[0]) || !this.isSame(rider.id, seals[1]) ? 'Another car now. Ask again' : this.getProblem(ends.a, ends.b, TYPES[message.t]))
+            const problem = isMine && message.c !== CLOCK ? OTHER_CLOCK : isMine && (!this.isSame(this.me, seals[0]) || !this.isSame(rider.id, seals[1]) ? 'Another car now. Ask again' : this.getProblem(ends.a, ends.b, TYPES[message.t]))
             if(problem)
             {
                 this.party.link.say({ e: 'tow', a: 'off', k: key, to: rider.id, r: 2 })
@@ -450,7 +455,7 @@ export class TowRope
         const problem = isYes && (!this.isSame(this.me, seals[0]) || !this.isSame(from, seals[1]) ? 'Another car now. Ask again' : null) || isYes && this.getProblem({ who: from, hook }, { who: this.me, hook: mine }, type)
         if(problem)
             this.tell(problem)
-        this.party?.link.say(isYes && !problem ? { e: 'tow', a: 'yes', k: key, to: from, t: TYPES.indexOf(type), f: hook, h: mine, s: isSlow ? 1 : 0 } : { e: 'tow', a: 'no', k: key, to: from, r: problem ? 3 : 0 })
+        this.party?.link.say(isYes && !problem ? { e: 'tow', a: 'yes', k: key, to: from, t: TYPES.indexOf(type), f: hook, h: mine, s: isSlow ? 1 : 0, c: CLOCK } : { e: 'tow', a: 'no', k: key, to: from, r: problem ? 3 : 0 })
         this.closeRequest()
         if(isYes && !problem && this.connect({ key, type, a: { who: from, hook }, b: { who: this.me, hook: mine }, isSlow }))
             this.tell('Rope on. It hangs slack until one of you pulls', 'good')
@@ -768,7 +773,7 @@ export class TowRope
     moveBot({ other }, delta)
     {
         const { speed, last, position } = other
-        speed.lerp(this.a.copy(position).sub(last).divideScalar(Math.max(0.001, delta) * 2).clampLength(0, 6), Math.min(1, delta * 8))
+        speed.lerp(this.a.copy(position).sub(last).divideScalar(Math.max(0.001, delta)).clampLength(0, 12), Math.min(1, delta * 8))
         last.copy(position)
     }
 

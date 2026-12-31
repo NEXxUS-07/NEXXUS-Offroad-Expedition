@@ -3,7 +3,6 @@ import { Head } from './cabin.js'
 // How somebody in a seat with a belt moves with the car. Without the engine of the page, so that it can be tested alone.
 // Seat: to the right, up, back. World and car: forward + x, up + y, right + z
 
-const PACE = 2                          // The physics runs two of its seconds in one of the player
 const JUMP = 7                          // Metres a second in one step: put somewhere else
 const LONG = 0.1                        // Seconds of a player: after a pause like this nothing is known
 export const LIMITS = { side: 0.05, up: 0.018, down: 0.03, front: 0.09, back: 0.014 }      // Metres at the shoulders: belt in front, seat behind
@@ -87,7 +86,7 @@ export class Occupant
         for(this.rest += delta; this.rest >= SUBSTEP - 1e-9; this.rest -= SUBSTEP)
             for(let i = 0; i < 3; i++)
             {
-                pace[i] += (- clamp(push[i] / PACE, - 30, 30) * GAIN[i] - free[i] * SPRING[i] - pace[i] * DAMP[i]) * SUBSTEP
+                pace[i] += (- clamp(push[i], - 30, 30) * GAIN[i] - free[i] * SPRING[i] - pace[i] * DAMP[i]) * SUBSTEP
                 free[i] = clamp(free[i] + pace[i] * SUBSTEP, - 0.3, 0.3)
             }
         chest[0] = soft(free[0], LIMITS.side)

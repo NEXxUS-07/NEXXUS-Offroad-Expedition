@@ -7,17 +7,20 @@
 // shortest shards, or into a new one, which tests.yml has to name too.
 export const SHARDS = {
     trails: {
+        'bridge broken': 170,
         'peak day': 66, 'peak night': 72, 'amazon day': 74, 'amazon night': 75, 'safari day': 74, 'safari night': 77, 'redrock day': 74, 'redrock night': 76,
         'ways peak': 71, 'ways amazon': 76, 'ways safari': 78, 'ways redrock': 74, 'ways split': 35, 'ways voices': 61,
         'points peak': 102, 'points amazon': 72, 'points safari': 63, 'points redrock': 143,
         'extreme rules': 52, 'extreme lost': 87, 'extreme others': 50, 'extreme peak': 46, 'extreme amazon': 47, 'extreme redrock': 56
     },
     nature: {
+        'bridge slow': 100, 'japan look': 60,
         'wildlife safari': 196, 'wildlife amazon': 175, 'wildlife redrock': 71, 'realism-animals safari': 69, 'realism-animals amazon': 57, 'realism-animals redrock': 63,
         'crew amazon': 62, 'crew safari': 64, 'crew redrock': 62, 'realism-water laptop amazon': 85, 'realism-water phone safari': 70, 'terrain mud': 80, 'terrain river': 66, 'terrain alive': 85,
         'rockfall peak': 60, 'rockfall redrock': 71, 'landmarks peak': 48, 'landmarks amazon': 58, 'landmarks safari': 64, 'landmarks redrock': 64, 'homesky laptop': 80, 'homesky phone': 60
     },
     looks: {
+        'bridge runner': 100,
         'realism-maps laptop peak': 64, 'realism-maps laptop safari': 78, 'realism-maps phone amazon': 69, 'realism-maps phone redrock': 63,
         'realism-lights laptop redrock': 75, 'realism-lights laptop amazon': 73, 'realism-lights phone peak': 59, 'realism-lights phone safari': 74, 'realism-fallback laptop safari': 78, 'realism-fallback phone amazon': 65,
         'realism-budget laptop amazon': 80, 'realism-budget laptop safari': 82, 'realism-budget phone redrock': 64, 'realism-budget phone peak': 58,
@@ -38,6 +41,7 @@ export const SHARDS = {
         'winchline peak 1': 118, 'winchline peak 2': 120, 'winchline amazon 1': 137, 'winchline amazon 2': 136, 'winchline safari 1': 149, 'winchline safari 2': 154, 'winchline redrock 1': 126, 'winchline redrock 2': 123, 'winchline practice': 49
     },
     cabin: {
+        'bridge s79': 100, 'doors broken': 70,
         'cabin ridge': 189, 'cabin s70': 194, 'cabin runner': 187, 'cabin s79': 185, 'cabin phone': 54, 'cabin sounds laptop': 73, 'cabin sounds phone': 66, 'cabin ways': 130,
         'cabin window ridge': 104, 'cabin window s70': 107, 'cabin window runner': 105, 'cabin window s79': 106, 'sounds entrance': 110, 'steady': 61
     },
@@ -56,11 +60,11 @@ export const SHARDS = {
         'touch peak': 81, 'touch amazon': 76, 'touch redrock': 83, 'touch safari': 84, 'atlas laptop': 130, 'atlas phone': 93, 'parking phone': 185
     },
     garage: {
-        'bonnet laptop ridge s79': 80, 'bonnet phone s70 runner': 80, 'bonnet trouble': 70, 'bonnet cycles': 70, 'bonnet quiet': 60,
         'standing tricks ridge runner': 80, 'standing tricks s70 s79': 80, 'standing tricks bike': 45, 'standing entry laptop': 105, 'standing entry phone': 47, 'standing fall': 40, 'standing garage laptop': 126, 'standing garage phone': 84, 'standing brakes peak': 132, 'standing brakes amazon': 128, 'standing brakes safari': 137, 'standing brakes redrock': 123,
         'damage laptop': 90, 'damage phone': 60, 'damage cars laptop': 165, 'damage cars phone': 103, 'mend laptop': 115, 'mend phone': 100, 'lamps laptop': 150, 'lamps phone': 130
     },
     home: {
+        'bridge ten': 110, 'bridge friends': 150, 'bridge inside': 40, 'bridge broken back': 90, 'bridge bike': 70,
         'home peak': 70, 'home amazon': 80, 'home safari': 80, 'home redrock': 80, 'home japan': 80, 'home friends': 60, 'home garage': 50, 'home visit': 50, 'home hud laptop': 50, 'home hud phone': 60, 'turned start': 60, 'turned drive': 90, 'turned friends': 80,
         'instruments ridge peak': 60, 'instruments runner amazon': 60, 'instruments s70 safari': 60, 'instruments s79 redrock': 60, 'instruments ridge japan': 60, 'instruments laptop': 50, 'instruments phone': 50,
         'signal guardian laptop': 80, 'signal guardian phone': 80, 'signal others': 80, 'signal seat': 100, 'signal weather': 90, 'signal people': 80
@@ -76,14 +80,19 @@ export const SHARDS = {
     },
     engine: {
         lock: 274, 'faults ride': 156, 'faults files': 56, 'faults missing': 134, recovery: 64, 'convoy panel': 57, worker: 96, dashboard: 107, memory: 109,
+        'plane whole laptop': 80, 'plane whole phone': 80,
+        'bonnet laptop ridge s79': 80, 'bonnet phone s70 runner': 80, 'bonnet trouble': 70, 'bonnet cycles': 70, 'bonnet quiet': 60, 'bonnet swing laptop': 70, 'bonnet swing phone': 70,
+        'saves empty': 55, 'saves list': 55, 'saves text': 55, 'saves number': 55, 'saves odd': 55,
         'start restore laptop': 52, 'start restore phone': 43, 'start early laptop': 47, 'start early phone': 44
     },
     // One after the other, see CROWDED: this is their time on the wall too
     japan: {
+        'gearbox ridge': 105, 'gearbox s70': 105, 'bridge ridge': 100, 'bridge s70': 100,
         'japan day': 90, 'japan night': 90, 'ways japan': 90, 'points japan': 100, 'wildlife japan': 170, 'realism-animals japan': 75, 'reverse 5': 60,
         'winchline japan 1': 180, 'winchline japan 2': 180, 'events japan': 170, 'landmarks japan': 90, 'crew japan': 90
     },
     cable: {
+        'gearbox runner': 105, 'gearbox s79': 105,
         'last cable ridge 1': 170, 'last cable ridge 2': 170, 'last cable s70 1': 170, 'last cable s70 2': 170, 'last cable runner 1': 170, 'last cable runner 2': 170,
         'last cable s79 1': 170, 'last cable s79 2': 170, 'last tree': 150
     },

@@ -2,6 +2,7 @@
  * The real physics of a car without a browser: Physics.js, PhysicsVehicle.js, CarPhysics.js, the clock with its steps, the gearbox, the
  * ground of Trail.js and the winch, on a floor of the test. Everything else of the game is a stand-in that does nothing
  */
+import { UNIT } from '../../sources/data/clock.js'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -95,7 +96,7 @@ export const makeRoad = ({ car: name = 'ridge', rate = 60, isTruck = true } = {}
 
     // The trail without its pictures
     const settings = { ...VEHICLES.truck, ...CARS[name] }, trail = Object.assign(Object.create(Trail.prototype), {
-        game, metres: 1000, aside: 100, index: 1, points: [ [ 0, 0, 0 ], [ 3, 0, 0 ], [ 6, 0, 0 ] ], length: 1e5, map: { name: 'test', stages: [ { from: 0 }, { from: 1e6 } ], ground: 'rock' }, data: { parts: [] },
+        game, metres: 1000, aside: 100, index: 1, points: [ [ 0, 0, 0 ], [ 3, 0, 0 ], [ 6, 0, 0 ] ], length: 1e5, map: { name: 'test', stages: [ { from: 0 }, { from: 1e6 } ], ground: 'rock' }, data: { parts: [] }, velocity: new THREE.Vector3(),
         psi: 13, goal: 13, gear: 'A', locks: 0, fuel: 1, damage: 0, taken: { steer: 0, axle: 0, engine: 0 }, corners: [ 0, 0, 0, 0 ], chance: () => 1, assists: { hold: false, roll: true },
         pedals: new Pedals(), slope: new Slope(), hazards: { rain: 0 }, extreme: { course: null, isStrict: false }, aids: { getLine: () => null, hook: () => true }, bed: null, marks: null, repair: { burst: nothing },
         kit: { isRunning: true, isOn: true, rope: { partner: null }, stall() { this.isRunning = false } }, feel: { wild: { gear: nothing, cable() {} } },
@@ -117,7 +118,7 @@ export const makeRoad = ({ car: name = 'ridge', rate = 60, isTruck = true } = {}
 
     const { steps, events } = game.ticker
     steps.on(() => { const { pads, player } = road; Object.assign(player, { accelerating: pads.go ?? 0, braking: pads.brake ?? 0, steering: pads.steer ?? 0, pressed: 0, boosting: 0 }); vehicle.handbrake = !!pads.handbrake }, 0)
-    steps.on(() => { road.count++; vehicle.isTruck && trail.drive({ hold: 0.03 }, true) }, 1)
+    steps.on(() => { road.count++; vehicle.isTruck && trail.drive({ hold: road.hold ?? 0.03 }, true) }, 1)
     steps.on(() => { game.player.position.copy(vehicle.position); game.view.focusPoint.position.x = vehicle.position.x; road.each?.() }, 6)
     events.on('tick', () => { const delta = Math.min(0.1, game.ticker.deltaScaled / 2); trail.winch.update(delta) }, 13)
     road.count = 0
@@ -188,12 +189,13 @@ export const makeRoad = ({ car: name = 'ridge', rate = 60, isTruck = true } = {}
     }
     road.roll = (speed) =>
     {
-        const { forward } = vehicle
+        const { forward } = vehicle, shown = speed
+        speed /= UNIT
         body.setLinvel({ x: forward.x * speed, y: forward.y * speed, z: forward.z * speed }, true)
         for(const wheel of road.car.items)
             wheel.spin = speed
         road.car.shaft = speed
-        vehicle.forwardSpeed = vehicle.xzSpeed = speed
+        vehicle.forwardSpeed = vehicle.xzSpeed = shown
         return road
     }
     // Way along the floor, metres

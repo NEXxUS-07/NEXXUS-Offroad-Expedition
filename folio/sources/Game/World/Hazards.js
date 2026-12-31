@@ -1,3 +1,4 @@
+import { UNIT } from '../../data/clock.js'
 import * as THREE from 'three/webgpu'
 import { CLEAR, drop, fall } from '../../data/rockfall.js'
 import { Game } from '../Game.js'
@@ -687,7 +688,7 @@ Object.assign(Hazards.prototype, {
         if(game.physicalVehicle.xzSpeed > 2 && active.time > 0.8 && active.time < 7)
         {
             const { body } = game.physicalVehicle.chassis.physical
-            const velocity = body.linvel(), side = - active.inside * force * delta
+            const velocity = body.linvel(), side = - active.inside * force * delta * UNIT
             body.setLinvel({ x: velocity.x + Math.sin(angle) * side, y: velocity.y, z: velocity.z + Math.cos(angle) * side }, true)
         }
         if(trail.aside > 5)

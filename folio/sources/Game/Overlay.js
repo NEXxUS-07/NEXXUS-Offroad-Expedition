@@ -120,9 +120,19 @@ export class Overlay
         // Behind the picture of a trail nobody sees it
         gsap.to(this.progress, { value: 1, ease: 'power1.inOut', overwrite: true, duration: this.game.world?.trail?.travel.isOn ? 0.25 : 1.2, onComplete: () =>
         {
-            if(typeof callback === 'function')
-                callback()
+            if(typeof callback !== 'function')
+                return
+            // Whatever goes wrong behind it, nobody is left in the dark
+            try { callback()?.catch?.((error) => { this.fail(error) }) }
+            catch(error) { this.fail(error) }
         } })
+    }
+
+    fail(error)
+    {
+        this.game.core.errors.add('travel', error)
+        this.game.worlds?.recover()
+        this.hide()
     }
 
     hide(callback)

@@ -9,6 +9,8 @@ import { Rider } from './World/Rider.js'
 import { LIGHTHOUSE } from './World/lighthousePlace.js'
 import { InteractivePoints } from './InteractivePoints.js'
 import { clamp, lerp } from './utilities/maths.js'
+import { getFrame, getOutline, getRoomFor } from '../data/frame.js'
+import { WholeLand } from './WholeLand.js'
 
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
 const smooth = (t) => t * t * (3 - 2 * t)
@@ -36,9 +38,11 @@ const PLACES = [
     [ 'Japan Expedition', 'japan', 'Twelve kilometres of cedar, bamboo and mountain at the coast', [ 52, 836 ] ],
     [ 'Lighthouse', 'lighthouse', 'The NEXXUS light in the middle of the island', [ LIGHTHOUSE.x, LIGHTHOUSE.z ] ]
 ]
-// Names on the whole map, with some room between them
-const WHOLE = { landing: [ 46, 74 ], projects: [ 44, 14 ], circuit: [ - 60, 4 ], timeMachine: [ - 34, - 84 ], peak: [ 212, - 124 ], desert: [ 176, 88 ], oasis: [ 166, 138 ], airfield: [ 226, - 10 ], lighthouse: [ 160, 35 ], amazon: [ 330, 200 ], safari: [ 500, - 230 ], redrock: [ 780, 90 ], japan: [ 60, 960 ] }
+// Names on the whole map, the one that matters most first: it stays where two have no room, see getRoomFor()
+const WHOLE = { japan: [ 60, 960 ], redrock: [ 780, 90 ], safari: [ - 350, 40 ], amazon: [ 140, 330 ], peak: [ 212, - 124 ], landing: [ 46, 74 ], projects: [ 44, 14 ], circuit: [ - 60, 4 ], timeMachine: [ - 34, - 84 ], desert: [ 176, 88 ], oasis: [ 166, 138 ], airfield: [ 226, - 10 ], lighthouse: [ 160, 35 ] }
 const JAPAN_EDGE = 1240      // The trail reaches 1197 metres
+const TILT = 0.7             // Of the camera above the whole map: down on all of it, with the horizon behind
+const LEAST = 0.22, REACH = 1240             // How near the whole map comes, and how far one can go from its middle then
 const WHEELS = 1.3           // From the ground to the middle of the plane
 
 /**
@@ -73,6 +77,10 @@ export class Plane
         this.setTrails()
         this.setClouds()
         this.setGround()
+        this.land = new WholeLand()
+        this.outline = getOutline()
+        this.zoom = { goal: 1, now: 1, x: 0, z: 0, atX: 0, atZ: 0 }       // Of the whole map: 1 shows all of it
+        this.fingers = new Map()
         this.setHud()
         this.setInputs()
         this.phase = 'air'
@@ -270,7 +278,7 @@ export class Plane
             element.textContent = place.title
             element.addEventListener('click', () => { name === 'airfield' ? this.approach() : this.ride(place) })
             this.hud.labels.append(element)
-            return { x, z, element }
+            return { x, z, element, isIn: true }
         })
     }
 
@@ -316,6 +324,60 @@ export class Plane
         })
         for(const name of [ 'pointerup', 'pointercancel' ])
             element.addEventListener(name, (event) => { if(this.drag?.id === event.pointerId) this.drag = null })
+        this.setZoom()
+    }
+
+    // The whole map comes nearer with the wheel or two fingers, and moves with one
+    setZoom()
+    {
+        const { element, zoom, fingers } = this
+        const zoomBy = (k) => { zoom.goal = clamp(zoom.goal * k, LEAST, 1) }
+        const getSpan = () => { const [ a, b ] = fingers.values(); return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }
+        element.addEventListener('wheel', (event) =>
+        {
+            if(!this.isActive || !this.isWhole)
+                return
+            event.preventDefault()
+            zoomBy(Math.exp(clamp(event.deltaY * (event.deltaMode ? 30 : 1), - 120, 120) * 0.0022))
+        }, { passive: false })
+        element.addEventListener('pointerdown', (event) =>
+        {
+            if(!this.isActive || !this.isWhole || event.target.closest('button') || fingers.size > 1)
+                return
+            fingers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+            element.setPointerCapture(event.pointerId)
+        })
+        element.addEventListener('pointermove', (event) =>
+        {
+            const finger = fingers.get(event.pointerId)
+            if(!finger || !this.isWhole)
+                return
+            const span = fingers.size === 2 ? getSpan() : 0, dx = event.clientX - finger.x, dy = event.clientY - finger.y
+            finger.x = event.clientX
+            finger.y = event.clientY
+            if(span)
+                zoomBy(span / getSpan())
+            // Metres under one pixel, in the middle of the picture
+            const metres = 2 * (this.distance ?? 0) * zoom.now * Math.tan(this.game.view.camera.fov * Math.PI / 360) / this.game.viewport.height / fingers.size
+            zoom.x -= dx * metres
+            zoom.z -= dy * metres / Math.sin(TILT)
+        })
+        for(const name of [ 'pointerup', 'pointercancel', 'lostpointercapture' ])
+            element.addEventListener(name, (event) => { fingers.delete(event.pointerId) })
+    }
+
+    // Softly to where the hands want it, and never past the coast
+    updateZoom(delta)
+    {
+        const { zoom } = this, room = REACH * (1 - zoom.goal), away = Math.hypot(zoom.x, zoom.z), ease = 1 - Math.exp(- delta * 9)
+        if(away > room)
+        {
+            zoom.x *= room / away
+            zoom.z *= room / away
+        }
+        zoom.now += (zoom.goal - zoom.now) * ease
+        zoom.atX += (zoom.x - zoom.atX) * ease
+        zoom.atZ += (zoom.z - zoom.atZ) * ease
     }
 
     start()
@@ -365,6 +427,7 @@ export class Plane
         this.isWhole = false
         this.free = 0
         this.isActive = true
+        this.land.load()
         this.near = undefined
         this.along = null
         this.distance ??= 500
@@ -527,7 +590,7 @@ export class Plane
     setProgress()
     {
         this.from = this.progress
-        this.changed = performance.now()
+        this.since = 0
     }
 
     toggleWhole()
@@ -536,6 +599,9 @@ export class Plane
             return
         this.isWhole = !this.isWhole
         this.drag = null
+        this.fingers.clear()
+        if(this.isWhole && this.whole === 0)
+            Object.assign(this.zoom, { goal: 1, now: 1, x: 0, z: 0, atX: 0, atZ: 0 })
         this.element.classList.toggle('is-whole', this.isWhole)
         this.hud.whole.setAttribute('aria-pressed', this.isWhole)
     }
@@ -613,6 +679,7 @@ export class Plane
         this.game.lighting.light.shadow.autoUpdate = !isShown
         if(!isShown)
         {
+            this.land.clear()
             world.floor.aerial.value = 0
             this.game.culling.minSize = 0
         }
@@ -621,6 +688,7 @@ export class Plane
             rider.visible = !isShown
         for(const camera of [ view.camera, view.defaultCamera ])
         {
+            this.depth = 0
             camera.near = isShown ? 0.6 : 0.1
             camera.far = isShown ? 2400 : 200
             camera.updateProjectionMatrix()
@@ -737,12 +805,17 @@ export class Plane
         const delta = Math.min(ticker.delta, 0.05)
         const { position } = this
 
-        const k = clamp((performance.now() - this.changed) / (this.isActive ? 2200 : 1500), 0, 1)
+        this.since += delta
+        const k = clamp(this.since / (this.isActive ? 2.2 : 1.5), 0, 1)
         this.progress = lerp(this.from, this.isActive ? 1 : 0, smooth(k))
         if(this.progress === 0 && !this.isActive)
             return this.show(false)
         this.whole = clamp(this.whole + (this.isWhole ? delta : - delta) / 2, 0, 1)
-        const { floor: ground, grass } = this.game.world
+        this.updateZoom(delta)
+        // The land as it is around the plane gives way to the one for this height while the camera climbs
+        this.land.show(clamp((this.whole - 0.3) / 0.25, 0, 1))
+        const { floor: ground, grass, waterSurface } = this.game.world
+        waterSurface.mesh.scale.setScalar(this.isFar ? 500 : 2600)
         // On the runway the grass and the shadows are back
         const isLow = this.progress < 0.35 || ![ 'air', 'approach' ].includes(this.phase) && this.position.y < 7
         grass.mesh.visible = isLow
@@ -836,12 +909,35 @@ export class Plane
     // Names on the island, once the camera is there
     placeLabels()
     {
-        const { view, viewport } = this.game
-        for(const { x, z, element } of this.labels)
+        const { view, viewport: { width, height } } = this.game
+        this.tools ??= this.element.querySelector('.tools')
+        const isNew = this.sizes !== `${width} ${height}`
+        if(isNew)
         {
-            this.point.set(x, 3, z).project(view.camera)
-            element.style.transform = `translate(${((this.point.x * 0.5 + 0.5) * viewport.width).toFixed(1)}px, ${((0.5 - this.point.y * 0.5) * viewport.height).toFixed(1)}px) translate(-50%, -50%)`
+            this.sizes = `${width} ${height}`
+            const { left, top, width: wide, height: high } = this.tools.getBoundingClientRect()
+            this.taken = [ { x: left + wide / 2, y: top + high / 2, wide, high } ]
         }
+        for(const label of this.labels)
+        {
+            if(isNew)
+            {
+                label.wide = label.element.offsetWidth
+                label.high = label.element.offsetHeight
+            }
+            this.point.set(label.x, 3, label.z).project(view.camera)
+            const x = (this.point.x * 0.5 + 0.5) * width, y = (0.5 - this.point.y * 0.5) * height
+            if(isNew || Math.abs(x - label.px) > 0.05 || Math.abs(y - label.py) > 0.05)
+                label.element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`
+            label.px = x
+            label.py = y
+        }
+        getRoomFor(this.labels.map(({ px, py, wide, high }) => ({ x: px, y: py, wide, high })), { width, height, taken: this.taken }).forEach((isIn, i) =>
+        {
+            const label = this.labels[i]
+            if(label.isIn !== isIn)
+                label.element.classList.toggle('is-out', !(label.isIn = isIn))
+        })
     }
 
     // Called by View, once its own camera is placed
@@ -879,12 +975,13 @@ export class Plane
         // The whole island fits, on any screen
         if(this.whole > 0)
         {
-            const half = Math.tan(camera.fov * Math.PI / 360)
-            const distance = Math.max(this.edge * 1.03 / half, this.edge * 1.012 / (half * camera.aspect))
-            const tilt = 0.95
+            const { zoom } = this, key = `${camera.fov} ${camera.aspect}`
+            if(this.frame?.key !== key)
+                this.frame = { key, ...getFrame(this.outline, { fov: camera.fov, aspect: camera.aspect, tilt: TILT }) }
+            const { x, z, distance } = this.frame, away = distance * zoom.now
             this.distance = distance
-            dummy.position.set(terrain.center.x, Math.sin(tilt) * distance, terrain.center.z + 22 + Math.cos(tilt) * distance)
-            target.set(terrain.center.x, 0, terrain.center.z + 22)
+            target.set(x + zoom.atX, 0, z + zoom.atZ)
+            dummy.position.set(target.x, Math.sin(TILT) * away, target.z + Math.cos(TILT) * away)
             dummy.lookAt(target)
             dummy.rotateY(Math.PI)
             const k = smooth(this.whole)
@@ -894,7 +991,30 @@ export class Plane
             view.camera.quaternion.copy(camera.quaternion)
             view.camera.updateMatrixWorld()
             this.placeLabels()
+            this.setDepth(k)
         }
+        else if(this.depth)
+            this.setDepth(0)
+    }
+
+    // Up there everything is far: what is near moves away with it, so that the depth stays fine enough for a coast
+    setDepth(k)
+    {
+        if(this.depth === k)
+            return
+        this.depth = k
+        for(const item of [ this.game.view.camera, this.game.view.defaultCamera ])
+        {
+            item.near = lerp(0.6, 60, k * k)
+            item.far = lerp(2400, 14000, k)
+            item.updateProjectionMatrix()
+        }
+    }
+
+    // High enough for the land of the whole map to stand alone
+    get isFar()
+    {
+        return this.isShown && this.land.amount.value >= 1
     }
 
     // Metres to where the last land ends that is there
@@ -933,7 +1053,9 @@ export class Plane
         if(!this.isShown)
             return
         const reach = this.getReach(), k = smooth(this.whole)
-        near.value = lerp(near.value, lerp(reach * 0.45, this.distance * 1.4, k), this.progress)
-        far.value = lerp(far.value, lerp(reach, this.distance * 2.6, k), this.progress)
+        // Clear to the last coast, and the haze behind it
+        const clear = this.frame?.far ?? 0
+        near.value = lerp(near.value, lerp(reach * 0.45, clear * 0.93, k), this.progress)
+        far.value = lerp(far.value, lerp(reach, clear * 1.42, k), this.progress)
     }
 }

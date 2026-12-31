@@ -191,7 +191,7 @@ export class Bay
         const { item, bonnet, mounts } = this
         if(!item)
             return null
-        const said = bonnet.step(delta, calm ? 2.2 : 1)
+        const said = bonnet.step(delta)
         // Nobody sees it turn behind a closed bonnet
         if(!bonnet.isShut)
         {

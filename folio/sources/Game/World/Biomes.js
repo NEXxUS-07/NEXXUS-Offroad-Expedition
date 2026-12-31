@@ -1,3 +1,4 @@
+import { replay } from '../utilities/replay.js'
 import { lockCars } from '../../data/presets.js'
 import * as THREE from 'three/webgpu'
 import { attribute, float, texture, uv, vertexColor } from 'three/tsl'
@@ -498,9 +499,7 @@ export class Biomes
     {
         const { element, text, found, list } = this.coins
         text.textContent = title ?? `${found.size} / ${list.length}`
-        element.classList.remove('is-visible')
-        void element.offsetWidth
-        element.classList.add('is-visible')
+        replay(element, 'is-visible')
     }
 
     // Signs, palms and cactuses swing when the bike rushes past

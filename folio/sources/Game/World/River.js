@@ -104,6 +104,8 @@ export const updateRiver = (vehicle) =>
  */
 const AROUND = 17, DEEP = 0.12
 let flotsam = null
+// Made while a map is still behind its picture, for the maps with water that runs
+export const getFlotsam = () => (flotsam ??= new Flotsam()).mesh
 class Flotsam
 {
     constructor()

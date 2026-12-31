@@ -59,7 +59,7 @@ export const makeCar = async ({ car = 'ridge', fuel = 0.6, damage = 0 } = {}) =>
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 1.55, 0).setCanSleep(false))
     world.createCollider(RAPIER.ColliderDesc.cuboid(1.3, 0.4, 0.85).setMass(2.5), body)
     const trail = { fuel, damage, run: { used: 0.1, hurt: 0.05, keep: 9 }, truck: { name: car }, getPlace: () => ({ x: 0, y: 1.2, z: 0, angle: 0 }) }
-    const game = globalThis.game = { RAPIER, ticker: { delta: 1 / 60, deltaScaled: 1 / 30, scale: 2 }, player: { steering: 0, accelerating: 0, braking: 0, state: 1, position: vector(), respawns: 0, respawn() { this.respawns++; trail.move({ x: 0, y: 1.55, z: 0 }) } }, terrain: { getHeight: () => 0 }, world: { trail }, physics: { world } }
+    const game = globalThis.game = { RAPIER, ticker: { delta: 1 / 60, deltaScaled: 1 / 30, deltaPhysics: 1 / 30, scale: 2 }, player: { steering: 0, accelerating: 0, braking: 0, state: 1, position: vector(), respawns: 0, respawn() { this.respawns++; trail.move({ x: 0, y: 1.55, z: 0 }) } }, terrain: { getHeight: () => 0 }, world: { trail }, physics: { world } }
     const vehicle = game.physicalVehicle = {
         game, isTruck: true, chassis: { physical: { body } }, position: new THREE.Vector3(0, 1.55, 0), quaternion: new THREE.Quaternion(), velocity: vector(), forward: vector(), sideward: vector(), upward: vector(), xzSpeed: 0, steeringAmplitude: 0.5, rise: 0,
         wheels: { inContactCount: 4, justTouchedCount: 0, settings: { offset: { x: 1.3, y: 0, z: 0.95 }, radius: 0.42 }, items: [ [ 1.3, 0.95 ], [ 1.3, - 0.95 ], [ - 1.3, 0.95 ], [ - 1.3, - 0.95 ] ].map(([ x, z ]) => ({ basePosition: new THREE.Vector3(x, - 0.1, z) })) },

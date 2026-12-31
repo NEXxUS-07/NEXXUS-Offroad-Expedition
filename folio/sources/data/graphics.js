@@ -60,3 +60,6 @@ export const getGraphics = (name, custom = {}) =>
     const most = SHARPNESS[custom.sharp] ?? null, [ , least ] = DETAILS[custom.detail] ?? DETAILS[0]
     return { ...item, tier: custom.tier ?? (most === null ? null : most > 0.7 ? 1 : 0), most, least }
 }
+
+// Names also come from saves, links and other players: "constructor" and the like are none of these
+Object.setPrototypeOf(GRAPHICS, null)

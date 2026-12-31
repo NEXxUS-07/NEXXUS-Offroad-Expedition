@@ -5,6 +5,7 @@ import { getEscape } from './escape.js'
 const NEAR = 21, CLOSE = 9.5                    // Metres: it notices a car, and has no time left for a warning
 const NOTICE = 0.7, WARN = 2.2                  // Seconds
 const WALK = 2.6, HURRY = 5.2                   // Metres per second
+const ASIDE = 1.25                              // How far it turns out of the line of a car that comes at it
 const REST = 14                                 // Seconds until the next one minds
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
 
@@ -64,8 +65,15 @@ export class Elephants
     // Away from the car over free ground, or nothing: then it waits and looks again
     plan(position, terrain)
     {
-        const cars = this.getCars()
-        const way = getEscape({ x: this.x, z: this.z, wanted: Math.atan2(position.z - this.z, this.x - position.x), points: this.trail.points, getHeight: (x, z) => terrain.getHeight(x, z), isWet: (x, z) => this.animals.isWet(x, z), avoid: cars, room: 8 })
+        const cars = this.getCars(), { forward, forwardSpeed } = this.game.physicalVehicle
+        let wanted = Math.atan2(position.z - this.z, this.x - position.x)
+        // A car that drives at it would catch up with it from behind: then it goes aside too, out of its line
+        if(forwardSpeed > 0.15)
+        {
+            const line = (x, z) => forward.x * z - forward.z * x, side = line(this.x - position.x, this.z - position.z)
+            wanted += line(Math.cos(wanted + ASIDE), - Math.sin(wanted + ASIDE)) * (side || 1) > 0 ? ASIDE : - ASIDE
+        }
+        const way = getEscape({ x: this.x, z: this.z, wanted, points: this.trail.points, getHeight: (x, z) => terrain.getHeight(x, z), isWet: (x, z) => this.animals.isWet(x, z), avoid: cars, room: 8 })
         Object.assign(this, { way: way?.way ?? null, long: way?.long ?? 0, gone: 0 })
     }
 
@@ -108,7 +116,7 @@ export class Elephants
             goal = this.way
             // Turned to it first, and never on towards a car that has come in between
             const isBlocked = this.getCars().some(({ x, z }) => { const ahead = (x - this.x) * Math.cos(this.way) - (z - this.z) * Math.sin(this.way); return ahead > 0 && ahead < 10 && Math.abs((x - this.x) * Math.sin(this.way) + (z - this.z) * Math.cos(this.way)) < 5 })
-            wanted = isBlocked || Math.abs(wrap(goal - this.yaw)) > 0.5 ? 0 : away < 16 ? HURRY : WALK
+            wanted = isBlocked || Math.abs(wrap(goal - this.yaw)) > (away < 16 ? 0.9 : 0.5) ? 0 : away < 16 ? HURRY : WALK
             if(isBlocked && this.speed < 0.2 && this.time > 1.5)
             {
                 this.time = 0

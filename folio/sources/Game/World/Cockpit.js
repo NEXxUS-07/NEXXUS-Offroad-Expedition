@@ -497,8 +497,8 @@ export class Cockpit
         this.set('whole', `${Math.round(whole * 100)}%`)
 
         const gear = GEARS[trail.gear], { chase } = view
-        this.set('state', kit.starting > 0 ? 'Starting' : isOff ? 'Off' : trail.heat === 'weak' ? 'Overheated' : trail.heat ? 'Hot' : vehicle.handbrake ? 'Parked' : box.waits ? 'Stop first' : trail.gear === 'N' ? gear.name : trail.gear === 'R' ? trail.isLow ? 'Reverse low' : gear.name : `${trail.isLow ? 'Low' : 'Auto'} · ${box.gear + 1}`)
-        const note = isOff || trail.heat === 'weak' || box.waits ? 'danger' : kit.starting > 0 || trail.heat || vehicle.handbrake ? 'true' : ''
+        this.set('state', kit.starting > 0 ? 'Starting' : isOff ? 'Off' : trail.heat === 'weak' ? 'Overheated' : trail.heat ? 'Hot' : vehicle.handbrake ? 'Parked' : box.isOver ? 'Engine too fast' : box.waits ? box.waits === 'gear' ? 'Slow down' : 'Stop first' : trail.gear === 'N' ? gear.name : trail.gear === 'R' ? trail.isLow ? 'Reverse low' : gear.name : `${trail.isLow ? 'Low' : 'Auto'} · ${box.gear + 1}`)
+        const note = isOff || trail.heat === 'weak' || box.isOver || box.waits ? 'danger' : kit.starting > 0 || trail.heat || vehicle.handbrake ? 'true' : ''
         if(note !== (ui.state.dataset.note ?? ''))
             note ? ui.state.dataset.note = note : delete ui.state.dataset.note
         // Blinks until it is really in

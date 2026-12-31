@@ -18,7 +18,7 @@ test('the needle stands at the real turns of the engine, never beyond its scale'
 
 test('the gear and how many there are come from the box', () =>
 {
-    const counts = { A: 3, 'L+': 3, L: 2, 'L-': 1, R: 1, N: 0 }
+    const counts = { A: 6, 'L+': 3, L: 2, 'L-': 1, R: 1, N: 0 }
     for(const place in counts)
     {
         const box = new Gearbox({ gear: place })
@@ -26,6 +26,11 @@ test('the gear and how many there are come from the box', () =>
         assert.equal(box.count, counts[place], place)
     }
     assert.deepEqual(getGear({ place: 'A', gear: 1, count: 3 }), { name: '2', of: '/3' })
+    for(let gear = 0; gear < 6; gear++)
+        assert.deepEqual(getGear({ place: 'A', gear, count: 6 }), { name: String(gear + 1), of: '/6' })
+    // The third is in and the lever asks for the first alone
+    assert.deepEqual(getGear({ place: 'L-', gear: 2, count: 1, waits: 'gear', lever: 'L-' }), { name: '3', of: '→1', isWaiting: true })
+    assert.deepEqual(getGear({ place: 'A', gear: 3, count: 6, waits: 'range', lever: 'L' }), { name: '4', of: '→L', isWaiting: true })
     assert.deepEqual(getGear({ place: 'L-', gear: 0, count: 1 }), { name: '1', of: '' })
     assert.deepEqual(getGear({ place: 'R', gear: 0, count: 1 }), { name: 'R', of: '' })
     assert.deepEqual(getGear({ place: 'N', gear: 0, count: 0 }), { name: 'N', of: '' })

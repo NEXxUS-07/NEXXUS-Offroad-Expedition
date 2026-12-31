@@ -105,3 +105,7 @@ export const MAPS = {
 export const getWhole = (map) => MAPS[map]?.stages.length ?? 4
 // A stage from a save, a link or a friend. What nobody knows is the whole trail
 export const readStage = (map, stage, other = getWhole(map)) => Number.isInteger(stage) && stage >= 0 && stage <= getWhole(map) ? stage : other
+
+// Names also come from saves, links and other players: "constructor" and the like are none of these
+Object.setPrototypeOf(MODES, null)
+Object.setPrototypeOf(MAPS, null)

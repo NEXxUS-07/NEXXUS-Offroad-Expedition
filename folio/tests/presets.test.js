@@ -6,7 +6,7 @@ import { CARS } from '../sources/data/cars.js'
 import { check, getDefault, LIMITS } from '../sources/data/limits.js'
 import { getSheet } from '../scripts/cars.mjs'
 
-const NAMES = Object.keys(CARS), sheet = getSheet(), built = structuredClone(CARS)
+const NAMES = Object.keys(CARS), sheet = getSheet(), built = Object.setPrototypeOf(structuredClone({ ...CARS }), null)
 const { lockCars } = await import('../sources/data/presets.js')
 
 test('admin/cars.json is made from the limits and the cars of the game', () =>

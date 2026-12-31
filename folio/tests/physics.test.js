@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CARS, makeRoad, RAPIER } from './help/road.mjs'
+import { UNIT } from '../sources/data/clock.js'
 
-// One measured check for each part of the physics of a car, against what it should be by the book. A second on the wall is two of the physics
+// One measured check for each part of the physics of a car, against what it should be by the book. Speeds that are given stand in the unit of the dial, see data/clock.js
 const G = 9.81, NAMES = Object.keys(CARS), DIRT = { part: 'Ruts', psi: 21 }
 const get = (car, floor = DIRT, gear = 'A', rate = 60) =>
 {
@@ -26,7 +27,7 @@ for(const car of NAMES)
     test(`${car}: gravity pulls once, and the springs carry the weight`, () =>
     {
         const road = get(car, { ...DIRT, high: 5 }, 'N')
-        road.go(0.25)
+        road.go(0.5)
         isNear(road.body.linvel().y, - G * 0.5, 0.01, 'speed after half a second of falling')
         assert.equal(road.body.gravityScale(), 0)
         road.floor(DIRT)
@@ -34,6 +35,23 @@ for(const car of NAMES)
         road.go(2)
         isNear(road.carries(), 1, 0.01, 'load of the four tyres')
         isNear((road.car.items[0].load + road.car.items[1].load) / road.weight, CARS[car].front, 0.03, 'share of the front axle')
+    })
+
+    test(`${car}: six gears by themselves on a level road, one after the other, and the hill is that of the ground`, () =>
+    {
+        for(const isFree of [ false, true ])
+        {
+            const road = get(car, DIRT), { box } = road, usual = box.update.bind(box), seen = [], load = []
+            measure(road, () => ({}))
+            road.hold = 0.014
+            box.update = (delta, given) => { load.push(given.load); usual(delta, isFree ? { ...given, isFree } : given) }
+            road.pads = { go: 1 }
+            road.go(24, () => { seen.at(- 1) !== box.gear + 1 && seen.push(box.gear + 1) })
+            assert.deepEqual(seen, [ 1, 2, 3, 4, 5, 6 ].slice(0, seen.length), `No gear left out, none twice: ${seen}`)
+            // Held at 66 km/h by the trail the Runner, with the longest axles, would turn its sixth at 1200: too slow for a diesel that pulls
+            assert.ok(seen.length === 6 || !isFree && car === 'runner' && seen.length === 5 && box.getTurns(5, road.kmh()) < 1250, `${seen} at ${road.kmh()} km/h, ${box.rpm}`)
+            assert.ok(Math.max(...load.slice(60)) < 0.02, `Squatting is no hill: ${Math.max(...load.slice(60))}`)
+        }
     })
 
     test(`${car}: a landing swings out, and never comes up higher than the time before`, () =>
@@ -71,7 +89,7 @@ for(const car of NAMES)
         let front = 0, all = 0
         road.each = () => { front += items[0].load + items[1].load; all += items.reduce((sum, { load }) => sum + load, 0) }
         road.go(0.25)
-        isNear(front / all, before + (from - road.vehicle.forwardSpeed) / 0.5 / G * high / long, 0.05, 'share of the front axle')
+        isNear(front / all, before + (from - road.vehicle.forwardSpeed) / UNIT / 0.25 / G * high / long, 0.05, 'share of the front axle')
     })
 
     test(`${car}: braking and turning share one grip, and the way to stand still is what the ground allows`, () =>
@@ -84,8 +102,8 @@ for(const car of NAMES)
             road.roll(6)
             const from = road.way()
             road.pads = { brake: 1 }
-            road.go(6)
-            const ideal = 36 / 2 / G / (grip + 0.014), way = road.way() - from
+            road.go(8)
+            const ideal = (6 / UNIT) ** 2 / 2 / G / (grip + 0.014), way = road.way() - from
             assert.ok(way > ideal * 0.8 && way < ideal * 1.3, `${way} m on ${grip}, at best ${ideal}`)
         }
         const road = get(car)
@@ -97,11 +115,47 @@ for(const car of NAMES)
         road.each = () =>
         {
             const { x, z } = road.body.linvel()
-            most = last ? Math.max(most, Math.hypot(x - last.x, z - last.z) / road.game.ticker.deltaScaled / G) : 0
+            most = last ? Math.max(most, Math.hypot(x - last.x, z - last.z) / road.game.ticker.deltaPhysics / G) : 0
             last = { x, z }
         }
         road.go(0.6)
         assert.ok(most > 0.45 && most < 0.6 * 1.1, `${most} g on 0.6`)
+    })
+
+    test(`${car}: the brake works in a bend too, and the car still turns`, () =>
+    {
+        const [ rolling, braking, straight ] = [ [ 0, 1 ], [ 1, 1 ], [ 1, 0 ] ].map(([ brake, steer ]) =>
+        {
+            const road = get(car), speed = () => { const { x, z } = road.body.linvel(); return [ Math.hypot(x, z), Math.atan2(z, x) ] }
+            road.go(1)
+            road.roll(6.5)
+            const [ from, way ] = speed()
+            road.pads = { brake, steer }
+            road.go(1)
+            const [ to, end ] = speed(), turn = end - way
+            return { slower: from - to, turn: Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) }
+        })
+        assert.ok(braking.slower > rolling.slower + 1.2 && braking.slower > straight.slower * 0.6, `${braking.slower} m/s in a second, ${rolling.slower} without the brake, ${straight.slower} straight on`)
+        assert.ok(braking.turn > rolling.turn * 0.3, `${braking.turn} of ${rolling.turn}`)
+    })
+
+    test(`${car}: with all the gas it still comes out of soft ground, and on firm ground nothing takes it back`, () =>
+    {
+        for(const [ part, pitch, least ] of [ [ 'Swamp', 0, 10 ], [ 'Mud', 0, 14 ], [ 'Snow', 0, 18 ], [ 'Swamp', 3, 5 ] ])
+        {
+            const road = get(car, { part, pitch, psi: 18 }, 'L')
+            road.go(2)
+            const from = road.way()
+            road.pads = { go: 1 }
+            road.go(6)
+            const way = road.way() - from, sink = Math.max(...road.car.items.map(wheel => wheel.sink))
+            assert.ok(way > least && sink < 0.15, `${part} ${pitch}: ${way} m, ${sink} deep`)
+        }
+        const road = get(car, { ...DIRT, pitch: 10 }, 'L')
+        road.pads = { go: 1 }
+        let ease = 1
+        road.go(3, () => { ease = Math.min(ease, road.trail.ease) })
+        assert.equal(ease, 1)
     })
 
     test(`${car}: open differentials end the pull with two wheels on ice, locked ones don't`, () =>
@@ -154,14 +208,14 @@ for(const car of NAMES)
             road.pads = {}
             road.go(0.5)
             const from = getSpeed()
-            road.go(0.5)
+            road.go(1)
             // Four turning wheels are a fifth of the car again
             const wanted = G * (Math.sin(road.pitch) - 0.014 * Math.cos(road.pitch)) / 1.2
             isNear(getSpeed() - from, wanted, wanted * 0.01, `faster with each second on ${pitch} degrees`)
         }
     })
 
-    test(`${car}: reverse goes back, low range is slower and climbs what high range doesn't`, () =>
+    test(`${car}: reverse goes back, low range is slower and climbs with a light foot what high range doesn't`, () =>
     {
         const [ high, low, crawl, back ] = [ 'A', 'L', 'L-', 'R' ].map((gear) =>
         {
@@ -176,11 +230,11 @@ for(const car of NAMES)
         const [ tall, short ] = [ 'A', 'L' ].map((gear) =>
         {
             const road = get(car, { part: 'Rock garden', pitch: 28 }, gear)
-            road.pads = { go: 1 }
+            road.pads = { go: 0.4 }
             road.go(5)
             return road.way()
         })
-        assert.ok(short > 5 && short > tall + 2, `${short} m in low range, ${tall} in high`)
+        assert.ok(short > 3 && tall < 0.5 && short > tall + 2, `${short} m in low range, ${tall} in high`)
     })
 
     test(`${car}: a trench is as deep for the tyre as it was dug`, () =>
@@ -242,8 +296,32 @@ for(const car of NAMES)
             let back = 0, top = 0
             road.each = () => { back = Math.min(back, road.body.linvel().x); top = Math.max(top, road.body.translation().y - y) }
             road.go(4)
-            assert.ok(back > - 0.15 * Math.max(4, speed) && top < 0.2, `at ${speed}, ${gear}: back with ${back}, ${top} m up`)
+            assert.ok(back > - 0.15 * Math.max(4, speed) / UNIT && top < 0.2, `at ${speed}, ${gear}: back with ${back}, ${top} m up`)
         }
+    })
+
+    // On its side in a bend of 25 km/h, on flat ground: the clock of before hid that, with a quarter of the force to the side
+    test(`${car}: no bend and no swing from lock to lock throws it over, on dirt, rock and slickrock`, () =>
+    {
+        for(const grip of [ 0.68, 0.86, 0.95 ])
+            for(const speed of [ 20, 30, 45, 60 ])
+            {
+                const road = get(car, DIRT)
+                measure(road, () => ({ grip }))
+                // What rights a car that is already falling is no excuse for one that falls
+                road.trail.assists.roll = false
+                road.go(1)
+                road.roll(speed / 7.2)
+                let least = 1
+                road.each = () => { least = Math.min(least, road.vehicle.upward.y) }
+                for(const [ steer, time ] of [ [ 1, 4 ], [ - 1, 1.5 ], [ 1, 1.5 ] ])
+                {
+                    road.pads = { go: 0.3, steer }
+                    road.go(time)
+                }
+                const lean = Math.acos(Math.min(1, least)) * 180 / Math.PI
+                assert.ok(lean > 2 && lean < 20, `${lean.toFixed(0)} degrees at ${speed} km/h, grip ${grip}`)
+            }
     })
 
     test(`${car}: a slope to the side tips it over where its middle leaves the wheels`, () =>
@@ -289,7 +367,7 @@ test('in neutral each car rolls on as its tyres and the air let it, at 11, 36 an
                 road.go(0.2)
                 const from = road.body.linvel().x
                 road.go(0.25)
-                const lost = (from - road.body.linvel().x) / 0.5 / G, wind = 0.00145 * 2.5 / road.body.mass() * from ** 2 / G
+                const lost = (from - road.body.linvel().x) / 0.25 / G, wind = 0.00145 * UNIT * UNIT * 2.5 / road.body.mass() * from ** 2 / G
                 assert.ok(lost < resist + wind + 0.004 && lost > resist * 0.6, `${car} at ${speed} on ${resist}: loses ${lost.toFixed(4)} of its weight`)
             }
 })

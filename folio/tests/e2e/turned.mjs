@@ -50,7 +50,8 @@ export const start = async () =>
         await turn(...size, isFlipped)
         await page.waitForFunction(([ width, height ]) => game.viewport.width === width && game.viewport.height === height && !game.ticker.isHeld, size)
         await page.waitForTimeout(500)
-        const now = await run(async () => { const at = game.ticker.elapsed, { camera } = game.view, { width, height } = game.rendering.renderer.domElement.getBoundingClientRect(); await new Promise(resolve => setTimeout(resolve, 300)); return { seen: document.querySelector('.js-turn').checkVisibility(), runs: game.ticker.elapsed > at, aspect: camera.aspect, canvas: [ width, height ], muted: Howler._muted, inert: game.domElement.inert } })
+        // Whether it runs: three images of the game, however long this computer needs for one. While it is held there is none, and this fails
+        const now = await run(async () => { const at = game.ticker.elapsed; await Promise.race([ new Promise(resolve => { game.ticker.wait(3, resolve) }), new Promise(resolve => setTimeout(resolve, 20000)) ]); const { camera } = game.view, { width, height } = game.rendering.renderer.domElement.getBoundingClientRect(); return { seen: document.querySelector('.js-turn').checkVisibility(), runs: game.ticker.elapsed > at, aspect: camera.aspect, canvas: [ width, height ], muted: Howler._muted, inert: game.domElement.inert } })
         assert.ok(Math.abs(now.aspect - size[0] / size[1]) < 0.01, `The picture is ${now.aspect}`)
         assert.deepEqual({ ...now, aspect: 0 }, { seen: false, runs: true, aspect: 0, canvas: size, muted: false, inert: false }, `${size} ${isFlipped}`)
     }

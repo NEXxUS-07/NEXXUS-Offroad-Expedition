@@ -129,7 +129,7 @@ export const garage = async (isPhone) =>
         await run((car) => { game.inspection.leave(); Object.assign(game.world.trail.records.choice, { car }) }, car)
         await enter()
         assert.equal(await run(() => game.world.trail.truck.name), car)
-        await page.waitForTimeout(300)
+        await run(() => new Promise(resolve => { game.ticker.wait(20, resolve) }))
         const now = await place()
         assert.ok(Math.hypot(now[0] - at[0], now[2] - at[2]) < 1e-4, car)
         assert.ok(await run(() => game.physicalVehicle.car.items.every(({ inContact }) => inContact)), `${car} is on its wheels`)

@@ -42,11 +42,16 @@ export const cargo = async (name) =>
             // Across a slope
             arguments_ = [ 0 ]
             floor(extra, state)
-            const a = 24 * Math.PI / 180, { world } = game.physics, tilt = { x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) }, at = test.at
-            test.parts[0].setRotation(tilt)
-            body.setTranslation({ x: at.x, y: at.y + 90 + Math.cos(a) * 1.9, z: at.z + Math.sin(a) * 1.9 }, true)
-            body.setRotation(tilt, true)
-            world.step()
+            // Laid over slowly with the car on it: dropped on it, a tall load is still rocking when it is measured, and may go over
+            const a = 24 * Math.PI / 180
+            stand()
+            for(let i = 1; i <= 360; i++)
+            {
+                const lean = a * i / 360 / 2
+                test.parts[0].setRotation({ x: Math.sin(lean), y: 0, z: 0, w: Math.cos(lean) })
+                test.pads = { brake: 1 }
+                test.go(1 / 60)
+            }
             stand()
             const up = vehicle.upward
             o.roll = Math.atan2(Math.hypot(up.x, up.z), up.y) * 180 / Math.PI - 24

@@ -99,13 +99,13 @@ export class Flight
         const { ticker, physicalVehicle, tour, plane } = this.game, delta = Math.min(ticker.delta, 0.1)
         if(this.shot || this.share)
         {
-            if(tour?.isActive || plane?.isActive || this.game.worlds?.current)
+            if(tour?.isActive || plane?.isActive || this.game.worlds?.current || this.game.world?.trail?.run)
                 this.reel = this.shot = null, this.share = 0
             this.applyShot(camera, focus, delta)
         }
         if(!this.isOn)
             return
-        if(tour?.isActive || plane?.isActive)
+        if(tour?.isActive || plane?.isActive || this.game.world?.trail?.run)
             return void (this.isOn = false)
         this.pace += (((physicalVehicle?.xzSpeed ?? 0) > 1 ? 2.6 : 1) - this.pace) * Math.min(1, delta * 3)
         this.time += delta * this.pace / LONG

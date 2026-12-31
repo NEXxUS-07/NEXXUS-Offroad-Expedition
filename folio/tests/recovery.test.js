@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu'
 import * as fc from 'fast-check'
 import { EQUIPMENT, getDrumSpeed, getLimit, KN, Line, SLACK, TYPES } from '../sources/Game/World/Recovery/Line.js'
 import { Pull, BYTES } from '../sources/Game/World/Recovery/Pull.js'
-import { ride } from './drivetrain.test.js'
+import { ride } from './ride.mjs'
 import { CARS, VEHICLES } from '../sources/data/cars.js'
 import { KMH } from '../sources/Game/World/Drivetrain.js'
 

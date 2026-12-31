@@ -64,8 +64,8 @@ def maple():
     # Flat layers of leaves around the end of a twig
     s = Sheet(); m = S / 2
     for k in range(6): a = k / 6 * 2 * PI + .3; s.line([(m, m), (m + np.cos(a) * S * .36, m + np.sin(a) * S * .36)], 10, 60, hue=128)
-    for k in range(25):
-        f = np.sqrt((k + .6) / 25); a = k * 2.39996 + r.uniform(-.2, .2); far = f * S * .39; s.star(m + np.cos(a) * far, m + np.sin(a) * far, a + r.uniform(-.7, .7), S * r.uniform(.105, .148), r.uniform(104, 188), r.uniform(10, 245))
+    for k in range(52):
+        f = np.sqrt((k + .6) / 52); a = k * 2.39996 + r.uniform(-.2, .2); far = f * S * .43; s.star(m + np.cos(a) * far, m + np.sin(a) * far, a + r.uniform(-.7, .7), S * r.uniform(.068, .1), r.uniform(84, 200), r.uniform(10, 245))
     return s
 def cedar():
     # Along x: sugi, cords of short curved needles that hang from a flat branch
@@ -85,10 +85,10 @@ def cedar():
     cord(S * .82, m, 0, S * .1, 42); return s
 def beech():
     s = Sheet(); m = S / 2
-    for k in range(9):
-        a = k / 9 * 2 * PI + r.uniform(-.2, .2); l = S * r.uniform(.3, .4); e = np.array([m + np.cos(a) * l, m + np.sin(a) * l]); s.line([(m, m), e], 9, 58, hue=128)
-        for i in range(9): u = .25 + i / 9 * .8; q = np.array([m, m]) + (e - m) * u; s.blade(*q, a + (1 if i % 2 else -1) * r.uniform(.5, 1.0), S * r.uniform(.1, .15), S * r.uniform(.05, .066), r.uniform(92, 196), r.uniform(15, 240), r.uniform(-.1, .2), .45, shade=i % 3 == 0)
-        s.blade(*e, a, S * .13, S * .062, 188, r.uniform(40, 200), .05, .45)
+    for k in range(13):
+        a = k / 13 * 2 * PI + r.uniform(-.2, .2); l = S * r.uniform(.3, .42); e = np.array([m + np.cos(a) * l, m + np.sin(a) * l]); s.line([(m, m), e], 9, 58, hue=128)
+        for i in range(9): u = .25 + i / 9 * .8; q = np.array([m, m]) + (e - m) * u; s.blade(*q, a + (1 if i % 2 else -1) * r.uniform(.5, 1.0), S * r.uniform(.07, .11), S * r.uniform(.036, .05), r.uniform(80, 204), r.uniform(15, 240), r.uniform(-.1, .2), .45, shade=i % 3 == 0)
+        s.blade(*e, a, S * .1, S * .048, 192, r.uniform(40, 200), .05, .45)
     return s
 def fern():
     # Along x: a frond of a fern, twice divided

@@ -8,21 +8,25 @@ import { HOTTEST } from '../../data/seat.js'
  */
 export const TYRE = 2.4                             // Metres in one turn
 export const RADIUS = TYRE / (Math.PI * 2)
-export const KMH = 7.2                              // Physics speed to km/h: a second of the ride is two of the physics
+export const KMH = 3.6
 export const KILO = 880                             // Kilograms in one unit of the mass of a body
 const TURN = Math.PI / 30                           // Turns in a minute to radians in a second
-const TIME = 4                                      // The clock of the physics squared: what turns by the real one is so much heavier for it
 export const IDLE = 700, LIMIT = 4300
 const CRANK = 0.32, TURBINE = 0.1                   // kg·m² of what turns with the engine, and behind the converter
 export const DRAG = 66                              // N·m an engine of 2.2 tonnes' car takes to be turned without fuel, at 4000 turns
 const STALL = 2000                                  // Turns at which the engine is held by a car that stands
 const MULTIPLY = 1.7, COUPLED = 0.86                // Of the torque at a standstill, and the speed ratio from where there is no more of it
 export const LOCKED = 0.8                           // Without the converter, in parts of the pull of the car: with it 1.36 at a standstill
+const CLOSE = 0.4                                   // Seconds in which the clutch of the converter closes. Estimated
+const WIND = 0.05                                   // Seconds in which the shafts take up another torque
 const CLUTCH = 1.5                                  // What the lock-up clutch holds, in parts of the best torque
 // Full load, in parts of the best torque
 const CURVE = [ [ 0, 0.3 ], [ 700, 0.62 ], [ 1200, 0.86 ], [ 1700, 1 ], [ 2800, 1 ], [ 3500, 0.88 ], [ 4000, 0.72 ], [ 4500, 0.5 ] ]
 const FLAT = 0.8                                   // Of a turbo engine before its turbo turns
 
+// What the gears leave of the torque, and the low range of the transfer case of that. The other way round the engine has it easier to hold the car
+const GEARS = 0.86, TRANSFER = 0.97
+const RADIATOR = 190                                // N·m that one radiator is made for: a stronger engine has a larger one
 const LIGHT = 0.2                                   // Of the pedal
 
 export const HOT = { coolant: { fan: 96, warn: 108, weak: 112, most: 124 }, fluid: { warn: 128, weak: 135, most: 155 } }
@@ -34,6 +38,9 @@ export const getCurve = (rpm) =>
             return lerp(CURVE[i - 1][1], CURVE[i][1], clamp((rpm - CURVE[i - 1][0]) / (CURVE[i][0] - CURVE[i - 1][0]), 0, 1))
     return CURVE.at(- 1)[1]
 }
+
+// What such an engine pushes with in that gear, without the converter, in parts of the weight
+export const getPush = (nm, ratio, mass) => nm * GEARS * ratio / RADIUS / (mass * KILO * 9.81)
 
 // The pump takes "load" at 2000 turns, the turbine gives "gain" times of it. "ratio" is turbine to pump, below 0 the car rolls the other way
 export const getConverter = (ratio) =>
@@ -59,13 +66,32 @@ export class Drivetrain
         this.force = 0              // At the tyres, in parts of the weight
         this.torque = 0             // Of the engine, N·m
         this.output = 0             // Behind the converter
+        this.wound = 0              // What the shafts still hold after the clutch opened or closed, N·m
         this.fuel = 0               // 0 to 1
         this.loss = 0               // Watts that become heat in the converter
         this.isLocked = false
         this.inertia = 0            // Of the shafts, felt at the tyres, in units of the physics
-        this.gear = { ratio: 0, way: 1, isCoupled: false }
+        this.gear = { ratio: 0, way: 1, isCoupled: false, ...this.engine }
         this.sum = { force: 0, work: 0, loss: 0, load: 0, count: 0 }
         this.load = this.share = 0  // Of the crank and of the wheels, 0 to 1
+    }
+
+    /**
+     * The engine of this car, once and for all of its gears: "nm" at the crank, see data/cars.js, and the mass it was built for
+     */
+    build(nm, mass)
+    {
+        const { engine } = this
+        if(engine?.most === nm && engine.built === mass)
+            return
+        // A stronger engine has the radiator for it
+        this.engine = { most: nm, built: mass, cool: nm / RADIATOR, drag: DRAG * mass / 2.5 }
+    }
+
+    // What this gear has at the tyres with all of the fuel, in parts of the weight
+    getPull(ratio, rpm, { mass, weak = 1, isLow = false })
+    {
+        return getCurve(rpm) * this.engine.most * weak * this.health * GEARS * (isLow ? TRANSFER : 1) * ratio / RADIUS / (mass * KILO * 9.81)
     }
 
     // A car from the garage. Warm already: nobody wants to wait for that
@@ -85,22 +111,26 @@ export class Drivetrain
     }
 
     /**
-     * Once for each step of the game. "ratio" is all of the gears together, "pull" the strength of the car in this gear in parts of its
-     * weight, "mass" in units of the physics. "engine" is the mass it was built for: its torque belongs to the engine, not to the load
+     * Once for each step of the game. "ratio" is all of the gears together, "mass" in units of the physics. The torque belongs to the engine, see
+     * build(). "pull" and "engine" are for one without: the strength in this gear in parts of the weight, and the mass it was built for.
+     * "match" are the turns a lower gear is going to need
      */
-    set({ foot, ratio, way, isCoupled, isRunning, pull, mass, weak = 1, isShifting = false, isTurbo = false, isStill = false, isBraking = false, isLow = false, end = Infinity, extra = 0, engine = mass })
+    set({ foot, ratio, way, isCoupled, isRunning, pull, mass, weak = 1, isShifting = false, isTurbo = false, isStill = false, isBraking = false, isLow = false, end = Infinity, extra = 0, engine = mass, match = 0 })
     {
         const { gear } = this
         // Another ratio: the clutch opens, and the turbine is taken along by the wheels
         if(ratio !== gear.ratio || way !== gear.way || isCoupled !== gear.isCoupled)
             this.isLocked = false
         const weight = mass * KILO * 9.81
-        Object.assign(gear, { foot, ratio, way, isCoupled: isCoupled && isRunning && ratio > 0, isRunning, weak, isShifting, isTurbo, isStill, isLow, end, extra, weight, lever: ratio / RADIUS / weight })
+        Object.assign(gear, { foot, ratio, way, isCoupled: isCoupled && isRunning && ratio > 0, isRunning, weak, isShifting, isTurbo, isStill, isLow, end, extra, match, weight, lever: ratio / RADIUS / weight, efficiency: pull === undefined ? GEARS * (isLow ? TRANSFER : 1) : 1 })
         // N·m at the crank that give the pull of the car at its tyres
-        gear.most = ratio > 0 ? pull * LOCKED * engine * KILO * 9.81 * RADIUS / ratio : gear.most ?? 150
-        gear.drag = DRAG * engine / 2.5
+        if(pull === undefined)
+            Object.assign(gear, { most: this.engine.most, drag: this.engine.drag })
+        else
+            Object.assign(gear, { most: ratio > 0 ? pull * LOCKED * engine * KILO * 9.81 * RADIUS / ratio : gear.most ?? 150, drag: DRAG * engine / 2.5 })
+        gear.push = gear.most * gear.lever * gear.efficiency
         // Held back by the brake the shafts are as heavy as they are. With the pull they follow the clock of the physics
-        this.inertia = gear.isCoupled ? TURBINE * (isBraking ? 1 : TIME) * (ratio / RADIUS) ** 2 / KILO : 0
+        this.inertia = gear.isCoupled ? TURBINE * (ratio / RADIUS) ** 2 / KILO : 0
     }
 
     // For the page behind F3
@@ -132,18 +162,21 @@ export class Drivetrain
 
     getDrag(rpm)
     {
-        return this.gear.drag * lerp(0.45, 1, clamp(rpm / 4000, 0, 1.1))
+        return this.gear.drag * (0.45 + 0.55 * clamp(rpm / 4000, 0, 1.7))
     }
 
     // "own": the part of the fuel that only keeps it turning. The foot is what comes on top
     getFuel(rpm, kmh, own)
     {
-        const { foot, isRunning, isShifting, isLow, end } = this.gear
+        const { foot, isRunning, isShifting, isLow, end, match } = this.gear
         if(!isRunning)
             return 0
         // The governor of a diesel: less fuel near the turns the foot stands for, none beyond them
         // In low range the first fifth of the pedal is for walking: it begins at the turns of the idling engine
         const wanted = isLow && foot < LIGHT ? lerp(IDLE, lerp(2200, 3950, LIGHT), (foot / LIGHT) ** 1.25) : lerp(2200, 3950, foot), asked = foot > 0.02 ? lerp(own, 1, Math.min(1, foot * 1.15)) * clamp((wanted + 350 - rpm) / 700, 0, 1) * clamp((end + 1.5 - kmh) / 3, 0, 1) * (isShifting ? 0.4 : 1) : 0
+        // Into a lower gear it is taken to the turns that are needed there
+        if(isShifting && match > rpm + 80)
+            return Math.max(asked, 0.6)
         return Math.max(asked, clamp((IDLE + 60 - rpm) / 100, 0, 1))
     }
 
@@ -157,42 +190,49 @@ export class Drivetrain
         const kmh = speed * way * KMH, turbine = this.turbine = isCoupled ? kmh / 0.06 / TYRE * ratio : 0, { rpm } = this
         const drag = this.getDrag(rpm), full = getCurve(rpm) * most * weak * this.health * (isTurbo ? lerp(FLAT, 1, this.boost) : 1)
         const fuel = this.fuel = this.getFuel(rpm, kmh, drag / (full + drag))
-        // The turbo lives from what is burnt, and takes its time
+        // The turbo lives from what is burnt, and takes its time. The short cut of a change hardly slows it
         const spool = isTurbo ? fuel * clamp((rpm - 800) / 1000, 0, 1) : 0
-        this.boost += (spool - this.boost) * (1 - Math.exp(- h * (spool > this.boost ? 2.6 : 5)))
+        this.boost += (spool - this.boost) * (1 - Math.exp(- h * (spool > this.boost ? 2.6 : isShifting ? 1.5 : 5)))
         const torque = this.torque = isRunning || rpm > 40 ? fuel * (full + drag) - drag : 0
 
         let load = 0, output = 0
         if(isCoupled)
         {
-            const slip = turbine / Math.max(rpm, 300)
+            const slip = turbine / Math.max(rpm, 300), wasLocked = this.isLocked, before = this.output
             if(isShifting || turbine < (foot > 0.05 ? 1150 : 740))
                 this.isLocked = false
             else if(foot > 0.05 ? turbine > 1300 && slip > 0.84 : turbine > 800)
                 this.isLocked = true
+            const { load: part, gain } = getConverter(slip)
+            load = part * most * (Math.max(slip > 1 ? turbine : rpm, 0) / STALL) ** 2
+            output = load * gain
+            this.closed = this.isLocked ? Math.min(1, (wasLocked ? this.closed : 0) + h / CLOSE) : 0
             if(this.isLocked)
             {
-                // It holds up to a limit, and brings both to one speed
-                const hold = CLUTCH * most, need = (rpm - turbine) * TURN / h / (1 / CRANK + 1 / TURBINE)
-                load = output = clamp(torque * TURBINE / (CRANK + TURBINE) + need, - hold, hold)
+                // The clutch closes slowly beside the oil, holds up to a limit, and brings both to one speed
+                const hold = CLUTCH * most * this.closed, need = (rpm - turbine) * TURN / h / (1 / CRANK + 1 / TURBINE)
+                const held = clamp((torque - load) * TURBINE / (CRANK + TURBINE) + need, - hold, hold)
+                load += held
+                output += held
             }
-            else
-            {
-                const { load: part, gain } = getConverter(slip)
-                load = part * most * (Math.max(slip > 1 ? turbine : rpm, 0) / STALL) ** 2
-                output = load * gain
-            }
+            // The shafts wind up and unwind: a clutch that opens is no blow
+            else if(wasLocked)
+                this.wound = before - output
+            this.wound *= Math.exp(- h / WIND)
+            output += this.wound
             // Nobody at the pedals for a while: the box takes the creep away, as many automatics do
             if(isStill && output > 0)
                 load = output = 0
         }
+        else
+            this.wound = 0
         // The crank turns by what is left
         const was = this.rpm
         this.rpm = clamp(rpm + (torque - load) / CRANK / TURN * h, 0, 6500)
         this.loss = isCoupled ? Math.max(0, load * was * TURN - output * turbine * TURN) : 0
         this.output = output
         // The pumps of an automatic hold back a little in the high range
-        const force = output * gear.lever - (isCoupled && foot < 0.02 ? extra * clamp(kmh / 4, - 1, 1) : 0)
+        const force = output * gear.lever * (output > 0 ? gear.efficiency : 1 / gear.efficiency) - (isCoupled && foot < 0.02 ? extra * clamp(kmh / 4, - 1, 1) : 0)
         this.force = force * way
         sum.force += Math.abs(force)
         sum.work += Math.max(0, fuel * (full + drag)) * rpm * TURN * h
@@ -209,14 +249,14 @@ export class Drivetrain
         const { sum } = this
         if(!(delta > 0))
             return
-        // A diesel gives about as much heat to its water as push to the crank
-        const heat = sum.work * 0.9 / delta, { coolant } = HOT, open = clamp((this.coolant - 82) / 10, 0, 1)
+        // A diesel gives about as much heat to its water as push to the wheels
+        const heat = sum.work * 0.9 * GEARS / delta / (this.engine?.cool ?? 1), { coolant } = HOT, open = clamp((this.coolant - 82) / 10, 0, 1)
         this.isFan = this.gear.isRunning && this.coolant > (this.isFan ? 89 : coolant.fan)
         this.coolant += (heat + (this.gear.isRunning ? 2500 : 0) - (this.coolant - this.air) * (28 + open * (140 + wind * 22 + (this.isFan ? 560 : 0)))) / 52000 * delta
-        this.fluid += (sum.loss / delta + (this.gear.isRunning ? 700 : 0) - (this.fluid - this.air) * (9 + wind * 1.6 + clamp((this.fluid - 75) / 15, 0, 1) * (90 + (this.isFan ? 60 : 0)))) / 17000 * delta
+        this.fluid += (sum.loss * GEARS / delta / (this.engine?.cool ?? 1) + (this.gear.isRunning ? 700 : 0) - (this.fluid - this.air) * (9 + wind * 1.6 + clamp((this.fluid - 75) / 15, 0, 1) * (90 + (this.isFan ? 60 : 0)))) / 17000 * delta
         this.coolant = clamp(this.coolant, this.air, HOTTEST.coolant)
         this.fluid = clamp(this.fluid, this.air, HOTTEST.fluid)
-        this.share = sum.count ? clamp(sum.force / sum.count / Math.max(0.001, this.gear.most * this.gear.lever), 0, 1) : 0
+        this.share = sum.count ? clamp(sum.force / sum.count / Math.max(0.001, this.gear.push), 0, 1) : 0
         this.load = sum.count ? clamp(sum.load / sum.count, 0, 1) : 0
         this.sum = { force: 0, work: 0, loss: 0, load: 0, count: 0 }
     }

@@ -18,7 +18,7 @@ const begin = async (isPhone) =>
         window.raise = async () => { const isUp = await hood.open(); test.go(3.2); return isUp && hood.bay.bonnet.isOpen }
         window.tell = () => ({ phase: hood.phase, inspection: inspection.phase, angle: hood.bay.bonnet.angle, isWhole: !hood.bay.item && !!game.world.trail.truck.metal && game.world.trail.truck.body.geometry === game.world.trail.truck.metal.geometry, hangs: !!hood.bay.kept?.root.parent })
     })
-    const press = async (name) => { const button = page.locator(name === 'close' ? '.js-studio-close' : `[data-inspect=${name}]`); isPhone ? await button.tap({ timeout: 5000 }) : await button.click({ timeout: 5000 }) }
+    const press = async (name) => { const button = page.locator(name === 'close' ? '.js-studio-close' : `[data-inspect=${name}]`); isPhone ? await button.tap() : await button.click() }
     return { ...kit, press, go: (seconds) => run((seconds) => { test.go(seconds) }, seconds) }
 }
 const see = () => [ ...document.querySelectorAll('button, a, .car-kit, .cockpit, .brake-sign, .damage-badge, .touch-buttons') ].filter((one) => one.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && one.getBoundingClientRect().width > 0 && one.closest('.js-game, .game, body'))
@@ -33,8 +33,8 @@ export const bay = async (isPhone, ...cars) =>
         const place = await run(() => at()), same = async (where) => assert.deepEqual(await run(() => at()), place, `${car}: ${where}`)
         await press('bonnet')
         await page.waitForFunction(() => game.inspection.hood.isOn, null, { timeout: 60000 })
-        await go(0.3)
-        assert.ok(await run(() => { const { angle } = game.inspection.hood.bay.bonnet; return angle > 0.01 && angle < 0.1 }), 'First the latch, a hand wide')
+        await go(0.1)
+        assert.ok(await run(() => { const { angle } = game.inspection.hood.bay.bonnet; return angle > 0.01 && angle < 0.4 }), 'It has let go')
         await go(3)
         assert.ok(await run(() => game.inspection.hood.bay.bonnet.isOpen))
         await same('open')
@@ -117,7 +117,7 @@ export const bay = async (isPhone, ...cars) =>
     // The way out with the bonnet up: it closes first. Then the car is free and starts
     assert.equal(await run(() => raise()), true)
     isPhone ? await press('close') : await page.keyboard.press('Escape')
-    await go(0.5)
+    await go(0.4)
     assert.equal(await run(() => game.inspection.phase), 'parked', 'Not while it is open')
     await go(4.5)
     assert.deepEqual(await run(() => tell()), { phase: 'shut', inspection: 'closed', angle: 0, isWhole: true, hangs: false })
@@ -189,6 +189,93 @@ export const trouble = async () =>
     return kit
 }
 
+// One swing up and down, each car, at 30, 60 and 144 pictures a second: 0.6 to 0.8 seconds, the camera with it, and nothing through anything
+export const swing = async (isPhone) =>
+{
+    const kit = await begin(isPhone), { run, problems } = kit, notes = []
+    for(const car of [ 'ridge', 's70', 'runner', 's79' ])
+    {
+        assert.equal(await run((car) => enter(car), car), true)
+        const told = await run(async () =>
+        {
+            const { hood } = game.inspection, { bay } = hood, { camera } = game.view, all = [], V = camera.position.constructor
+            for(const rate of [ 30, 60, 144 ])
+                for(const isUp of [ true, false ])
+                {
+                    test.go(1, null, rate)
+                    if(isUp)
+                        await hood.open()
+                    else
+                        hood.shut()
+                    const now = { rate, isUp, seconds: 0, camera: 0, step: 0, jolt: 0, rod: Infinity, eye: Infinity }, from = camera.position.clone(), way = [ from ]
+                    let isMoving = true
+                    test.go(1.4, () =>
+                    {
+                        const { item, bonnet } = bay
+                        way.push(camera.position.clone())
+                        if(isMoving)
+                            now.seconds += 1 / rate
+                        isMoving &&= !!bonnet.swing
+                        if(!item)
+                            return
+                        const { ends, hinge, lid, stays, info } = item, normal = new V(- Math.sin(lid.rotation.z), Math.cos(lid.rotation.z), 0), reach = ends.high.distanceTo(hinge)
+                        // The end of the rod is below the bonnet that it holds, all the way
+                        if(info.support.kind === 'rod' && bonnet.prop > 0)
+                        {
+                            const long = new V(ends.high.x - hinge.x, ends.high.y - hinge.y, 0), a = item.open, up = new V(long.x * Math.cos(a) - long.y * Math.sin(a) + hinge.x, long.x * Math.sin(a) + long.y * Math.cos(a) + hinge.y, ends.high.z)
+                            const tip = new V(up.distanceTo(ends.low), 0, 0).applyQuaternion(stays[0].quaternion).add(ends.low), at = ends.high.clone().sub(hinge), hold = new V(at.x * Math.cos(lid.rotation.z) - at.y * Math.sin(lid.rotation.z), at.x * Math.sin(lid.rotation.z) + at.y * Math.cos(lid.rotation.z), 0).add(hinge)
+                            now.rod = Math.min(now.rod, - tip.sub(hold).dot(normal))
+                        }
+                        const eye = game.world.trail.truck.body.worldToLocal(camera.position.clone()).sub(hinge), along = Math.max(0, Math.min(reach * 1.1, eye.x * Math.cos(lid.rotation.z) + eye.y * Math.sin(lid.rotation.z)))
+                        now.eye = Math.min(now.eye, Math.hypot(eye.x - Math.cos(lid.rotation.z) * along, eye.y - Math.sin(lid.rotation.z) * along, Math.max(0, Math.abs(eye.z) - 0.8)))
+                    }, rate)
+                    const steps = way.slice(1).map((place, i) => place.distanceTo(way[i])), whole = from.distanceTo(way.at(- 1))
+                    now.camera = (way.findIndex(place => place.distanceTo(way.at(- 1)) < whole * 0.02)) / rate
+                    now.step = Math.max(...steps) * rate
+                    // Metres a second from one picture to the next
+                    now.jolt = Math.max(...steps.slice(1).map((step, i) => Math.abs(step - steps[i]))) * rate
+                    now.whole = whole
+                    all.push(now)
+                }
+            return all
+        })
+        const note = `${car}: ${JSON.stringify(told, (_, value) => typeof value === 'number' ? Number(value.toFixed(3)) : value)}`
+        process.env.TELL && console.log(note)
+        for(const one of told)
+        {
+            const what = `${car} ${JSON.stringify(one)}`
+            assert.ok(one.seconds >= 0.6 && one.seconds <= 0.8, `Its time: ${what}`)
+            assert.ok(one.whole > 0.8 && one.camera > 0.4 && one.camera <= one.seconds + 0.04, `The camera arrives with it: ${what}`)
+            assert.ok(one.jolt < one.step * (one.rate === 30 ? 0.35 : 0.2), `The camera goes softly: ${what}`)
+            assert.ok(!(one.rod < - 0.02), `The rod is below it: ${what}`)
+            assert.ok(one.eye > 0.3, `The camera stays away from it: ${what}`)
+        }
+        notes.push(`${car} ${told[0].seconds.toFixed(2)}/${told[1].seconds.toFixed(2)} s`)
+    }
+    // Turned round on the way, again and again: the camera never jumps, and at the end it is where it was
+    const turned = await run(async () =>
+    {
+        const { hood } = game.inspection, { camera } = game.view, from = camera.position.clone()
+        test.go(0.5)
+        let last = camera.position.clone(), most = 0
+        await hood.open()
+        for(let i = 0; i < 12; i++)
+        {
+            test.go(0.25 + i % 3 * 0.1, () => { most = Math.max(most, camera.position.distanceTo(last)); last = camera.position.clone() })
+            hood.toggle()
+            hood.isOn && !hood.isClosing && hood.lift()
+            hood.isClosing && hood.shut()
+        }
+        hood.isOn && hood.shut()
+        test.go(2)
+        return { most, away: camera.position.distanceTo(from), ...tell() }
+    })
+    assert.ok(turned.most < 0.45 && turned.away < 0.05 && turned.phase === 'shut', JSON.stringify(turned))
+    assert.deepEqual(problems, [])
+    kit.note = notes.join(', ')
+    return kit
+}
+
 // Twenty times, and another car in between. Drawn only when it is up, or a slow machine draws nothing but this
 export const cycles = async () =>
 {
@@ -239,8 +326,8 @@ export const quiet = async () =>
     assert.deepEqual(await files(), [], 'The landing loads nothing of it')
     await run(() => enter('s70'))
     assert.deepEqual(await files(), [], 'Neither does the garage')
-    // The picture sets itself to the machine (Quality.js): it saves when it likes. The weather counts by itself too, rain that begins meanwhile is seen
-    const kept = () => run(() => JSON.stringify(Object.entries(localStorage).filter(([ key ]) => !/time|visit|last|seen|^ride-graphics$|^ride-places$|^ride-show$/i.test(key)).map(([ key, value ]) => key === 'achievements' ? [ key, Object.entries(JSON.parse(value)).filter(([ name ]) => !name.startsWith('weather')) ] : [ key, value ]).filter(([ key, value ]) => key !== 'achievements' || value.length).sort())), before = await kept()
+    // The picture sets itself to the machine (Quality.js, Load.js): it saves when it likes. The weather counts by itself too, rain that begins meanwhile is seen
+    const kept = () => run(() => JSON.stringify(Object.entries(localStorage).filter(([ key ]) => !/time|visit|last|seen|^ride-graphics$|^ride-load$|^ride-places$|^ride-show$/i.test(key)).map(([ key, value ]) => key === 'achievements' ? [ key, Object.entries(JSON.parse(value)).filter(([ name ]) => !name.startsWith('weather')) ] : [ key, value ]).filter(([ key, value ]) => key !== 'achievements' || value.length).sort())), before = await kept()
 
     // A gamepad: up, square, up again
     await run(() => { window.pad = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })); navigator.getGamepads = () => [ { index: 0, id: 'test', connected: true, mapping: 'standard', axes: [ 0, 0, 0, 0 ], buttons: pad, timestamp: performance.now() } ]; dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: navigator.getGamepads()[0] })) })

@@ -91,7 +91,7 @@ export class TrailGates
         const add = (mesh, x, z) =>
         {
             this.items.push({ mesh, x, z, map: name })
-            meshes.push(mesh)
+            mesh.traverse(child => { child.isMesh && meshes.push(child) })
         }
         stages.forEach((stage, i) =>
         {
@@ -178,16 +178,17 @@ export class TrailGates
     {
         const { player, plane, physicalVehicle: vehicle, worlds, terrain } = this.game
         const { position } = player
+        worlds?.holdBridge()
         const isAway = worlds?.isAway || worlds?.isMoving
         if(isAway)
             this.isBrought = true
         const zone = isAway ? null : this.getZone(position), isJump = this.last.distanceTo(position) > 8 || this.isBrought
         if(!isAway)
             this.isBrought = false
-        // Over the bridge in the middle of an expedition: that one is kept for later, and the other land asks
+        // Over the bridge in the middle of an expedition: it goes on in the other land, and this one is kept for later
         const { run } = this.trail
-        if(run?.map === this.zone && run.state === 'running' && zone && zone !== this.zone && this.trail.isCrossing)
-            this.trail.stop()
+        if(run?.map === this.zone && run.state === 'running' && zone && zone !== this.zone && this.trail.isCrossing && ! this.trail.cross(zone))
+            return void this.last.copy(position)
         if(zone === this.zone || this.trail.run || plane?.isActive || isJump || !zone)
         {
             this.zone = zone

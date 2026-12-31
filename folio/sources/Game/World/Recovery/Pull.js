@@ -228,7 +228,7 @@ export class Pull
         far.position.fromArray(place)
         far.velocity.set(...[ 22, 24, 26 ].map(at => view.getInt16(at) / 256))
         // A second here is two of the physics
-        far.age = Math.min(0.8, this.trip)
+        far.age = Math.min(0.8, this.trip / 2)
         const sums = this.isOwner ? far.ack : this.sums, own = this.isOwner ? line.impulse : null
         for(let i = 0; i < 3; i++)
         {

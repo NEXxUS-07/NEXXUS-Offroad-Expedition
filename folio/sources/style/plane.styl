@@ -203,6 +203,12 @@
             font-weight 800
             white-space nowrap
             pointer-events auto
+            transition opacity 0.25s
+
+            // Another name lies there: this one comes when the camera is nearer
+            &.is-out
+                opacity 0
+                pointer-events none
 
             html:not(.is-mode-touch) &:hover
                 background #ffffff
@@ -214,6 +220,17 @@
         transition opacity 0.5s 1.6s, visibility 0s 1.6s
 
     @media (max-height: 500px)
+        .labels button
+            min-height 28px
+            padding 0 9px
+            font-size 12px
+
+            // A finger needs more than the eye
+            &::after
+                content ''
+                position absolute
+                inset -8px -2px
+
         .place
             bottom calc(14px + env(safe-area-inset-bottom))
             padding 8px 10px 8px 18px

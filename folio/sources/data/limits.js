@@ -5,10 +5,9 @@ import { CARS } from './cars.js'
  * nothing that comes from outside gets past "check". admin/cars.json is made from this file by scripts/cars.mjs, for the page and the server
  */
 export const LIMITS = {
-    high: { title: 'Pull in 4H', text: 'Push in the fast gears, in parts of the weight', least: 0.26, most: 0.5, step: 0.01, base: 0.34 },
-    low: { title: 'Pull in 4L', text: 'Push of the crawler gears', least: 0.7, most: 1.05, step: 0.01, base: 0.8 },
+    nm: { title: 'Engine torque', text: 'The most it turns the shaft with, in N·m, in every range', least: 260, most: 560, step: 1, base: 400 },
     topHigh: { title: 'Top speed in 4H', text: 'Taller gears: faster, with less pull per turn', least: 0.7, most: 1.2, step: 0.01, base: 0.9 },
-    topLow: { title: 'Top speed in 4L', text: 'Lower is slower and easier to control', least: 0.28, most: 0.55, step: 0.01, base: 0.4 },
+    topLow: { title: 'Top speed in 4L', text: 'Shorter low range: slower, and more pull in L-, L and L+ from the same engine', least: 0.28, most: 0.55, step: 0.01, base: 0.4 },
     grip: { title: 'Tyre grip', text: 'How well the tyres hold on every ground', least: 0.85, most: 1.2, step: 0.01, base: 1 },
     turn: { title: 'Steering', text: 'How far the front wheels turn', least: 0.65, most: 1.05, step: 0.01, base: 0.8 },
     drive: { title: 'Diff lock', text: 'How much more the car climbs with the lockers on', least: 1.05, most: 1.3, step: 0.01, base: 1.12 },
@@ -25,7 +24,7 @@ export const LIMITS = {
 }
 
 // Pairs that only work together: a slow crawler stays slower than the fast gears
-const isFine = (car) => car.topLow < car.topHigh * 0.7 && car.low > car.high * 1.5
+const isFine = (car) => car.topLow < car.topHigh * 0.7
 
 export const getDefault = (name, key) => CARS[name]?.[key] ?? LIMITS[key].base
 

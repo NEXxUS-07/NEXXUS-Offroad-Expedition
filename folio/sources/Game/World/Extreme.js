@@ -36,7 +36,7 @@ export class Extreme
         this.records = Object.fromEntries(EXTREME_MAPS.map((map) =>
         {
             const { version } = COURSES[map], old = saved[map] ?? {}, number = (name) => Math.max(0, Number(old[name]) || 0)
-            return [ map, { version, tries: number('tries'), won: number('won'), best: number('best'), gates: number('gates') } ]
+            return [ map, { version, tries: number('tries'), won: number('won'), best: old.version === version ? number('best') : 0, before: old.version === version ? number('before') : number('best') || number('before'), gates: number('gates') } ]
         }))
         this.queue = read(QUEUE_KEY, [])
         Array.isArray(this.queue) || (this.queue = [])

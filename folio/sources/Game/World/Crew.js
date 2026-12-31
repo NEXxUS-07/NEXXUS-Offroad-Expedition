@@ -1,3 +1,4 @@
+import { Warmup } from '../Warmup.js'
 import { Mechanic } from './Mechanic.js'
 
 const SIZE = 1.05
@@ -21,7 +22,7 @@ export class Crew
 
     load()
     {
-        this.loading ??= Mechanic.load().then((model) => { this.people = [ 0, 1 ].map(() => new Mechanic(model, SIZE)) }).catch((error) => { this.loading = null; console.warn('The crew did not load:', error.message) })
+        this.loading ??= Mechanic.load().then((model) => { this.people = [ 0, 1 ].map(() => new Mechanic(model, SIZE)); new Warmup().draw(this.people[0].details.flat()) }).catch((error) => { this.loading = null; console.warn('The crew did not load:', error.message) })
     }
 
     // In the space of the camp: the fire is at 1.9, the tent behind it

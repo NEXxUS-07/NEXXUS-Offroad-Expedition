@@ -13,7 +13,8 @@ import { homesky } from './homesky.mjs'
 import { cargo } from './cargo.mjs'
 import { hands } from './hands.mjs'
 import { driver, company } from './driver.mjs'
-import { again, invited } from './japan.mjs'
+import { bike as crossBike, broken, brokenBack, crossing, doors, inside as crossInside, slow, ten, together as crossTogether } from './crossing.mjs'
+import { again, invited, look } from './japan.mjs'
 import { traction } from './traction.mjs'
 import { crew } from './crew.mjs'
 import { mirrors } from './mirrors.mjs'
@@ -27,10 +28,13 @@ import { guardian, others, people, seat as storySeat, weather } from './signal.m
 import { drive as turnedDrive, start as turnedStart, together as turnedTogether } from './turned.mjs'
 import { places as dashPlaces, readings } from './dash.mjs'
 import { back as homeBack, friendly as homeFriends, garage as homeGarage, hud as homeHud, visit as homeVisit } from './home.mjs'
-import { bay, cycles, quiet, trouble } from './bonnet.mjs'
+import { bay, cycles, quiet, swing, trouble } from './bonnet.mjs'
+import { whole } from './plane.mjs'
+import { saves } from './saves.mjs'
 import { brakes, entry, fall, garage, tricks } from './standing.mjs'
 import { early, restore } from './start.mjs'
 import { first, friends, reach } from './friends.mjs'
+import { gearbox } from './gearbox.mjs'
 import { bank, contacts, grades, normals, slopes } from './ground.mjs'
 import { soft } from './soft.mjs'
 import { lock } from './lock.mjs'
@@ -520,18 +524,19 @@ const manoeuvres = async (cars) =>
                 return vehicle.position.x - from
             })
             // In neutral on the level, at 11, 36 and 58 km/h: parts of its weight that hold it back, on ground that takes 0.014 and on none
-            o.coast = [ 0, 0.014 ].map((resist) => [ 1.5, 5, 8 ].map((speed) =>
+            o.coast = [ 0, 0.014 ].map((resist) => [ 3, 10, 16 ].map((speed) =>
             {
                 test.floor(0, 0.9, resist)
                 gear('N')
                 // On its springs first
-                test.go(1)
+                test.go(2)
                 vehicle.chassis.physical.body.setLinvel({ x: speed, y: 0, z: 0 }, true)
                 car.items.forEach(wheel => wheel.spin = speed)
-                test.go(0.2)
-                const from = vehicle.forwardSpeed
-                test.go(0.5)
-                return + ((from - vehicle.forwardSpeed) / 9.81).toFixed(4)
+                test.go(0.4)
+                // Of the body along the ground, in metres a second. The speed of the car is told along its nose, and that still nods
+                const get = () => vehicle.chassis.physical.body.linvel().x, from = get()
+                test.go(1)
+                return + ((from - get()) / 9.81).toFixed(4)
             }))
             for(const name of [ 'getBase', 'getGround', 'getWater' ])
                 delete trail[name]
@@ -692,7 +697,7 @@ const extremeLost = async () =>
 const extremeOthers = async () =>
 {
     const { COURSES } = await import('../../sources/data/extreme.js'), sides = [ - 2.3, - 1.5, - 0.7 ]
-    const own = { mode: 'explore', course: null, items: 0, rows: [ { kind: 'step', metres: 3482, high: 0.45, sides }, { kind: 'step', metres: 3492, high: 0.5, sides } ] }
+    const own = { mode: 'explore', course: null, items: 0, rows: [ { kind: 'step', metres: 3482, high: 0.5, sides }, { kind: 'step', metres: 3492, high: 0.55, sides } ] }
     const kit = await open(), { run } = kit
     // As they lie there. The sides of a ledge are sums of tenths
     const look = () => run(() => { const { trail } = game.world, { rows } = trail.bed; return { mode: trail.run.mode, course: trail.extreme.course ?? null, items: trail.extreme.items.length, rows: rows && rows.map(({ sides, ...row }) => ({ ...row, ...sides && { sides: sides.map(side => Math.round(side * 1e6) / 1e6) } })) } })
@@ -1090,7 +1095,7 @@ export const SECTIONS = {
     'cars 1': () => manoeuvres([ 'ridge' ]), 'cars 2': () => manoeuvres([ 's70' ]), 'cars 3': () => manoeuvres([ 'runner' ]), 'cars 4': () => manoeuvres([ 's79' ]),
     'extreme rules': extremeRules, 'extreme lost': extremeLost, 'extreme others': extremeOthers, 'turned start': turnedStart, 'turned drive': turnedDrive, 'turned friends': turnedTogether, 'full laptop': () => full(false), 'full phone': () => full(true), 'extreme peak': () => extremeEnd('peak'), 'extreme amazon': () => extremeEnd('amazon'), 'extreme redrock': () => extremeEnd('redrock'),
     'result laptop': () => result(false), 'result phone': () => result(true), steady, boxes,
-    ...Object.fromEntries(CARS.flatMap(car => [ [ `grades ${car}`, () => grades(car) ], [ `contacts ${car}`, () => contacts(car) ], [ `slopes ${car}`, () => slopes(car) ], [ `soft ${car}`, () => soft(car, MAPS) ], [ `bank ${car}`, () => bank(car, { lines: [ - 1.15, 0 ], seeds: [ 1, 2 ] }) ] ])),
+    ...Object.fromEntries(CARS.flatMap(car => [ [ `grades ${car}`, () => grades(car) ], [ `contacts ${car}`, () => contacts(car) ], [ `gearbox ${car}`, () => gearbox(car) ], [ `slopes ${car}`, () => slopes(car) ], [ `soft ${car}`, () => soft(car, MAPS) ], [ `bank ${car}`, () => bank(car, { lines: [ - 1.15, 0 ], seeds: [ 1, 2 ] }) ] ])),
     'touch peak': () => touch('peak', [ 1, 3, 5, 10 ]), 'touch amazon': () => touch('amazon'), 'touch redrock': () => touch('redrock'), 'touch safari': () => touch('safari'), quick,
     ...Object.fromEntries(CARS.flatMap(car => [ [ `cabin ${car}`, () => cabin(car) ], [ `switches ${car}`, () => switches(car) ], [ `cockpit ${car}`, () => cockpit(car) ], [ `cockpit maps ${car}`, () => cockpitMaps(car) ] ])), 'cabin ways': cabinWays, ...Object.fromEntries([ [ 'ridge', 'safari' ], [ 's70', 'amazon' ], [ 'runner', 'redrock' ], [ 's79', 'peak' ] ].map(([ car, map ]) => [ `seat hints ${car} ${map}`, () => seatHints(car, map) ])), 'cabin phone': cabinPhone, 'cabin sounds laptop': () => cabinSounds(false), 'cabin sounds phone': () => cabinSounds(true),
     lock, winch, recovery, 'convoy panel': convoyPanel, worker, dashboard, memory,
@@ -1112,6 +1117,7 @@ export const SECTIONS = {
     'game picker laptop': () => picker(false), 'game picker phone': () => picker(true),
     'welcome first laptop': () => visit(false), 'welcome first phone': () => visit(true), 'welcome news laptop': () => news(false), 'welcome news phone': () => news(true), 'welcome back laptop': () => back(false), 'welcome back phone': () => back(true),
     'practice peak': () => practice('peak', 'Steep climb'), 'practice redrock': () => practice('redrock', 'Rock slabs', true),
+    ...Object.fromEntries([ 'empty', 'list', 'text', 'number', 'odd' ].map(name => [ `saves ${name}`, () => saves(name) ])),
     'start restore laptop': () => restore(false), 'start restore phone': () => restore(true), 'start early laptop': () => early(false), 'start early phone': () => early(true),
     ...Object.fromEntries(MAPS.flatMap(map => [ [ 'ridge', 'runner' ], [ 's70', 's79' ] ].map((cars, i) => [ `winchline ${map} ${i + 1}`, () => winchline(map, cars) ]))), 'winchline practice': () => winchdrill('peak'),
     ...Object.fromEntries(MAPS.map(map => [ `events ${map}`, () => events(map) ])), 'events together': together, 'events phone': () => events('redrock', true),
@@ -1124,7 +1130,8 @@ export const SECTIONS = {
     ...Object.fromEntries(CARS.map(car => [ `cargo ${car}`, () => cargo(car) ])),
     ...Object.fromEntries(CARS.map(car => [ `cabin hands ${car}`, () => hands(car) ])),
     ...Object.fromEntries(CARS.map(car => [ `driver ${car}`, () => driver(car) ])), 'driver phone': () => driver('ridge', true), 'driver others': company,
-    'japan again': again, 'japan friends': invited,
+    'japan again': again, 'japan friends': invited, 'japan look': look,
+    ...Object.fromEntries(CARS.map(car => [ `bridge ${car}`, () => crossing(car) ])), 'bridge broken': broken, 'bridge slow': slow, 'bridge ten': ten, 'bridge friends': crossTogether, 'bridge inside': crossInside, 'bridge broken back': brokenBack, 'bridge bike': crossBike, 'doors broken': doors,
     ...Object.fromEntries(CARS.map(car => [ `traction ${car}`, () => traction(car) ])),
     ...Object.fromEntries(LANDS.map(map => [ `crew ${map}`, () => crew(map) ])),
     ...Object.fromEntries(CARS.map(car => [ `cabin mirrors ${car}`, () => mirrors(car) ])),
@@ -1139,7 +1146,8 @@ export const SECTIONS = {
     ...Object.fromEntries([ ...new Set(MAPS) ].map(map => [ `home ${map}`, () => homeBack(map) ])), 'home friends': homeFriends, 'home garage': homeGarage, 'home visit': homeVisit, 'home hud laptop': () => homeHud(false), 'home hud phone': () => homeHud(true),
     'signal guardian laptop': () => guardian(false), 'signal guardian phone': () => guardian(true), 'signal others': others, 'signal seat': storySeat, 'signal weather': weather, 'signal people': people,
     ...Object.fromEntries(CARS.flatMap(car => [ 0, 1 ].map(half => [ `last cable ${car} ${half + 1}`, () => lastcable([ car ], half) ]))), 'last tree': () => lasttree([ 'ridge', 's70', 'runner', 's79' ]),
-    'bonnet laptop ridge s79': () => bay(false, 'ridge', 's79'), 'bonnet phone s70 runner': () => bay(true, 's70', 'runner'), 'bonnet trouble': trouble, 'bonnet cycles': cycles, 'bonnet quiet': quiet,
+    'plane whole laptop': () => whole(false), 'plane whole phone': () => whole(true),
+    'bonnet laptop ridge s79': () => bay(false, 'ridge', 's79'), 'bonnet phone s70 runner': () => bay(true, 's70', 'runner'), 'bonnet trouble': trouble, 'bonnet cycles': cycles, 'bonnet quiet': quiet, 'bonnet swing laptop': () => swing(false), 'bonnet swing phone': () => swing(true),
     'standing fall': fall, 'standing garage laptop': () => garage(false), 'standing garage phone': () => garage(true), 'standing brakes peak': () => brakes('peak', 'ridge'), 'standing brakes amazon': () => brakes('amazon', 's70'), 'standing brakes safari': () => brakes('safari', 'runner'), 'standing brakes redrock': () => brakes('redrock', 's79'),
     'sharpness laptop': () => sharpness(false), 'sharpness phone': () => sharpness(true),
     'realism-settings laptop': settings(false), 'realism-settings phone': settings(true),

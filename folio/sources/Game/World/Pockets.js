@@ -53,6 +53,16 @@ export class Pockets
         this.game.scene.add(this.mesh)
     }
 
+    // The mist of this map, before it is needed
+    prepare()
+    {
+        if(!POCKETS[this.trail.map.name])
+            return null
+        this.mesh ?? this.build()
+        this.mesh.visible = false
+        return this.mesh
+    }
+
     // Along the whole place, on both sides, on the ground
     lay([ from, to ])
     {

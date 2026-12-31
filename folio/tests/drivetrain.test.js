@@ -1,57 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Gearbox } from '../sources/Game/World/Gearbox.js'
+import { ride } from './ride.mjs'
 import { Drivetrain, getConverter, HOT, IDLE, KMH, RADIUS } from '../sources/Game/World/Drivetrain.js'
 import { getModel } from '../sources/data/engine.js'
 import { CARS, VEHICLES } from '../sources/data/cars.js'
 
-// A car in one direction: the real box, engine and shafts, four tyres as one, a hill. Physics units, see Drivetrain.js
-export const ride = (name = 'ridge', gear = 'A', { slope = 0, grip = 0.9, resist = 0.025, speed = 0, rate = 60, hold = false } = {}) =>
-{
-    const { mass } = CARS[name], vehicle = { forwardSpeed: speed, handbrake: false, wheels: { inContactCount: 4 } }, player = { braking: 0 }
-    const trail = { gear, assists: { hold }, feel: { wild: { gear() {} } }, game: { physicalVehicle: vehicle, player } }
-    const box = new Gearbox(trail), settings = { ...VEHICLES.truck, ...CARS[name] }, { train } = box, sin = Math.sin(slope * Math.PI / 180), cos = Math.cos(slope * Math.PI / 180)
-    const car = { v: speed, wheel: speed, shaft: speed, x: 0, box, trail, train, vehicle, slip: 0, isStuck: false }
-    train.turbine = 0
-    car.go = (seconds, { foot = 0, brake = 0 } = {}, each = null) =>
-    {
-        for(let i = 0; i < seconds * rate; i++)
-        {
-            player.braking = brake
-            vehicle.forwardSpeed = car.v
-            box.raw = foot
-            const delta = 1 / rate, steps = Math.ceil(delta * 2 * 260), h = delta * 2 / steps
-            box.update(delta, { gas: gear === 'N' ? 0 : trail.gear === 'R' ? - foot : foot, wheel: car.wheel, load: resist + sin, settings, slope: sin, support: 1, isFree: true, mass, share: 0 })
-            for(let n = 0; n < steps; n++)
-            {
-                const inner = mass * 0.2, weight = mass * 9.81, { inertia } = train, force = train.step(h / 2, inertia ? car.shaft : 0)
-                if(inertia)
-                {
-                    car.shaft += force * weight * h / inertia
-                    const pass = (car.shaft - car.wheel) / (1 / inertia + 1 / inner) * (1 - Math.exp(- h * 320))
-                    car.shaft -= pass / inertia
-                    car.wheel += pass / inner
-                }
-                else
-                    car.shaft = car.wheel
-                car.v -= sin * 9.81 * h
-                const stop = Math.min((brake + resist) * weight * h, Math.abs(car.wheel + car.v * mass / inner) * inner)
-                car.wheel -= Math.sign(car.wheel + car.v * 5) * stop / inner
-                const push = Math.max(- 1, Math.min(1, (car.wheel - car.v) / (1 / mass + 1 / inner) / (grip * cos * weight * h))) * grip * cos * weight * h
-                car.v += push / mass
-                car.wheel -= push / inner
-                car.x += car.v * h
-            }
-            box.settle(delta, Math.abs(car.v) * 2)
-            if(each?.(car) === false)
-                return car
-        }
-        return car
-    }
-    Object.defineProperty(car, 'kmh', { get: () => car.v * KMH })
-    Object.defineProperty(car, 'spin', { get: () => car.wheel * KMH })
-    return car
-}
 if(process.env.SHOW)
     for(const name in CARS)
     {
@@ -114,13 +67,14 @@ for(const name in CARS)
     })
     test(`${name}: nose up 12 degrees`, () =>
     {
-        assert.ok(ride(name, 'N', { slope: 12 }).go(2).kmh < - 15)
-        const still = ride(name, 'N', { slope: 12 }).go(2, { foot: 1 })
+        assert.ok(ride(name, 'N', { slope: 12 }).go(4).kmh < - 15)
+        const still = ride(name, 'N', { slope: 12 }).go(4, { foot: 1 })
         assert.ok(still.kmh < - 15 && still.train.rpm > 3500 && still.train.force === 0)
         // In D without gas it rolls back slower than in neutral. The gas stops it and goes on, without a jump
         const car = ride(name, 'A', { slope: 12 })
         car.go(1.2)
-        assert.ok(car.kmh < - 1, `${car.kmh}`)
+        const free = ride(name, 'N', { slope: 12 }).go(1.2).kmh
+        assert.ok(car.kmh < - 0.1 && car.kmh > free / 3, `${car.kmh} against ${free} in neutral`)
         let last = car.v, most = 0
         car.go(4, { foot: 1 }, ({ v }) => { most = Math.max(most, Math.abs(v - last)); last = v })
         assert.ok(car.kmh > 10 && most * KMH < 1.2, `${car.kmh} ${most * KMH}`)

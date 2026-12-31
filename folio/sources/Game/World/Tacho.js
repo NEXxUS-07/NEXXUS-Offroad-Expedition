@@ -29,7 +29,7 @@ export class Tacho
 
     getSmall(edge)
     {
-        return `<svg viewBox="-50 -50 100 100" aria-hidden="true"><path class="track" d="${arc(- SWEEP, SWEEP, 43)}"/><path class="end" d="${arc(edge, SWEEP, 43)}"/><path class="sweep" data-tacho="sweep" pathLength="${LENGTH}" d="${arc(- SWEEP, SWEEP, 43)}"/></svg><b data-tacho="gear">1</b>`
+        return `<svg viewBox="-50 -50 100 100" aria-hidden="true"><path class="track" d="${arc(- SWEEP, SWEEP, 43)}"/><path class="end" d="${arc(edge, SWEEP, 43)}"/><path class="sweep" data-tacho="sweep" pathLength="${LENGTH}" d="${arc(- SWEEP, SWEEP, 43)}"/></svg><b data-tacho="gear">1</b><small data-tacho="of"></small>`
     }
 
     getFace(top, red, edge)
@@ -92,9 +92,12 @@ export class Tacho
     // Some times a second: the words
     update(isRunning)
     {
-        const { trail: { box } } = this, { name, of } = getGear({ place: box.place, gear: box.gear, count: box.count, isRunning })
+        const { trail, trail: { box } } = this, { name, of, isWaiting = false } = getGear({ place: box.place, gear: box.gear, count: box.count, waits: box.waits, lever: trail.gear, isRunning })
         this.set('gear', name)
-        this.set('of', of)
+        // The small one only has room for what the box is waiting for
+        this.set('of', this.isSmall && !isWaiting ? '' : of)
+        if(this.isWaiting !== isWaiting)
+            this.ui.of.classList.toggle('is-waiting', this.isWaiting = isWaiting)
         if(this.isSmall)
             return
         for(const { name: kind, parts } of this.heats)

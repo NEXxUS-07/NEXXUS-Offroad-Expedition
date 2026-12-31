@@ -119,7 +119,7 @@ export const lasttree = async (cars) =>
             let time = 0
             for(; time < 45 && !tree.isOpen && trail.winch.isOn; time += 0.2) test.go(0.2)
             out.time = Math.round(time)
-            out.turned = + tree.turned.toFixed(2)
+            out.turned = + tree.turned.toFixed(4)
             trail.release(true)
             test.pads = {}
             for(let t = 0; t < 20 && trail.metres < tree.metres + 8; t += 0.1) { test.pads = { steer: steer(- 1.2), go: v.forwardSpeed > 2 ? 0.15 : 1 }; test.go(0.1) }

@@ -8,6 +8,7 @@ import { sandstone } from '../Worlds/redrocks.js'
 import { loadPictures, pictures, sendPicture } from './Wild.js'
 import { soaked } from './Wet.js'
 import { JAPAN } from '../../data/lands.js'
+import { Squares } from '../../data/squares.js'
 
 const STEP = 3                                  // Metres between two points of a trail
 const NEAR = 70, CLIFF = 130, BACK = 5          // Where the light version takes over, that of the heads in the cliff, and how much closer the full one comes back
@@ -177,10 +178,12 @@ export const getPlaces = (name, data, getHeight) =>
     return list
 }
 
+const getSize = (name, part) => SIZES[name][part] ?? KIT_SIZES[part.replace(/_[abc]$/, '')]
+
 // On the ground of a building, or less than "more" metres from it. "ahead": where one looks at it from
 const isInside = (name, { part, x: placeX, z: placeZ, angle }, x, z, more, ahead = 0) =>
 {
-    const size = SIZES[name][part] ?? KIT_SIZES[part.replace(/_[abc]$/, '')], dx = x - placeX, dz = z - placeZ, cos = Math.cos(angle), sin = Math.sin(angle), across = dx * cos - dz * sin, along = dx * sin + dz * cos
+    const size = getSize(name, part), dx = x - placeX, dz = z - placeZ, cos = Math.cos(angle), sin = Math.sin(angle), across = dx * cos - dz * sin, along = dx * sin + dz * cos
     return !!size && Math.abs(across) < size[0] + more && along > - size[1] - more && along < size[2] + more + ahead
 }
 
@@ -192,13 +195,30 @@ export const isCleared = (name, places, type, x, z) =>
         return false
     if(REPLACED[name].includes(type))
         return true
+    const near = getSquares(name, places)
     // What belongs to the way stays, and so do the trees that a winch holds on to
-    if([ 'fuelCache', 'bridge', 'ring', 'coin', 'boost', 'marker', 'liana' ].includes(type) || places.anchors.some(([ , anchorX, anchorZ ]) => Math.hypot(anchorX - x, anchorZ - z) < 1))
+    if([ 'fuelCache', 'bridge', 'ring', 'coin', 'boost', 'marker', 'liana' ].includes(type) || near.anchors.at(x, z).some(([ , anchorX, anchorZ ]) => Math.hypot(anchorX - x, anchorZ - z) < 1))
         return false
     if(places.camps.some(camp => Math.hypot(camp.x - x, camp.z - z) < ROOM))
         return true
     const isTree = TREES.includes(type)
-    return places.some(place => LARGE[place.part] && isTree ? isInside(name, place, x, z, 4, LARGE[place.part]) : isInside(name, place, x, z, 0.7))
+    return near.places.at(x, z).some(place => LARGE[place.part] && isTree ? isInside(name, place, x, z, 4, LARGE[place.part]) : isInside(name, place, x, z, 0.7))
+}
+
+// Japan asks for tens of thousands of plants, with hundreds of places each time
+const getSquares = (name, places) =>
+{
+    if(places.squares)
+        return places.squares
+    const squares = places.squares = { places: new Squares(), anchors: new Squares(4) }
+    for(const place of places)
+    {
+        const size = getSize(name, place.part)
+        size && squares.places.add(place.x, place.z, Math.hypot(size[0] + 4, Math.max(size[1], size[2] + (LARGE[place.part] ?? 0)) + 4), place)
+    }
+    for(const anchor of places.anchors)
+        squares.anchors.add(anchor[1], anchor[2], 1, anchor)
+    return squares
 }
 
 /**
@@ -289,23 +309,33 @@ export class Landmarks
         })() })
     }
 
+    // The files of a map. Asked for while it loads: they are there with its first picture then
+    getFiles(name)
+    {
+        // Only this map has the carved cliff
+        return [ `landmarks/${name}.glb?cb=1`, 'landmarks/surface.webp?cb=1', ...name === 'redrock' ? [ `landmarks/cliff${this.game.quality.isMobile ? '-small' : ''}.webp?cb=1` ] : [] ]
+    }
+
+    fetch(name)
+    {
+        const files = this.getFiles(name)
+        return this.game.resourcesLoader.load([
+            [ 'model', files[0], 'gltf' ],
+            [ 'picture', files[1], 'texture', (resource) => { resource.flipY = false; resource.wrapS = THREE.RepeatWrapping; resource.anisotropy = 4 } ],
+            ...files[2] ? [ [ 'stone', files[2], 'texture', (resource) => { resource.wrapS = resource.wrapT = THREE.RepeatWrapping; resource.anisotropy = 4 } ] ] : []
+        ])
+    }
+
     async load(name)
     {
         if(this.loading === name || this.name === name)
             return
         this.loading = name
-        const { resourcesLoader, world: { trail }, worlds, terrain, scene } = this.game, files = [ `landmarks/${name}.glb?cb=1`, 'landmarks/surface.webp?cb=1' ]
-        // Only this map has the carved cliff
-        if(name === 'redrock')
-            files.push(`landmarks/cliff${this.game.quality.isMobile ? '-small' : ''}.webp?cb=1`)
+        const { resourcesLoader, world: { trail }, worlds, terrain, scene } = this.game, files = this.getFiles(name)
         try
         {
             const [ { model, picture, stone } ] = await Promise.all([
-                resourcesLoader.load([
-                    [ 'model', files[0], 'gltf' ],
-                    [ 'picture', files[1], 'texture', (resource) => { resource.flipY = false; resource.wrapS = THREE.RepeatWrapping; resource.anisotropy = 4 } ],
-                    ...files[2] ? [ [ 'stone', files[2], 'texture', (resource) => { resource.wrapS = resource.wrapT = THREE.RepeatWrapping; resource.anisotropy = 4 } ] ] : []
-                ]),
+                this.fetch(name),
                 loadPictures()
             ])
             await Promise.all([ picture, stone ].filter(Boolean).map(sendPicture))

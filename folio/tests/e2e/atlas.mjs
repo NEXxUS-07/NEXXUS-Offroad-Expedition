@@ -43,8 +43,11 @@ export const atlas = async (isPhone) =>
     await run(() => game.world.headquarters.act('peak'))
     await page.waitForSelector('.offroad-panel.is-open')
     const tap = (selector) => isPhone ? page.tap(selector) : page.click(selector)
-    if(await run(() => document.querySelector('.offroad-panel').dataset.step) === 'intro')
-        await tap('.offroad-panel .intro')
+    // The opening can be tapped away. On a slow computer it may be over by itself before the finger is there
+    const isOver = () => document.querySelector('.offroad-panel').dataset.step !== 'intro'
+    if(!await run(isOver))
+        await Promise.any([ tap('.offroad-panel .intro'), page.waitForFunction(isOver) ])
+    await page.waitForFunction(isOver)
     // Alone, in the car that stands there
     await tap('.offroad-panel [data-who="solo"]')
     await page.waitForSelector('.ride-garage .go')
@@ -89,6 +92,8 @@ export const atlas = async (isPhone) =>
     {
         // In a high, narrow window the picture can be folded away, and the list gets its place. Phones are played sideways only
         await resize(kit, [ 600, 900 ])
+        // The picture slides to its new height: measured once it is there
+        await page.waitForFunction(() => document.querySelector('.offroad-panel').getAnimations({ subtree: true }).every(({ playState, effect }) => playState !== 'running' || effect.getComputedTiming().iterations === Infinity))
         const high = () => run(() => document.querySelector('.offroad-panel .scroll').clientHeight), before = await high()
         await tap('.offroad-panel .fold')
         await page.waitForFunction((before) => document.querySelector('.offroad-panel .scroll').clientHeight > before, before)
@@ -166,10 +171,14 @@ export const parking = async () =>
         // The gas alone, whatever held it
         const go = () => { from = at(); test.pads = { go: 1 }; test.go(3); test.pads = {}; return at().distanceTo(from) }
         out.first = go()
+        // On the clock of the wall it rolls on for a while, before it stands by itself
         test.go(4)
+        out.rolls = Math.abs(v.xzSpeed)
+        test.go(10)
         // The key: it parks by itself, and after the start the gas is enough again
         kit.turnKey()
-        test.go(3)
+        // As soon as it stands: without its engine it may roll out of a hollow first
+        test.go(10)
         out.key = { isRunning: kit.isRunning, isParked: kit.isParked }
         kit.isRunning || kit.turnKey()
         test.go(3)

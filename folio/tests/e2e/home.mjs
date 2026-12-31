@@ -47,17 +47,19 @@ const begin = async (options = {}) =>
     })
     return kit
 }
-const until = (page, what, argument) => page.waitForFunction(`(() => { test.go(0.1); return ${what} })()`, argument, { timeout: 90000 })
-const start = async ({ page, run }, map, car, mode = 'explore') =>
+const until = (kit, what) => kit.until(`() => { test.go(0.1); return ${what} }`)
+const start = async (kit, map, car, mode = 'explore') =>
 {
-    await until(page, 'game.worlds.canMove')
+    const { run } = kit
+    await until(kit, 'game.worlds.canMove')
     assert.ok(await run(([ map, car, mode ]) => drive(map, car, mode), [ map, car, mode ]))
-    await until(page, `game.world.trail.run?.state === 'running'`)
+    await until(kit, `game.world.trail.run?.state === 'running'`)
     assert.deepEqual(await run(() => [ game.world.trail.truck.name, game.physicalVehicle.isTruck ]), [ car, true ])
 }
-const isHome = async ({ page, run }, where) =>
+const isHome = async (kit, where) =>
 {
-    await until(page, '!game.physicalVehicle.isTruck && !game.overlay.mesh.visible && game.worlds.canMove')
+    const { run } = kit
+    await until(kit, '!game.physicalVehicle.isTruck && !game.overlay.mesh.visible && game.worlds.canMove')
     await run(() => { test.go(2.5) })
     assert.deepEqual(await run(() => left()), [], where)
 }
@@ -71,7 +73,7 @@ export const back = async (map) =>
     const coins = await run(() => game.upgrades.coins ?? 0)
     await run(() => { toEnd(); test.pads = { go: 1 }; test.go(20, () => game.world.trail.run?.state === 'running'); test.pads = {} })
     assert.equal(await run(() => game.world.trail.run?.state), 'done', 'Over the line')
-    await until(page, 'game.worlds.isResult')
+    await until(kit, 'game.worlds.isResult')
     // As fast as a thumb can: it leads home once
     await run(() => { const { home } = game.world.trail, { respawn } = game.player; window.ways = 0; game.player.respawn = function(...all) { window.ways++; return respawn.apply(this, all) }; window.again = () => { for(let i = 0; i < 6; i++) home.go() } })
     await press('Back').click()
@@ -86,7 +88,7 @@ export const back = async (map) =>
     if(isExtreme)
     {
         await run(() => { game.world.trail.extreme.fail('fuel') })
-        await until(page, 'game.worlds.isResult')
+        await until(kit, 'game.worlds.isResult')
         await press('Back').click()
     }
     else
@@ -121,7 +123,7 @@ export const garage = async () =>
         await run(() => { game.world.trail.kit.ignite(); test.pads = { go: 1 }; test.go(2); test.pads = {} })
         assert.ok(await run(() => game.physicalVehicle.xzSpeed < 0.01), 'It is no car to drive')
         await page.locator('.js-studio-close').click()
-        await until(page, `game.inspection.phase === 'closed' && !game.physicalVehicle.isTruck`)
+        await until(kit, `game.inspection.phase === 'closed' && !game.physicalVehicle.isTruck`)
         await run(() => { test.go(2) })
         const now = await run(() => { const { x, z } = game.player.position; return { at: [ x, z ], left: left() } })
         assert.deepEqual(now.left.filter(word => !/headquarters$/.test(word)), [], car)
@@ -212,6 +214,8 @@ export const hud = async (isPhone) =>
         await page.waitForFunction(() => !game.modals.current)
         await run(() => { game.view.chase.toggle() })
         await page.waitForTimeout(600)
+        // The button that was pressed sinks in and comes up again, in as many images as the computer has
+        await run(() => Promise.all(document.getAnimations().filter(({ effect }) => effect.getComputedTiming().endTime < Infinity).map(({ finished }) => finished.catch(() => {}))))
         const { discs: after } = await look()
         assert.deepEqual(at(after), before, `${where}: they stay`)
         await run(() => { game.view.chase.toggle() })

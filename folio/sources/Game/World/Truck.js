@@ -244,7 +244,7 @@ export class Truck
         {
             // Each wheel turns, steers and moves as the physics has it
             const tyre = vehicle.car.items[i], y = clamp(- tyre.length, - 1.35, - 0.3)
-            mesh.userData.roll = ((mesh.userData.roll ?? 0) - tyre.spin * 2 / RADIUS / SIZE * delta) % (Math.PI * 2)
+            mesh.userData.roll = ((mesh.userData.roll ?? 0) - tyre.spin / RADIUS / SIZE * delta) % (Math.PI * 2)
             // The load presses a soft tyre flat: lower and wider, and the hub comes down with it
             const soft = tyre.isFlat ? 0.24 : clamp((30 - (this.game.world.trail?.psi ?? 21)) / 23, 0, 1) * 0.12, { parent } = mesh
             const flat = tyre.inContact ? clamp(tyre.load / weight * 4, 0, 1.6) * soft : 0

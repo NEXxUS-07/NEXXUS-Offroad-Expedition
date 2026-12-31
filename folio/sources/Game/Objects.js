@@ -352,7 +352,8 @@ export class Objects
                 }
 
                 // Far from view => Reset
-                if(objectsNeedDistanceTest)
+                // Never what is driven: after a jump to another place the picture comes later, and the car lost a step
+                if(objectsNeedDistanceTest && _object.physical !== this.game.physicalVehicle?.chassis?.physical)
                 {
                     const distanceToView = Math.hypot(this.roundedViewPosition.x - position.x, this.roundedViewPosition.z - position.z)
                 

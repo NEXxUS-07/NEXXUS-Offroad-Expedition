@@ -18,7 +18,7 @@ const getStunts = ({ isTruck, inAir = false }) =>
         active: null, flight: null, queued: false, ramps: [], angular: { copy: () => stunts.angular, multiplyScalar: () => stunts.angular, x: 0, y: 0, z: 0 }, events: { trigger() {} },
         element: { classList: { add() {}, remove() {}, toggle() {} } }, name: {}, points: {},
         game: {
-            reveal: { step: 2 }, terrain: { getHeight: () => 0 }, physics: { world: { gravity: { y: - 9.81 } } }, physicalVehicle: vehicle, world: { biomes: { groups: [] } }, ticker: { delta: 1 / 60, deltaScaled: 1 / 60 }, worlds: { current: {} }, view: { chase: {}, roll: { kick() {} } },
+            reveal: { step: 2 }, terrain: { getHeight: () => 0 }, physics: { world: { gravity: { y: - 9.81 } } }, physicalVehicle: vehicle, world: { biomes: { groups: [] } }, ticker: { delta: 1 / 60, deltaScaled: 1 / 60 , deltaPhysics: 1 / 60 }, worlds: { current: {} }, view: { chase: {}, roll: { kick() {} } },
             player: { state: Player.STATE_DEFAULT, steering: 0, accelerating: 0, position: { x: 0, z: 0 }, sounds: { suspensions: { play() {} } } }
         }
     })

@@ -1,4 +1,5 @@
 // A real page of the game in a browser, from the test build in dist-test and the files of the site. Nothing goes to the internet
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -163,7 +164,7 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
         test.kmh = () => game.physicalVehicle.forwardSpeed * 7.2
         test.isFine = () => { const { position: p, quaternion: q } = game.physicalVehicle; return [ p.x, p.y, p.z, q.x, q.y, q.z, q.w ].every(Number.isFinite) }
         // A wide floor in the sky, all of one ground. "pitch": degrees up the hill
-        test.floor = (pitch = 0, grip = 0.9, resist = 0.014) =>
+        test.floor = (pitch = 0, grip = 0.9, resist = 0.014, { long = 300, up = 90 } = {}) =>
         {
             const { trail } = game.world, { RAPIER } = game, { world } = game.physics, vehicle = game.physicalVehicle, { car } = vehicle, { body } = vehicle.chassis.physical, a = pitch * Math.PI / 180
             test.hold()
@@ -180,13 +181,15 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
             for(const part of test.parts ?? [])
                 world.removeCollider(part, true)
             const turn = { x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) }
-            test.parts = [ world.createCollider(RAPIER.ColliderDesc.cuboid(300, 0.5, 60).setTranslation(at.x, at.y + 90, at.z).setRotation(turn)) ]
+            test.parts = [ world.createCollider(RAPIER.ColliderDesc.cuboid(long, 0.5, 60).setTranslation(at.x, at.y + up, at.z).setRotation(turn)) ]
             test.block = (x, z, high) => { test.parts.push(world.createCollider(RAPIER.ColliderDesc.cuboid(0.5, high, 0.4).setTranslation(at.x + x, at.y + 90.5, at.z + z))) }
             world.step()
-            body.setTranslation({ x: at.x - Math.sin(a) * 1.9, y: at.y + 90 + Math.cos(a) * 1.9, z: at.z }, true)
+            body.setTranslation({ x: at.x - Math.sin(a) * 1.9, y: at.y + up + Math.cos(a) * 1.9, z: at.z }, true)
             body.setRotation(turn, true)
             // As moveTo() does: else the jump itself would be a speed
             vehicle.position.copy(body.translation())
+            vehicle.quaternion.copy(body.rotation())
+            vehicle.setDirections()
             body.setLinvel({ x: 0, y: 0, z: 0 }, true)
             body.setAngvel({ x: 0, y: 0, z: 0 }, true)
             trail.settle()
@@ -197,6 +200,24 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
             test.pads = {}
         }
     })
+    // Until "what" is true, for whatever has to be loaded or built on the way. A shared computer may be slow, but it has to get on: a minute in which
+    // nothing at all was added is a fault, and so are five in all. "what" is a function of the page as text
+    kit.until = async (what, argument) =>
+    {
+        await kit.run(() => { window.still = null })
+        const end = await page.waitForFunction(([ what, argument ]) =>
+        {
+            window.waited ??= {}
+            if((window.waited[what] ??= eval(`(${what})`))(argument))
+                return 'done'
+            const { worlds, world: { trail: { run } }, physics, rendering: { renderer: { info: { memory } } } } = game
+            const now = JSON.stringify([ memory.geometries, memory.textures, physics.world.colliders.len(), performance.getEntriesByType('resource').length, worlds.isMoving, worlds.isCovered, Object.values(worlds.items).map(({ world }) => [ world?.warming && world.progress, world?.isWarm ]), run?.state, Math.round((run?.left ?? 0) * 4) ])
+            if(window.still?.now !== now)
+                window.still = { now, since: performance.now() }
+            return performance.now() - window.still.since > 60000 ? now : false
+        }, [ String(what), argument ], { timeout: 300000 }).then(handle => handle.jsonValue())
+        assert.equal(end, 'done', `Nothing was added for a minute: ${what}`)
+    }
     kit.trail = async (map, options = {}) =>
     {
         const name = [ map, options.car ].filter(Boolean).join(' ')
@@ -206,7 +227,7 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
         await kit.run(([ map, options ]) => game.world.trail.start({ map, mode: 'explore', ...options }), [ map, options ])
         // The countdown goes by the clock on the wall, and a computer without a graphics chip draws one image in it a second or slower. Where the
         // images are real nobody looks at it: straight to the start
-        await page.waitForFunction((isDrawn) => { const { run } = game.world.trail; if(isDrawn && run?.state === 'countdown') run.left = Math.min(run.left, 0.01); return run?.state === 'running' }, isDrawn)
+        await kit.until((isDrawn) => { const { run } = game.world.trail; if(isDrawn && run?.state === 'countdown') run.left = Math.min(run.left, 0.01); return run?.state === 'running' }, isDrawn)
         stage(`${name}: drives`)
     }
     return kit

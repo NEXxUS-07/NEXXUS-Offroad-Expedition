@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
-import { getFault } from '../../data/bonnet.js'
+import { getFault, getGlideSpeed, glide } from '../../data/bonnet.js'
 import { clamp } from '../utilities/maths.js'
 
 const VIEW = { theta: 0.16, phi: 0.62, radius: 2.1 }       // Over the grille and a little to one side
@@ -20,6 +20,7 @@ export class Hood
         this.phase = 'shut'
         this.willLeave = false
         this.closeness = 0
+        this.trip = null
         this.turn = 0
         this.held = new Set()
         this.middle = new THREE.Vector3()
@@ -109,11 +110,10 @@ export class Hood
         this.phase = 'up'
         bay.attach(item)
         const { studio, inputs, physicalVehicle: vehicle } = this.game
-        this.before = { theta: studio.theta, phi: studio.phi, radius: studio.radius }
+        this.before = { theta: studio.theta, phi: studio.phi, radius: studio.radius, lift: studio.lift }
         this.front = Math.atan2(vehicle.forward.x, vehicle.forward.z)
         inputs.filters.delete('inspect')
         inputs.filters.add('bay')
-        this.reset()
         this.lift()
         inspection.buttons.engine.focus({ preventScroll: true, focusVisible: false })
         return true
@@ -121,9 +121,9 @@ export class Hood
 
     lift()
     {
-        const { bonnet, item } = this.bay
         this.isClosing = false
-        bonnet.open(item.info.support.kind === 'rod')
+        this.bay.bonnet.open()
+        this.travel({ theta: this.front + VIEW.theta, phi: VIEW.phi, radius: VIEW.radius, lift: 0, closeness: 1 })
         this.show()
     }
 
@@ -137,7 +137,37 @@ export class Hood
         this.stop()
         this.isClosing = true
         this.bay.bonnet.close()
+        this.travel({ ...this.before, closeness: 0 })
         this.show()
+    }
+
+    // The camera goes with the bonnet: both start, turn round and arrive together
+    travel(to)
+    {
+        const { studio } = this.game, { trip } = this, from = { ...studio.eased, lift: studio.lift, closeness: this.closeness }, start = {}, { long } = this.bay.bonnet.swing ?? { long: 1 }
+        // Always the short way round
+        to.theta += Math.round((from.theta - to.theta) / (Math.PI * 2)) * Math.PI * 2
+        for(const name in to)
+            start[name] = trip ? getGlideSpeed(trip.k, trip.from[name], trip.to[name], trip.start[name]) * long / trip.long : 0
+        this.trip = { from, to, start, long, k: 0 }
+    }
+
+    // For Studio.js: true while the camera is on its way, and nobody else moves it
+    guide(studio, isCalm)
+    {
+        const { trip } = this
+        if(!trip)
+            return false
+        const k = trip.k = isCalm ? 1 : this.isOn ? this.bay.bonnet.progress : 1, now = {}
+        for(const name in trip.to)
+            now[name] = glide(k, trip.from[name], trip.to[name], trip.start[name])
+        this.closeness = now.closeness
+        for(const name of [ 'theta', 'phi', 'radius' ])
+            studio[name] = studio.eased[name] = now[name]
+        studio.lift = now.lift
+        if(k === 1)
+            this.trip = null
+        return true
     }
 
     cancel()
@@ -213,16 +243,13 @@ export class Hood
     }
 
     // The middle of the view goes from the car to its engine
-    approach(target, isCalm = false)
+    approach(target)
     {
-        const goal = this.isOn && !(this.isClosing && this.bay.bonnet.angle < 0.3) ? 1 : 0, { delta } = this.game.ticker
-        this.closeness += (goal - this.closeness) * (isCalm ? 1 : 1 - Math.exp(- delta * 3.2))
-        if(this.closeness < 0.001)
-            return this.closeness = 0
+        if(!this.closeness)
+            return
         if(this.bay.item)
             this.bay.getMiddle(this.middle)
         target.lerp(this.middle, this.closeness)
-        return this.closeness
     }
 
     show()
@@ -317,8 +344,11 @@ export class Hood
         bay.detach()
         inputs.filters.has('bay') && inputs.filters.delete('bay')
         this.inspection.isOn && inputs.filters.add('inspect')
+        // The camera is there already, unless the car was taken away under it
         if(this.before && studio.mode === 'inspect')
             Object.assign(studio, this.before)
+        this.trip = null
+        this.closeness = 0
         this.before = null
         this.show()
     }

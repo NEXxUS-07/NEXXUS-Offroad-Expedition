@@ -1,13 +1,15 @@
 import { clamp } from '../utilities/maths.js'
 import { Game } from '../Game.js'
 import { CARS } from '../../data/offroad.js'
+import { UNIT } from '../../data/clock.js'
 import { crunchSound } from '../World/Recovery/sounds.js'
 
 const NEAR = 16, FAR = 22
+const DEEP = - 1                                 // Metres in each other
 const LONG = 2.3, WIDE = 1.12, HIGH = 0.4        // Half of a car as it is drawn
 export const CAR_GROUP = 0x4000                 // Cars only touch cars with these
 const GROUPS = CAR_GROUP << 16 | CAR_GROUP
-const BACK = 3.2                                // How fast it comes back to its place after a push
+const BACK = 3.2 / UNIT                                // How fast it comes back to its place after a push
 
 /**
  * The cars of the others can be touched. Each is a body with the weight of its car that follows the place that comes over the network:
@@ -63,16 +65,26 @@ export class Bumpers
             physics.world.createCollider(RAPIER.ColliderDesc.cuboid(LONG, HIGH, WIDE).setMass(CARS[name]?.mass ?? 2.5).setFriction(0.25).setRestitution(0.08).setCollisionGroups(GROUPS), body)
             this.items.set(key, item = { body, last: position.clone(), hit: 0 })
         }
+        // The two devices don't agree, one of them stood still for a moment or got its news late: more than a metre in each other is no push
+        // any more. The other body would lie on the own car and press it down, or lift it. No solid car until there is room between them
+        const gap = this.getGap(position, vehicle)
+        if(gap < DEEP)
+            return this.remove(key)
         this.seen.add(key)
         const { body, last } = item, at = body.translation()
         const jump = last.distanceTo(position) > 6, step = Math.max(delta, 1 / 120)
         const speed = { x: (position.x - last.x) / step, y: (position.y - last.y) / step, z: (position.z - last.z) / step }
         last.copy(position)
         if(jump || Math.hypot(at.x - position.x, at.y - position.y, at.z - position.z) > 2.2)
+        {
+            // Never put into the own car
+            if(gap < 0.12)
+                return this.remove(key)
             body.setTranslation({ x: position.x, y: position.y, z: position.z }, true)
+        }
         else
         {
-            const pull = (goal, now) => clamp((goal - now) * 7, - BACK, BACK)
+            const pull = (goal, now) => clamp((goal - now) * 7 / UNIT, - BACK, BACK)
             body.setLinvel({ x: clamp(speed.x, - 30, 30) + pull(position.x, at.x), y: clamp(speed.y, - 30, 30) + pull(position.y, at.y), z: clamp(speed.z, - 30, 30) + pull(position.z, at.z) }, true)
         }
         body.setRotation({ x: quaternion.x, y: quaternion.y, z: quaternion.z, w: quaternion.w }, true)
@@ -81,8 +93,8 @@ export class Bumpers
         // Heard and felt once for each blow
         item.hit -= delta
         const own = vehicle.chassis.physical.body.linvel(), x = position.x - vehicle.position.x, z = position.z - vehicle.position.z, size = Math.hypot(x, z) || 1
-        const force = ((own.x - speed.x) * x + (own.z - speed.z) * z) / size
-        if(this.getGap(position, vehicle) < 0.16 && force > 0.7 && item.hit <= 0)
+        const force = ((own.x - speed.x) * x + (own.z - speed.z) * z) / size * UNIT
+        if(gap < 0.16 && force > 0.7 && item.hit <= 0)
         {
             item.hit = 0.9
             const strength = clamp((force - 0.5) / 7, 0.08, 1)
@@ -97,7 +109,7 @@ export class Bumpers
         const { ticker, party, world, plane, physicalVehicle: vehicle, reveal } = this.game, { trail } = world ?? {}
         if(reveal?.step !== 2 || !vehicle?.isTruck && !this.isOwn && !this.items.size)
             return
-        const delta = Math.min(0.1, ticker.deltaScaled)
+        const delta = Math.min(0.1, ticker.deltaPhysics)
         if(!!vehicle.isTruck !== !!this.isOwn)
             this.setOwn(!!vehicle.isTruck)
         this.seen.clear()

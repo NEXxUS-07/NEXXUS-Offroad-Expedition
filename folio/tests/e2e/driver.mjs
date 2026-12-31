@@ -78,7 +78,19 @@ export const driver = async (car, isPhone = false) =>
     // It never moves the car: the same drive with and without
     const same = await run(() =>
     {
-        const go = () => { test.floor(); test.go(1); const from = { ...game.physicalVehicle.position }; drive(); const { x, y, z } = game.physicalVehicle.position; return [ x - from.x, y - from.y, z - from.z ] }
+        // Every drive begins at the same reading of the clock and with the engine as warm. The seconds are a growing number, so each length of an image was
+        // rounded another way, and what waits for a limit came one step earlier or later: up to 2 cm between two drives with nobody in it
+        const { ticker } = game, { box } = game.world.trail, zero = { time: test.time, elapsed: ticker.elapsed, scaled: ticker.elapsedScaled, coolant: box.train.coolant, fluid: box.train.fluid }
+        const rewind = () =>
+        {
+            test.time = zero.time
+            Object.assign(ticker, { last: zero.time / 1000, elapsed: zero.elapsed, elapsedScaled: zero.scaled, owed: 0, lastDeltas: [], deltaAverage: undefined })
+            Object.assign(ticker.steps, { left: 0 })
+            Object.assign(box.train, { coolant: zero.coolant, fluid: zero.fluid })
+        }
+        const go = () => { rewind(); test.floor(); test.go(1); const from = { ...game.physicalVehicle.position }; drive(); const { x, y, z } = game.physicalVehicle.position; return [ x - from.x, y - from.y, z - from.z ] }
+        // Both begin where such a drive ends: what came before the first one was another
+        go()
         const { update, step } = d, first = go()
         d.update = d.step = () => {}
         const second = go()

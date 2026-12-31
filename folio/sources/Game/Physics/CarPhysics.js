@@ -6,6 +6,7 @@ import { Soil } from '../../data/soil.js'
 import { getHit, getTilt, isNumber } from '../../data/touch.js'
 import * as THREE from 'three/webgpu'
 import { clamp, lerp } from '../utilities/maths.js'
+import { UNIT } from '../../data/clock.js'
 
 const GRAVITY = 9.81
 const SUBSTEP = 1 / 260
@@ -16,13 +17,16 @@ const RAYS = [ - 0.84, - 0.62, - 0.4, - 0.2, 0, 0.2, 0.4, 0.62, 0.84 ]   // Alon
 const MIDDLE_RAY = 4
 const ABOVE = 0.45                              // The rays begin this far over the hub
 const SAG = 0.25                                // How far the springs give under the weight, if the car says nothing else
-const EDGE = 0.05                              // Metres a spring may be shorter from one step to the next without the wheel having moved
+const EDGE = 1.5                               // Metres a second a spring may get shorter without the wheel having moved
+const REACH = 13                               // How fast a wheel in the air goes down to where it hangs
 const TRAVEL = { up: 0.36, down: 0.3 }          // From where it stands
 const SOLID = 0xffff << 16 | 0xffff & ~ CAR_GROUP          // For the rays of the wheels: no tyre climbs on the car of a friend
 const LANES = [ [ 2, 1 ], [ 6, - 1 ], [ 2, - 1 ], [ 6, 1 ], [ 4, 1, true ], [ 4, - 1, true ] ], TREAD = 0.15     // Rays at the edges of the tread, for what stands between the lanes
 const STOP = 0.25, FREE = 0.145                 // Up from where it stands: here it is at the rubber. Less than "free" ends a strike
 const FULL = 2.25                               // What a spring carries at the rubber, in parts of the weight on it: soft ones get harder on the way
 const TIRED = - 0.05                            // Twice the load on a tyre holds less than twice as much: 3 % less
+const BEND = 8                                   // The faster, the less the driver turns the wheel: no bend asks for more than about half the weight to the side
+const SWING = 1.4                                // Radians a second the front wheels turn at most: hands need time from one side to the other
 // What the air takes from a car, metres per second squared for each (metre per second) squared, with 2.5 tonnes: a tall one of three square
 // metres. At 60 km/h that is a hundredth of its weight
 const AIR = 0.00145
@@ -243,6 +247,7 @@ export class CarPhysics
         const { world } = game.physics, { body } = vehicle.chassis.physical
         const ray = this.ray ??= new game.RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: - 1, z: 0 })
         const { lengths, weights, drops, samples, walls } = this, bed = game.world.trail?.bed
+        this.probe ??= new game.RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: - 1, z: 0 })
         ray.dir.x = - up.x
         ray.dir.y = - up.y
         ray.dir.z = - up.z
@@ -266,6 +271,21 @@ export class CarPhysics
                 continue
             }
             walls[i] = !(hit.normal.x * up.x + hit.normal.y * up.y + hit.normal.z * up.z > 0.1)
+            // With the nose up it looks at a wall from above, as if that were ground: then what counts is whether the wall is higher than a tyre climbs
+            if(!walls[i] && hit.normal.y < 0.25)
+            {
+                const { probe } = this, { origin, dir } = ray, t = hit.timeOfImpact
+                probe.origin.x = origin.x + dir.x * t - hit.normal.x * 0.03
+                probe.origin.y = origin.y + dir.y * t - hit.normal.y * 0.03 + radius * 1.2
+                probe.origin.z = origin.z + dir.z * t - hit.normal.z * 0.03
+                walls[i] = world.castRay(probe, 0.01, true, 8, SOLID, undefined, body)?.timeOfImpact === 0
+                if(walls[i])
+                {
+                    lengths[i] = drops[i] = Infinity
+                    samples[i].rut = 0
+                    continue
+                }
+            }
             const solid = hit.collider.parent(), isLoose = !!solid?.isDynamic()
             const rut = !isLoose && isSoft ? Math.max(gives, this.getRut(x, z)) : 0
             // The stones and roots of the track itself, see World/TrailBed.js
@@ -325,7 +345,7 @@ export class CarPhysics
         wheel.body = loose
         if(!wheel.inContact)
         {
-            wheel.length += (rest - wheel.length) * 0.35
+            wheel.length += (rest - wheel.length) * (1 - Math.exp(- REACH * this.time))
             return
         }
         // Soft tyres lie around an edge: the rays next to the lowest count too
@@ -347,7 +367,7 @@ export class CarPhysics
         wheel.point.copy(hub).addScaledVector(up, - Math.max(0, now) - radius * down).addScaledVector(ahead, out * radius)
         const closing = Math.max(0, - this.getSpeed(wheel.arm.copy(wheel.point).sub(this.middle), wheel.normal)) / Math.max(0.35, wheel.normal.dot(up))
         // A car that is held, in the garage, doesn't come down at all
-        const least = this.isFree ? Math.min(wheel.length, rest) - EDGE - closing * this.time : now
+        const least = this.isFree ? Math.min(wheel.length, rest) - (EDGE + closing) * this.time : now
         // A number that is none ends here, it would stay in the spring
         wheel.length = least > now ? least : now
         const deep = Math.max(0, wheel.length) + radius * down
@@ -407,10 +427,10 @@ export class CarPhysics
                 continue
             const { soaked: arm, wet, water } = wheel, lift = wheel.floats * WATER * GRAVITY * h
             this.addImpulse(0, lift, 0, arm)
-            const x = water.x - (speed.x + w.y * arm.z - w.z * arm.y), z = water.z - (speed.z + w.x * arm.y - w.y * arm.x), size = Math.hypot(x, z)
+            const x = water.x / UNIT - (speed.x + w.y * arm.z - w.z * arm.y), z = water.z / UNIT - (speed.z + w.x * arm.y - w.y * arm.x), size = Math.hypot(x, z)
             // Along the car and across it: the doors are twice as long as the nose is wide, so a car that turns broadside is carried away
             const { forward } = this.vehicle, flat = Math.hypot(forward.x, forward.z) || 1, u = forward.x / flat, q = forward.z / flat
-            const long = x * u + z * q, side = z * u - x * q, hold = 0.5 * WATER * 1.1 * wet * size * h
+            const long = x * u + z * q, side = z * u - x * q, hold = 0.5 * WATER * 1.1 * wet * size * UNIT * UNIT * h
             // Never faster than the water itself
             const a = long * Math.min(hold * NOSE, mass * 0.08), b = side * Math.min(hold * DOORS, mass * 0.08)
             this.addImpulse(u * a - q * b, 0, q * a + u * b, arm)
@@ -459,7 +479,7 @@ export class CarPhysics
     {
         const { vehicle, items, game } = this, { ticker, player } = game
         const { body } = vehicle.chassis.physical, { settings } = vehicle.wheels
-        const time = this.time = Math.min(0.12, ticker.deltaScaled), steps = clamp(Math.ceil(time / SUBSTEP), 4, 24), h = time / steps
+        const time = this.time = Math.min(0.12, ticker.deltaPhysics), steps = clamp(Math.ceil(time / SUBSTEP), 4, 24), h = time / steps
         if(!time)
             return
         // On its roof it digs in: a rope rolls it over instead of dragging it along
@@ -488,10 +508,11 @@ export class CarPhysics
         for(const wheel of items)
             wheel.rest = this.stand + wheel.sag
 
-        this.soil.time += time / 2
+        this.soil.time += time
         // The rack takes its time, both ways
-        const wish = clamp(player.steering + (drive.pull ?? 0), - 1, 1) * vehicle.steeringAmplitude * Math.min(1, 17 / Math.max(1, vehicle.xzSpeed * vehicle.xzSpeed)) * drive.turn
-        this.steer += (wish - this.steer) * (1 - Math.exp(- time / (Math.abs(wish) < Math.abs(this.steer) ? 0.13 : 0.17)))
+        const wish = clamp(player.steering + (drive.pull ?? 0), - 1, 1) * vehicle.steeringAmplitude * Math.min(1, BEND / Math.max(1, vehicle.xzSpeed * vehicle.xzSpeed)) * drive.turn
+        const swing = SWING * time
+        this.steer += clamp((wish - this.steer) * (1 - Math.exp(- time / (Math.abs(wish) < Math.abs(this.steer) ? 0.13 : 0.17))), - swing, swing)
         vehicle.steer = this.steer
         const long = settings.offset.x * 2, bend = Math.tan(this.steer) / long
         const { forward, sideward, upward: up, position } = vehicle
@@ -539,13 +560,13 @@ export class CarPhysics
             wheel.harder = carries * wheel.firm
             wheel.stop = wheel.stiff * 5
             wheel.tie = weight / 4 / SAG * wheel.bar
-            wheel.hot = warm(wheel.hot ?? 0, 0, time)
+            wheel.hot = warm(wheel.hot ?? 0, 0, time / UNIT)
         }
         const inner = mass * WHEEL
         // By the speed of the car over the ground, not by wheels that may stand while it slides
         const grasp = Math.abs(this.speed.dot(forward)) < 0.6 ? 0.5 * (drive.hold ?? 0) : 0
         const { most, goal, gain, band, engineBrake, train = null } = drive
-        this.pedal = press(this.pedal, drive.brake, time)
+        this.pedal = press(this.pedal, drive.brake, time / UNIT)
         let slipping = 0, held = 0, given = 0
 
         for(const pull of this.pulls)
@@ -574,7 +595,7 @@ export class CarPhysics
                 const { inertia } = train, wheels = inner * 4
                 if(inertia > 0)
                 {
-                    this.force = train.step(h / 2, this.shaft)
+                    this.force = train.step(h, this.shaft)
                     this.shaft += this.force * weight * h / inertia
                     const pass = (this.shaft - mean) / (1 / inertia + 1 / wheels) * (1 - Math.exp(- h * 320))
                     this.shaft -= pass / inertia
@@ -583,7 +604,7 @@ export class CarPhysics
                 }
                 else
                 {
-                    this.force = train.step(h / 2, 0)
+                    this.force = train.step(h, 0)
                     this.shaft = mean
                 }
             }
@@ -681,7 +702,8 @@ export class CarPhysics
                     push = clamp(- (vLong - spin) / (giveLong + 1 / inner), - limit, limit)
                     next = spin - push / inner
                 }
-                let side = - vSide / giveSide * 0.3
+                // Along and across share one limit. Neither asks for more than all of it, or a brake would do nothing in a bend
+                let side = clamp(- vSide / giveSide * 0.3, - limit, limit)
                 const both = Math.hypot(push, side)
                 wheel.isFast = next === 0 && both <= limit
                 if(both > limit)
@@ -693,8 +715,8 @@ export class CarPhysics
                     side *= k
                 }
                 if(foot > 0)
-                    wheel.hot = warm(wheel.hot ?? 0, Math.min(foot * weight * h, Math.abs(need)) * Math.abs((spin + vLong) / 2) / mass, 0)
-                wheel.ease = release(wheel.ease, { spin: next, speed: vLong, pedal: this.pedal, time: h })
+                    wheel.hot = warm(wheel.hot ?? 0, Math.min(foot * weight * h, Math.abs(need)) * Math.abs((spin + vLong) / 2) / mass * UNIT * UNIT, 0)
+                wheel.ease = release(wheel.ease, { spin: next, speed: vLong, pedal: this.pedal, time: h / UNIT })
                 wheel.spin = next
                 wheel.hold = push / h
                 this.addImpulse(along.x * push + across.x * side, along.y * push + across.y * side, along.z * push + across.z * side, arm)
@@ -737,25 +759,25 @@ export class CarPhysics
             if(ground.deep > 0.05)
             {
                 const load = wheel.load / weight * 4, { slip } = wheel, speed = Math.abs(wheel.spin), rain = drive.rain ?? 0
-                const cell = this.isMoving ? this.soil.roll(this.getCell(point), time / 2, { load, slip, speed: speed * 2, deep: ground.deep, rain }) : null
+                const cell = this.isMoving ? this.soil.roll(this.getCell(point), time, { load, slip, speed, deep: ground.deep, rain }) : null
                 this.press(point.x, point.z, getPress({ deep: ground.deep, load, slip, psi: drive.psi, wet: cell?.water ?? rain, speed, was: wheel.rut }) * time, getMost(ground.deep))
             }
         }
         this.slip = slipping / 4
         this.share = most > 0 ? Math.min(1, given / steps / most) : 0
         if(train)
-            this.share = train.gear.isCoupled ? clamp(train.sum.force / steps / Math.max(0.001, train.gear.most * train.gear.lever), 0, 1) : 0
+            this.share = train.gear.isCoupled ? clamp(train.sum.force / steps / Math.max(0.001, train.gear.push), 0, 1) : 0
 
         // Mud in front of the tyres and water have to be moved away: harder the faster
         if(held)
         {
             const deep = items.reduce((sum, wheel) => sum + (wheel.inContact ? wheel.ground.drag : 0), 0) / 4
-            const keep = Math.exp(- deep * (0.3 + Math.hypot(this.speed.x, this.speed.z) * 0.12) * time)
+            const keep = Math.exp(- deep * (0.3 + Math.hypot(this.speed.x, this.speed.z) * UNIT * 0.12) * UNIT * time)
             this.speed.x *= keep
             this.speed.z *= keep
         }
 
-        this.speed.multiplyScalar(1 / (1 + AIR * 2.5 / mass * this.speed.length() * time))
+        this.speed.multiplyScalar(1 / (1 + AIR * UNIT * UNIT * 2.5 / mass * this.speed.length() * time))
 
         // A driver leans on the wheel before it goes over. Too far is too far, and in the air there is nothing to lean on
         const roll = this.turning.dot(forward), carried = drive.helpsRoll ? clamp(items.reduce((sum, wheel) => sum + (wheel.inContact ? wheel.load : 0), 0) / weight * 4, 0, 1) : 0

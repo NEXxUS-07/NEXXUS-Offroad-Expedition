@@ -120,7 +120,7 @@ export class Practice
         this.save()
         const list = getObstacles(map), next = list[list.findIndex(one => one.name === name) + 1]
         const than = best && isDone ? isBest ? ', your best' : `, best ${best.clean} %` : ''
-        const before = last ? ` Last time ${last.isDone ? `${last.clean} %, ${last.time.toFixed(1)} s` : 'not through'}.` : ''
+        const before = last ? ` Last time ${last.isDone ? `${last.clean} %${last.clock ? `, ${last.time.toFixed(1)} s` : ''}` : 'not through'}.` : ''
         const facts = [ `${result.time.toFixed(1)} s`, `wheelspin ${result.spin} %`, `grip ${result.grip} %`, `damage ${result.harm} %`, `gear ${result.gear}`, ...result.back ? [ `rolled back ${result.back}×` ] : [], ...result.winches ? [ `winch ${result.winches}×` ] : [] ]
         game.welcome.card.show({
             title: isDone ? `${name}: ${result.clean} % clean${than}` : `${name}: ${reason}`,

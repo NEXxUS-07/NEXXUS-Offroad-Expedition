@@ -212,7 +212,8 @@ export const split = async () =>
             const roll = (pads, isParked) =>
             {
                 trail.gear = 'N'
-                test.at(border + 22)
+                // Between the two ledges of the winch line: at the edge of one it only sinks into the hollow below it
+                test.at(border + 15.4)
                 trail.kit.isParked = isParked
                 trail.assists.hold = false
                 const from = vehicle.position.clone()
@@ -452,8 +453,34 @@ export const voices = async () =>
         o.isMuted = Howler._muted
         audio.mute.toggle()
         o.again = Howler._muted
+        // Below rock: what is heard comes back from the walls, also behind the glass of the cabin. Outside again the room is not even connected
+        const { feel: { echo } } = trail, context = Howler.ctx, { points } = Object.values(game.worlds.current.tunnels.items)[0], { x: tx, z: tz } = points[Math.floor(points.length / 2)]
+        const put = (metres) => { Object.assign(trail, { index: Math.floor(metres / 3), metres }); trail.run.keep = metres; trail.put(trail.getPlace(metres, 0)); test.go(4) }
+        const inside = trail.map.points.reduce((best, [ px, pz ], i) => { const d = Math.hypot(px - tx, pz - tz); return d < best.d ? { d, i } : best }, { d: Infinity }).i * 3
+        const listen = async () =>
+        {
+            const ear = context.createAnalyser(), tone = context.createOscillator(), data = new Float32Array(2048)
+            echo.gain?.connect(ear)
+            tone.connect(Howler.masterGain)
+            tone.start()
+            tone.stop(context.currentTime + 0.25)
+            let loud = 0
+            for(let i = 0; i < 12; i++) { await new Promise(done => setTimeout(done, 40)); ear.getFloatTimeDomainData(data); loud = Math.max(loud, ...data.map(Math.abs)) }
+            return loud
+        }
+        trail.kit.cabin.setSound(true)
+        trail.kit.cabin.setSound(false)
+        o.before = [ echo.level, !!echo.isOn ]
+        put(inside)
+        o.cover = trail.cover
+        o.below = [ echo.level, !!echo.isOn, await listen() ]
+        put(300)
+        await new Promise(done => setTimeout(done, 900))
+        o.after = [ echo.level, !!echo.isOn, await listen() ]
         return o
     })
+    assert.deepEqual([ ...o.before, ...o.after ], [ 0, false, 0, false, 0 ], JSON.stringify(o))
+    assert.ok(o.cover > 0.9 && o.below[0] > 0.3 && o.below[1] && o.below[2] > 0.005, `An echo in the tunnel: ${JSON.stringify(o)}`)
     const side = ([ x ]) => x
     assert.ok(side(o.right) > 0.5 && side(o.left) < - 0.5 && side(o.turned) > 0.5, JSON.stringify(o))
     assert.ok(o.voices === 1 && o.size < 1.02 && o.fades.every(fade => fade === null) && !o.gone, JSON.stringify(o))

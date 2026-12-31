@@ -6,6 +6,7 @@ import { InteractivePoints } from '../InteractivePoints.js'
 import { withTint, Worlds } from '../Worlds/Worlds.js'
 import { ball, box, part, tube } from './Props.js'
 import data from '../../data/trail.json'
+import { CLOCK } from '../../data/clock.js'
 
 const NAME_KEY = 'ride-party', ID_KEY = 'ride-id', WAITING_KEY = 'ride-summit-waiting'      // Same name as with other riders
 const WOOD = '#a86a44', DARK = '#7a4a2a', RED = '#d8432f', SNOW = '#f4f7ff', BEER = '#ffb02e', FOAM = '#fff6e2'
@@ -348,7 +349,7 @@ export class SummitStation
     // On top: noted at once with a known name, otherwise the panel asks for one
     arrive(time = null)
     {
-        write(WAITING_KEY, time === null ? read(WAITING_KEY) ?? '0' : String(time))
+        write(WAITING_KEY, time === null ? read(WAITING_KEY) ?? '0' : `${CLOCK}:${time}`)
         this.draw()
         if((read(NAME_KEY) ?? '').trim())
             this.send()
@@ -362,8 +363,9 @@ export class SummitStation
         this.isSending = true
         try
         {
-            const time = Number(waiting)
-            await this.ask({ name: read(NAME_KEY), time: time >= 60 ? time : null })
+            // One that waits since an earlier version was driven on another clock: the summit counts, its time doesn't
+            const [ clock, seconds ] = waiting.split(':'), time = Number(clock) === CLOCK ? Number(seconds) : 0
+            await this.ask({ name: read(NAME_KEY), time: time >= 60 ? time : null, clock: CLOCK })
             write(WAITING_KEY, null)
             this.message = 'You are in the summit book!'
         }

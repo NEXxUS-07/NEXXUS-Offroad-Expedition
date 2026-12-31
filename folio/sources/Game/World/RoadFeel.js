@@ -1,8 +1,10 @@
+import { UNIT } from '../../data/clock.js'
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { clamp, lerp } from '../utilities/maths.js'
 import { SIZE } from './Cars.js'
 import { WildSounds } from './WildSounds.js'
+import { Echo } from './Echo.js'
 import { updateRiver } from './River.js'
 import { rain, soak, soaked, WetTracks } from './Wet.js'
 
@@ -34,6 +36,7 @@ export class RoadFeel
         this.pipe = new THREE.Vector3()
         this.setSounds()
         this.wild = new WildSounds(trail)
+        this.echo = new Echo()
         this.setPipe()
     }
 
@@ -120,6 +123,8 @@ export class RoadFeel
         const { game, trail } = this, { physicalVehicle: vehicle, player } = game, isOn = !!trail.truck.isOn && !!vehicle.isTruck
         if(isOn !== !!this.isOn)
             this.setOn(isOn)
+        const { worlds } = game
+        this.echo.set(isOn && worlds?.current?.tunnels ? trail.cover ?? 0 : 0, !!trail.cabin?.isShown)
         if(!isOn || delta <= 0)
             return
         this.fit()
@@ -155,7 +160,7 @@ export class RoadFeel
             wheel.rest -= delta
             if(!tyre.inContact)
                 return void (wheel.length = tyre.length)
-            const speed = Math.abs(tyre.spin), slip = tyre.slip, side_ = Math.abs(car.getSpeed?.(tyre.arm, tyre.across) ?? 0)
+            const speed = Math.abs(tyre.spin) * UNIT, slip = tyre.slip, side_ = Math.abs(car.getSpeed?.(tyre.arm, tyre.across) ?? 0)
             const loud = clamp(speed / 5, 0, 1) ** 0.7 * 0.22 + slip * 0.3
             if(noise)
                 wanted[noise] += loud

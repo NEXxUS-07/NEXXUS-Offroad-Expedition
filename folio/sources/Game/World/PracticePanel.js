@@ -75,7 +75,7 @@ export class PracticePanel
             const button = document.createElement('button'), title = document.createElement('strong'), text = document.createElement('span'), known = practice.store[map][name]
             button.dataset.at = i
             title.textContent = name
-            text.textContent = known?.best ? `Best ${known.best.clean} % · ${known.best.time.toFixed(1)} s` : known ? 'Not through yet' : `At ${(from / 1000).toFixed(2)} km`
+            text.textContent = known?.best ? `Best ${known.best.clean} %${known.best.clock ? ` · ${known.best.time.toFixed(1)} s` : ' in 4.0'}` : known ? 'Not through yet' : `At ${(from / 1000).toFixed(2)} km`
             button.classList.toggle('is-known', !!known?.best)
             button.append(title, text)
             return button

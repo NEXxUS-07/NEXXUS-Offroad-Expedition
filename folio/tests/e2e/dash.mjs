@@ -39,7 +39,7 @@ export const readings = async (car, map) =>
     for(const { rpm, degrees, kmh, speed, gear, of, real, count, whole, damage, flow, really } of seen)
     {
         assert.ok(Math.abs(degrees - (- 135 + rpm / 5000 * 270)) < 0.4, `${rpm.toFixed(0)} turns, needle ${degrees.toFixed(1)}`)
-        assert.deepEqual([ Math.abs(speed - kmh) <= 1, gear, of, whole, Math.abs(flow - really) <= 0.06 ], [ true, String(Math.min(real, count)), `/${count}`, `${Math.round((1 - damage) * 100)}%`, true ])
+        assert.deepEqual([ Math.abs(speed - kmh) <= 1, gear, of, whole, Math.abs(flow - really) <= 0.06 ], [ true, String(real), `/${count}`, `${Math.round((1 - damage) * 100)}%`, true ])
     }
     const turns = seen.map(({ rpm }) => rpm)
     assert.ok(Math.max(...turns) - Math.min(...turns) > 700 && Math.max(...seen.map(({ speed }) => speed)) > 10, 'It moved')

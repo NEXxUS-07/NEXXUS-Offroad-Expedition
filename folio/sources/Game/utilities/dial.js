@@ -11,8 +11,17 @@ export const getScale = ({ limit }) => ({ top: Math.ceil((limit + 400) / 1000), 
 // Degrees from the top for a number of turns a minute
 export const getTurn = (rpm, top) => - SWEEP + clamp(Number.isFinite(rpm) ? rpm / 1000 / top : 0, 0, 1) * SWEEP * 2
 
-// What stands in the middle: the gear that is in, and how many there are in this place of the lever
-export const getGear = ({ place, gear, count, isRunning = true }) => place === 'N' || place === 'R' ? { name: place, of: '' } : isRunning ? { name: String(Math.min(gear + 1, count)), of: count > 1 ? `/${count}` : '' } : { name: '–', of: '' }
+// What stands in the middle: the gear that is really in, and how many there are in this place of the lever. While the box can't follow yet, what it
+// waits for stands behind it
+export const getGear = ({ place, gear, count, isRunning = true, waits = null, lever = place }) =>
+{
+    if(!isRunning)
+        return { name: place === 'N' || place === 'R' ? place : '–', of: '' }
+    const name = place === 'N' || place === 'R' ? place : String(gear + 1)
+    if(waits)
+        return { name, of: `→${waits === 'gear' ? count : lever}`, isWaiting: true }
+    return { name, of: name === place ? '' : count > 1 ? `/${count}` : '' }
+}
 
 // Lit parts of a small scale of heat, and which of them are over the warning
 export const getHeat = (degrees, { from = 50, warn, most, count = 8 }) =>

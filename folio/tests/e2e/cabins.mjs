@@ -672,9 +672,10 @@ export const hints = async (car, map) =>
             const item = document.querySelector('.cabin-hud .hint'), { left, top, right, bottom, width, height } = item.getBoundingClientRect(), style = getComputedStyle(item)
             const name = item.textContent, isOver = (b) => left < b.right && right > b.left && top < b.bottom && bottom > b.top
             if(window.last?.name !== name)
-                window.said.push(window.last = { name, from: performance.now(), over: [], most: 0, far: 0, out: false, takes: false })
+                window.said.push(window.last = { name, stays: 0, over: [], most: 0, far: 0, out: false, takes: false })
             const { last } = window, at = trail.kit.cabin.touch.getThing(trail.kit.cabin.touch.said)
-            last.stays = performance.now() - last.from
+            // As the guide counts them, up to a second for one image
+            last.stays += game.ticker.real * 1000
             last.most = Math.max(last.most, all.length)
             last.size = [ width, height ]
             last.look = [ style.backgroundColor, style.borderTopWidth, style.borderTopColor ]

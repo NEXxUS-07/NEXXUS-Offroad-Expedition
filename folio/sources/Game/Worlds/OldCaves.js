@@ -347,7 +347,8 @@ export class OldCaves
             haptics?.play('win')
             world.confetti?.pop(this.toWorld(0, 2, - 2))
         }
-        if(t < SCENE)
+        // Seen to its end, or the drive that led here is left before that
+        if(t < SCENE && (this.isVisit || world.trail.run))
             return
         cinematic.progress = 0
         this.isFilmed = this.meat.visible = false

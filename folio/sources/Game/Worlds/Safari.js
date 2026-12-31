@@ -40,7 +40,7 @@ export default class Safari extends Land
     setAnimals()
     {
         this.animals = new SafariAnimals(this)
-        this.extras.push(this.sky, this.sun, this.balloon)
+        this.extras.push(this.sky, this.sun, this.balloon, this.sea)
     }
 
     // 1 at the sea outside
@@ -74,6 +74,7 @@ export default class Safari extends Land
         const mesh = new THREE.Mesh(finishWater(this, geometry), getRiverMaterial({ tones: [ [ 0.12, 0.1, 0.05 ], [ 0.33, 0.24, 0.12 ], [ 0.95, 0.9, 0.8 ] ] }))
         mesh.frustumCulled = false
         this.group.add(mesh)
+        this.setSea()
         this.setSky()
     }
 
@@ -111,8 +112,6 @@ export default class Safari extends Land
             return vec4(vec3(1, 0.78, 0.42).mul(disc.mul(0.9).add(halo)).mul(this.shown), 1)
         })()
         this.sun = new THREE.Mesh(new THREE.PlaneGeometry(76, 76), light)
-        this.sky.renderOrder = 1
-        this.sun.renderOrder = 2
 
         // Orange and white, with the basket below
         const canopy = new THREE.LatheGeometry([ [ 0.02, 9.4 ], [ 2.3, 9 ], [ 3.9, 7.4 ], [ 4.3, 5.6 ], [ 3.6, 3.6 ], [ 2.1, 1.8 ], [ 1.1, 0.8 ] ].map(([ x, y ]) => new THREE.Vector2(x, y)), 20)
@@ -125,7 +124,8 @@ export default class Safari extends Land
                 paint.setXYZ(i + k, tone.r, tone.g, tone.b)
         }
         this.balloon = new THREE.Mesh(withTint(mergeGeometries([ cloth, box(1.3, 0.9, 1.3, '#8a5a35', [ 0, - 1.6, 0 ]), box(1.45, 0.14, 1.45, '#5d3a22', [ 0, - 1.1, 0 ]), ...[ - 1, 1 ].flatMap(x => [ - 1, 1 ].map(z => tube(0.03, 0.03, 2.1, 4, '#3a2a1e', [ x * 0.75, - 0.1, z * 0.75 ], [ z * 0.13, 0, - x * 0.13 ]))) ])), this.material)
-        this.game.scene.add(this.sky, this.sun, this.balloon)
+        this.game.scene.add(this.balloon)
+        this.addFar(this.sky, this.sun, this.sea)
         for(const mesh of [ this.sky, this.sun, this.balloon ])
         {
             mesh.visible = false
@@ -166,7 +166,7 @@ export default class Safari extends Land
     {
         super.show(isShown)
         if(!isShown)
-            this.sky.visible = this.sun.visible = this.balloon.visible = false
+            this.sky.visible = this.sun.visible = this.balloon.visible = this.sea.visible = false
     }
 
     update(delta)
@@ -179,6 +179,11 @@ export default class Safari extends Land
         const isIn = this.mood > 0.05 && !plane.isShown
         this.sky.visible = this.sun.visible = isIn
         this.balloon.visible = !plane.isShown
+        // Out there is Red Rock, but only for whoever may drive over: else the water goes on into the mist. Not twice, Red Rock has its own
+        this.sea.visible = !plane.isShown && Math.hypot(eye.x - 120, eye.z) > 440 && !this.game.worlds.getLand('redrock')?.isShown
+        this.sea.position.x = eye.x
+        this.sea.position.z = eye.z
+        this.dark.value = this.game.world.trail?.dark ?? 0
         if(isIn)
         {
             const { x, y, z } = camera.position, way = lighting.directionUniform.value, flat = Math.hypot(way.x, way.z) || 1

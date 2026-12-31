@@ -327,7 +327,7 @@ export class Warmup
             // A new frame, or the scene and its shadows are not drawn a second time
             rendering.renderer._nodes.nodeFrame.update()
             this.game.lighting.light.shadow.needsUpdate = true
-            rendering.postProcessing.render()
+            isForced ? rendering.prepare() : rendering.postProcessing.render()
             rendering.renderer._nodes.nodeFrame.update()
         }
         finally

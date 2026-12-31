@@ -254,6 +254,10 @@ export class Rendering
         const scenePass = pass(this.game.scene, this.game.view.camera, { samples: this.game.quality.samples })
         const scenePassColor = scenePass.getTextureNode('output')
 
+        // The scene and nothing else, for what is only drawn to get ready
+        this.scenePass = scenePass
+        this.preparing = new THREE.RenderPipeline(this.renderer, scenePassColor)
+
         this.bloomPass = bloom(scenePassColor)
         const pick = this.bloomPass.highPassFn
         this.bloomPass.highPassFn = ({ input, ...rest }) => pick({ input: whole(input), ...rest })
@@ -404,6 +408,25 @@ export class Rendering
         this.size = { width, height, pixelRatio }
         this.isResized = true
         this.refresh?.reset()
+    }
+
+    /**
+     * Builds the shaders of what is visible and sends its shapes and pictures to the graphics card, for Warmup.js. That takes one pixel of the
+     * scene. The glow, the edges and all other pixels would be painted for nobody, some two hundred times on the way to a map
+     */
+    prepare()
+    {
+        const { renderer, scenePass } = this, scissor = renderer.getScissor(new THREE.Vector4()), isCut = renderer.getScissorTest()
+        scenePass.setScissor(0, 0, 1, 1)
+        renderer.setScissor(0, 0, 1, 1)
+        renderer.setScissorTest(true)
+        try { this.preparing.render() }
+        finally
+        {
+            scenePass.setScissor(null)
+            renderer.setScissor(scissor)
+            renderer.setScissorTest(isCut)
+        }
     }
 
     async render()

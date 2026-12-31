@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 
-import { getJapanDistance, getJapanShore, isInJapan, isOnStrait, JAPAN, STRAIT } from '../sources/data/lands.js'
+import { GATES, getGateSpeed, getJapanDistance, getJapanShore, isInJapan, isOnStrait, JAPAN, STRAIT } from '../sources/data/lands.js'
 
 const root = new URL('../../', import.meta.url), read = (path) => readFileSync(new URL(path, root), 'utf8'), source = (path) => read(`folio/sources/${path}`)
 const NAMES = [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ], red = JSON.parse(source('data/redrock.json')), offroad = source('data/offroad.js')
@@ -103,6 +103,24 @@ test('Japan is the next ring of the same map: around Red Rock, with water betwee
         assert.ok(!isInJapan(120 - x, - z) && getJapanDistance(120 - x, - z) > 20)
     for(const [ x, z ] of JSON.parse(source('data/japan.json')).points)
         assert.ok(isInJapan(120 - x, - z) && getJapanDistance(120 - x, - z) === 0 && getJapanShore(120 - x, - z) > 30)
+})
+
+test('a car on the bridge stops softly on the deck before a land that is not there', () =>
+{
+    for(const [ to, way, start ] of [ [ 'japan', 1, STRAIT.from[1] ], [ 'redrock', - 1, STRAIT.to[1] + 5 ] ])
+        for(const rate of [ 30, 60, 144 ])
+        {
+            let z = start, speed = 9, most = 0
+            for(let i = 0; i < 40 * rate; i++)
+            {
+                const next = Math.min(speed + 6 / rate, getGateSpeed(to, z))
+                most = Math.max(most, (speed - next) * rate)
+                speed = next
+                z += speed * way / rate
+            }
+            assert.ok(Math.abs(z - GATES[to]) < 0.6 && most < 8, `${to} at ${rate}: ${z}, ${most} m/s2`)
+            assert.ok(isOnStrait(STRAIT.from[0], z) && (to !== 'japan' || !isInJapan(STRAIT.from[0], z)) && (to === 'japan' ? z < STRAIT.to[1] : z > STRAIT.lip[1]))
+        }
 })
 
 test('the bridge begins beside the trail of Red Rock and ends on the road into Japan', () =>

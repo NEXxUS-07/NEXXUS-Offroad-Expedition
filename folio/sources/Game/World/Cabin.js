@@ -434,6 +434,9 @@ export class Cabin
             {
                 if(this.item !== item || this.isWanted || !meshes.length)
                     return
+                // Drove off in the meantime: the rest at the next stop
+                if(physicalVehicle.velocity.length() > 0.4)
+                    return setTimeout(step, 400)
                 new Warmup().draw([ meshes.shift() ])
                 item.isDrawn = !meshes.length
                 setTimeout(step, 120)
@@ -998,7 +1001,8 @@ export class Cabin
             this.filter.type = 'highshelf'
             this.filter.frequency.value = 1500
             this.filter.gain.value = 0
-            out.disconnect()
+            // Only this way: the echo of a tunnel has its own
+            out.disconnect(context.destination)
             out.connect(this.filter).connect(context.destination)
         }
         this.filter.gain.setTargetAtTime(isOn ? - 7 * (1 - this.window.open * 0.85) : 0, context.currentTime, 0.12)

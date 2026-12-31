@@ -7,6 +7,7 @@ import { getGrip, getReachShare, STEERING } from '../../data/cabin.js'
 import { Occupant } from '../../data/occupant.js'
 import { BONES, getBelt, getHeld, getSeat, pose, SIZES } from '../../data/posture.js'
 import { clamp, smoothstep } from '../utilities/maths.js'
+import { Warmup } from '../Warmup.js'
 import { getIndoors, getMechanicMaterial, Mechanic } from './Mechanic.js'
 import { getClearMaterial, inside, soil } from './Cars.js'
 
@@ -105,6 +106,9 @@ const loadRoom = (name) =>
     return rooms.get(name)
 }
 
+// Everything somebody in the seat of this car needs, before the drive is seen
+export const loadSeat = (name) => Promise.all([ Mechanic.load(), loadRoom(name) ])
+
 // Which triangles belong to the head and which to the arms, once for each piece of the figure: from the seat they are not drawn
 const cuts = new WeakMap()
 const getCut = (mesh) =>
@@ -149,7 +153,7 @@ export class Seated
         this.state = { turned: 0, held: [ 0, 0 ], gas: 0, brake: 0, reach: 0, chest: [ 0, 0, 0 ], look: [ 0, 0 ], breath: 0, blink: 0 }
         this.grips = [ 0, 0 ]
         // Late files of a car that is gone are thrown away
-        this.coming = Promise.all([ Mechanic.load(), loadRoom(name) ]).then(([ model, room ]) =>
+        this.coming = loadSeat(name).then(([ model, room ]) =>
         {
             if(this.isGone)
                 return
@@ -444,6 +448,12 @@ export class Driver
         const seated = this.seated ??= new Seated(truck.name, truck.body, true)
         if(!seated.isReady)
             return
+        // From far and from close by, behind the picture of the start
+        if(!seated.isDrawn)
+        {
+            seated.isDrawn = true
+            new Warmup().draw(seated.meshes.flat().map(({ mesh }) => mesh))
+        }
         const isInside = !!cabin?.isShown, { state } = seated, { state: name } = this
         this.setGlass(truck.body.geometry)
         seated.group.visible = true

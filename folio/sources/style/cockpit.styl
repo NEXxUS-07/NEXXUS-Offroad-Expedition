@@ -1435,7 +1435,8 @@ html.is-mode-touch:has(.crew .board:not([hidden])) .cockpit
     top -10px
     right -7px
 
-.cockpit .gate.is-waiting i
+// The gear that is asked for and can't go in yet
+.cockpit .gate.is-waiting i, .cockpit [data-tacho=of].is-waiting
     animation cockpit-blink 0.5s ease-in-out infinite
 
 .cockpit .gate b kbd

@@ -324,7 +324,7 @@ export class CabinTouch
         // First the car, then the words, and never two at once
         const isFree = this.isClean && !hints.isDone && cabin.board.amount === 1 && !cabin.glance.amount && game.inputs.filters.has('wandering') && !this.sign.classList.contains('is-visible') && !game.domElement.querySelector('.trail-lesson')?.offsetWidth
         if(isFree)
-            hints.update(delta) && this.remember()
+            hints.update(game.ticker.real) && this.remember()      // As on the wall: a slow phone would show each of them ten times as long
         else if(hints.now)
             hints.stop()
         if(hints.now === this.said)

@@ -472,7 +472,12 @@ export class PhysicsVehicle
         this.quaternion.copy(quaternion)
         this.setDirections()
         this.game.core?.guard?.forget()
-        this.isTruck && this.game.world?.trail?.settle(false)
+        if(this.isTruck)
+        {
+            // Who sits in it is here too: from the place before, the first step took the car for one far beside its track, and pushed it back
+            this.game.player?.position?.copy(position)
+            this.game.world?.trail?.settle(false)
+        }
     }
 
     updatePrePhysics()

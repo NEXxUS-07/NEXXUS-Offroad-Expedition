@@ -223,7 +223,7 @@ export class Haptics
         }
 
         const inAir = vehicle.wheels.inContactCount === 0
-        const speedY = vehicle.velocity.y / Math.max(0.001, ticker.deltaScaled)
+        const speedY = vehicle.velocity.y / Math.max(0.001, ticker.deltaPhysics)
         const speed = vehicle.xzSpeed
         const run = worlds?.current?.run
         if(inAir)

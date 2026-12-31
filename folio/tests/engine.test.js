@@ -79,6 +79,24 @@ const makeTicker = async ({ hertz = 60 } = {}) =>
     return { game, core, ticker, image: (ms = 1000 / hertz) => ticker.update(now += ms) }
 }
 
+test('Even images make an even clock, from the first to the hundredth, and it loses no time', async () =>
+{
+    for(const hertz of [ 30, 60, 90, 120, 144 ])
+    {
+        const { ticker, image } = await makeTicker({ hertz })
+        image()
+        Object.assign(ticker, { lastDeltas: [], deltaAverage: undefined, owed: 0 })
+        let sum = 0
+        for(let i = 0; i < 100; i++)
+        {
+            image()
+            sum += ticker.delta
+            assert.ok(Math.abs(ticker.delta * hertz - 1) < 1e-6, `${hertz} Hz, image ${i}: ${ticker.delta * hertz}`)
+        }
+        assert.ok(Math.abs(sum * hertz / 100 - 1) < 1e-6)
+    }
+})
+
 test('Steps: a listener that throws leaves the time of the image as it was', async () =>
 {
     const { game, ticker, core, image } = await makeTicker({ hertz: 100 }), THREE = await import('three/webgpu')

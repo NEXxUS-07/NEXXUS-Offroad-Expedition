@@ -372,11 +372,12 @@ export class Studio
             this.theta += (Math.sin(this.swing) - before) * 0.7
         }
         const ease = 1 - Math.exp(- ticker.delta * 14)
+        const isGuided = this.mode === 'inspect' && this.game.inspection.hood.guide(this, chase.reduced)
         for(const name in this.eased)
             this.eased[name] += (this[name] - this.eased[name]) * ease
 
         // The panel hides a part of the screen: the bike goes in the middle of the rest
-        if(this.mode === 'inspect')
+        if(this.mode === 'inspect' && !isGuided)
         {
             // Around the whole car, not into it and not away from it
             this.game.inspection.hood.isOn ? this.game.inspection.hood.limit(this) : Object.assign(this, { radius: clamp(this.radius, 4.6, 10), phi: clamp(this.phi, 0.35, 1.52) })
@@ -389,7 +390,7 @@ export class Studio
         this.target.y += (this.showroom.isOn ? 0.2 : 0.35) + this.lift
         // Closer and closer to the engine, as one leans over it
         if(this.mode === 'inspect')
-            this.game.inspection.hood.approach(this.target, chase.reduced)
+            this.game.inspection.hood.approach(this.target)
         this.offset.setFromSphericalCoords(radius, phi, theta)
         const { showroom } = this
         const room = showroom.isOn ? 1 : (this.mode === 'inspect' ? this.game.inspection : chase).getRoom(this.target, this.offset, radius)

@@ -1,5 +1,5 @@
 import { Sea } from './sea-math.js'
-import { getJapanDepth, getJapanDistance, getJapanShore, getStraitDistance, isInJapan, STRAIT } from '../../data/lands.js'
+import { getEntry, getEntryDistance, getGateSpeed, getJapanDepth, getJapanDistance, getJapanShore, getStraitDistance, isInJapan, isOnStrait, JAPAN } from '../../data/lands.js'
 import * as THREE from 'three/webgpu'
 import gsap from 'gsap'
 import { attribute, Fn, float, mix, texture, time, uv, vec2, vec3, vec4 } from 'three/tsl'
@@ -10,8 +10,10 @@ import { Warmup } from '../Warmup.js'
 import { box, tube, part } from '../World/Props.js'
 import { TRACKS } from '../../data/championship.js'
 import { clamp, lerp } from '../utilities/maths.js'
+import { MAPS } from '../../data/offroad.js'
 
 const STORAGE_KEY = 'ride-worlds'
+const STUCK = 45000         // Milliseconds without any progress until loading counts as failed
 
 // Doors of the small worlds, on the sand between the landing and the canyon. "project" is a title of data/projects.js
 export const WORLDS = [
@@ -233,7 +235,8 @@ export class Worlds
     // Shaders and geometries, a few at a time, while nothing can be seen
     warm(world, isQuiet = false)
     {
-        return world.warming ??= this.prepare(world, isQuiet)
+        // What went wrong is tried again by the next one who asks
+        return world.warming ??= this.prepare(world, isQuiet).catch((error) => { world.warming = null; throw error })
     }
 
     async prepare(world, isQuiet)
@@ -248,12 +251,11 @@ export class Worlds
         let next = null
         const before = () => { next?.(); next = null }
         // A phone at rest behind a panel has no frames
-        const frame = (batch) => new Promise(resolve =>
+        const frame = (batch) => new Promise((resolve, reject) =>
         {
-            const draw = next = () => { warmup.draw(batch); resolve() }
+            const draw = next = () => { try { warmup.draw(batch); resolve() } catch(error) { reject(error) } }
             setTimeout(() => { next === draw && before() }, 400)
         })
-        ticker.events.on('tick', before, 996)
         let done = 0, total = 0
         const draw = async (list) =>
         {
@@ -261,7 +263,7 @@ export class Worlds
             while(list.length)
             {
                 // During the ride a new material comes alone, then a few more that share it
-                const isRiding = isQuiet && !this.isMoving && !this.isCovered && !world.isWanted
+                const isRiding = isQuiet && !this.isMoving && !this.isCovered && !this.isAwaited && !world.isWanted
                 const same = list.findIndex(mesh => mesh.material !== list[0].material)
                 const isKnown = known.has(list[0].material)
                 known.add(list[0].material)
@@ -281,18 +283,67 @@ export class Worlds
         isQuiet && meshes.sort((a, b) => (a.material.id ?? 0) - (b.material.id ?? 0))
         const all = [ ...meshes ]
         shaders.late.clear()
-        await draw(meshes)
-        // Their shaders were built on the side
-        await shaders.settle()
-        await draw(all.filter(mesh => shaders.late.has(mesh)))
-        ticker.events.off('tick', before)
+        ticker.events.on('tick', before, 996)
+        try
+        {
+            await draw(meshes)
+            // Their shaders were built on the side
+            await shaders.settle()
+            await draw(all.filter(mesh => shaders.late.has(mesh)))
+        }
+        finally { ticker.events.off('tick', before) }
         world.isWarm = 2
     }
 
     // While the player still chooses: what the trail needs is there when it starts
     prepareLand(name)
     {
-        return this.items[name] && this.load(name).then(world => world && this.warm(world, true))
+        return this.items[name] && this.reach(name, true)
+    }
+
+    // Loaded and ready to be seen, or null. Never an error: that one is written down, and "hasFailed" says it
+    async reach(name, isQuiet = false)
+    {
+        const item = this.items[name]
+        item.hasFailed = false
+        try
+        {
+            const world = await this.load(name)
+            if(world)
+            {
+                await this.warm(world, isQuiet)
+                return world
+            }
+        }
+        catch(error) { this.game.core.errors.add('map', error) }
+        item.hasFailed = true
+        item.pause = performance.now() + 8000
+        return null
+    }
+
+    // The same for whoever waits in the dark: not longer than something still goes on
+    async wait(name)
+    {
+        const item = this.items[name]
+        let timer = null
+        const isStuck = new Promise(resolve =>
+        {
+            let last = null, since = performance.now()
+            timer = setInterval(() =>
+            {
+                const now = item.world ? item.world.progress ?? 0 : - 1
+                if(now !== last)
+                    last = now, since = performance.now()
+                if(performance.now() - since < STUCK)
+                    return
+                clearInterval(timer)
+                this.game.core.errors.add('map', `${name} does not come`)
+                resolve(null)
+            }, 500)
+        })
+        const world = await Promise.race([ this.reach(name), isStuck ])
+        clearInterval(timer)
+        return world
     }
 
     // One of the lands around the island, once it is there
@@ -316,7 +367,7 @@ export class Worlds
     {
         const name = this.getRing(x, z)
         if(name && !this.getLand(name))
-            await Promise.race([ this.load(name).then(world => world && this.warm(world)), new Promise(resolve => setTimeout(resolve, 20000)) ])
+            await Promise.race([ this.reach(name), new Promise(resolve => setTimeout(resolve, 20000)) ])
     }
 
     // In a world of its own, far from the map
@@ -328,7 +379,7 @@ export class Worlds
     // Loaded when the rider comes near, shown as far as one can see, and entered without anybody noticing
     updateLands(delta)
     {
-        const { player, plane, view, terrain, fog, party, world: { floor, grass, waterSurface, trail }, reveal } = this.game
+        const { player, plane, view, terrain, fog, party, quality, world: { floor, grass, waterSurface, trail }, reveal } = this.game
         if(reveal.step < 2 || this.isAway)
         {
             for(const { name } of LANDS)
@@ -357,17 +408,25 @@ export class Worlds
         // Each loads for the other only where one can cross: whoever drives along the channel is not charged for both
         const isCrossing = Math.min(getStraitDistance(eye.x, eye.z), getStraitDistance(x, z)) < 190
         this.updateStrait(eye)
+        this.keepSafe(x, z)
         for(const ring of LANDS)
         {
             const { name, inner, outer, isCoast } = ring, land = this.getLand(name)
             if(!land)
             {
+                // Nor from high above: there the plane has its own picture of all lands
+                if(plane.isShown && plane.whole > 0)
+                    continue
                 // Not in the middle of a drive somewhere else: that one stays smooth
-                if(!run || run.map === name)
+                // but whoever goes for the bridge on an expedition needs the other side of it. A phone has less room: only once that is sure
+                const isGoing = run && run.map !== name && isCrossing && (trail.isCrossing || run.mode === 'explore' && !run.drill && !quality.isMobile && [ 'redrock', 'japan' ].includes(run.map) && [ 'redrock', 'japan' ].includes(name) && getEntryDistance(name, x, z) < 60)
+                if(isGoing)
+                    (isCoast || name === 'redrock') && this.fetchLand(name, true, false)
+                else if(!run || run.map === name)
                     isCoast ? (way === 0 || isCrossing) && this.fetchLand(name, true, isInJapan(x, z)) : (!isOut || name === 'redrock' && isCrossing) && this.fetchLand(name, Math.max(middle, radius) > inner - 96 && Math.min(middle, radius) < outer + 96, radius > inner && !isInJapan(x, z) && (radius < outer || name === RINGS.at(- 1).name))
                 continue
             }
-            const isShown = isCoast ? way < fog.far.value : (!isOut || name === 'redrock' && deep < fog.far.value) && Math.max(middle, radius) + fog.far.value > inner - 14 && Math.min(middle, radius) - fog.far.value < outer
+            const isShown = plane.isFar ? false : isCoast ? way < fog.far.value : (!isOut || name === 'redrock' && deep < fog.far.value) && Math.max(middle, radius) + fog.far.value > inner - 14 && Math.min(middle, radius) - fog.far.value < outer
             if(isShown !== !!land.isShown)
                 land.show(isShown)
             land.mood = clamp((land.mood ?? 0) + clamp((seen === name ? 1 : 0) - (land.mood ?? 0), - delta * 0.7, delta * 0.7), 0, 1)
@@ -381,7 +440,7 @@ export class Worlds
         // Red Rock has a sea of its own
         const redrock = this.getLand('redrock')
         const coast = isOut && Math.min(deep, getJapanShore(eye.x, eye.z))
-        waterSurface.mesh.visible = isOut ? plane.isShown || coast < 70 + reach && !redrock?.isShown : (plane.isShown || middle - reach < 262 || middle + reach > 384 && middle - reach < 412 || !redrock && middle + reach > 534)
+        waterSurface.mesh.visible = isOut ? plane.isShown || coast < 70 + reach && !redrock?.isShown : (plane.isShown || middle - reach < 262 || middle + reach > 384 && middle - reach < 412 || !redrock && middle + reach > 534 && !this.getLand('safari')?.sea?.visible)
         // And not where all of it lies under the ground, or behind the camera
         if(waterSurface.mesh.visible && !plane.isShown && middle > 246)
         {
@@ -406,6 +465,9 @@ export class Worlds
         const { terrain, world } = this.game, { current } = this, run = world.trail?.run
         if(run && current && run.map === current.item.name)
             return current
+        // The land behind stays until the one in front is there
+        if(current && isOnStrait(x, z) && !(this.getLand('japan') && this.getLand('redrock')))
+            return current
         if(isInJapan(x, z))
             return this.getLand('japan')
         const amazon = this.getLand('amazon'), safari = this.getLand('safari'), redrock = this.getLand('redrock')
@@ -428,23 +490,157 @@ export class Worlds
     fetchLand(name, isNear, isThere)
     {
         const { player, plane, terrain, overlay, physicalVehicle } = this.game, item = this.items[name]
-        if(isNear && !item.loading && performance.now() > (item.pause ?? 0))
-            this.load(name).then(world => { world ? this.warm(world, true) : item.pause = performance.now() + 8000 })
-        // Faster than the network
-        if(!isThere || plane.isActive || this.isMoving || !item.loading)
+        if(isNear && !item.isOnWay && this.asked !== name && performance.now() > (item.pause ?? 0))
+        {
+            item.isOnWay = true
+            item.coming = this.reach(name, true).then(() => { item.isOnWay = false })
+        }
+        const { x, y, z } = player.position
+        // Faster than the network. Not on the bridge: there the car waits in the light, see holdBridge()
+        if(!isThere || plane.isActive || this.isMoving || !item.loading || isOnStrait(x, z))
             return
         this.isMoving = true
-        const { x, y, z } = player.position
-        // Who comes over the bridge is far above the ground
-        const isOnBridge = Math.abs(x - STRAIT.from[0]) < 4 && z > STRAIT.from[1] && z < STRAIT.to[1] + 4
+        // There is no ground yet
+        this.frozen = { x, y, z }
         overlay.show(async () =>
         {
-            await Promise.race([ item.loading.then(world => world && this.warm(world)), new Promise(resolve => setTimeout(resolve, 30000)) ])
-            const isIn = !!this.getLand(name)
-            physicalVehicle.moveTo(isIn ? new THREE.Vector3(x, isOnBridge ? y + 0.6 : terrain.getHeight(x, z) + 1.6, z) : new THREE.Vector3(318, 2, - 40), isIn ? physicalVehicle.yRotation : Math.PI)
+            const isIn = !!await this.wait(name)
+            this.frozen = null
+            if(isIn)
+                physicalVehicle.moveTo(new THREE.Vector3(x, terrain.getHeight(x, z) + 1.6, z), physicalVehicle.yRotation)
+            else
+            {
+                this.goSafe()
+                this.askAgain(item.title ?? MAPS[name].title, () => { item.pause = 0 })
+            }
             this.isMoving = false
             overlay.hide()
         })
+    }
+
+    // Where the car stood last with ground under it that is there
+    keepSafe(x, z)
+    {
+        const { ticker, plane, physicalVehicle: vehicle } = this.game
+        if(this.isMoving || plane.isActive || ticker.elapsed - (this.safe?.time ?? - 9) < 0.5)
+            return
+        const name = this.getRing(x, z)
+        let count = 0
+        if(vehicle.isTruck)
+            for(const { inContact } of vehicle.car.items)
+                count += inContact ? 1 : 0
+        else
+            count = vehicle.wheels.inContactCount
+        if(count < 2 || name && !this.getLand(name) && !isOnStrait(x, z))
+            return
+        const { position } = vehicle
+        this.safe = Object.assign(this.safe ?? {}, { x: position.x, y: position.y, z: position.z, rotation: vehicle.yRotation, time: ticker.elapsed })
+    }
+
+    goSafe()
+    {
+        const { x, y, z, rotation } = this.safe ?? { x: 318, y: 2, z: - 40, rotation: Math.PI }
+        this.game.physicalVehicle.moveTo(new THREE.Vector3(x, y + 0.4, z), rotation)
+        this.game.view.focusPoint.smoothedPosition.set(x, this.game.view.focusPoint.smoothedPosition.y, z)
+    }
+
+    // Something behind the curtain broke: nobody stays locked, or where there is no ground. See Overlay.js
+    recover()
+    {
+        const { player, world: { trail } } = this.game, { x, z } = player.position, name = this.isAway ? null : this.getRing(x, z)
+        this.isMoving = false
+        this.frozen = null
+        if(player.state === Player.STATE_LOCKED && !trail?.run && !this.isResult)
+            player.state = Player.STATE_DEFAULT
+        name && !this.getLand(name) && !isOnStrait(x, z) && this.goSafe()
+    }
+
+    // "again" for the one button, "back" for the other. The drive that goes on behind the card is not touched
+    askAgain(title, again, back = null)
+    {
+        this.showCard({ title: `${title} did not load`, text: 'Check the connection. Nothing of yours is lost.', facts: [], buttons: [ { label: 'Try again', isMain: true, action: again }, { label: 'Go back', action: back } ] })
+        // Also in the middle of a drive, see world.styl
+        this.hud.element.classList.add('is-asking')
+    }
+
+    // Metres to each friend's car in front on the deck
+    getQueue(x, z, way)
+    {
+        return [ ...this.game.party?.riders.values() ?? [] ].filter(({ isKnown, isTruck, position }) => isKnown && isTruck && isOnStrait(position.x, position.z) && Math.abs(position.x - x) < 3).map(({ position }) => (position.z - z) * way).filter(gap => gap > 1.5 && gap < 30)
+    }
+
+    /**
+     * On the bridge between Red Rock and Japan, before the physics: a car that is faster than the land in front of it stops softly on the deck, with
+     * the land behind it all around, and goes on when the other one is there. When that fails, the player is asked
+     */
+    holdBridge()
+    {
+        const { player: { position: { x, z } }, physicalVehicle: { chassis: { physical: { body } } }, plane, ticker, world: { trail, arena } } = this.game
+        if(this.frozen)
+        {
+            body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+            body.setTranslation(this.frozen, true)
+        }
+        const to = this.isMoving || this.isAway || plane.isActive || !isOnStrait(x, z) ? null : !this.getLand('japan') ? 'japan' : !this.getLand('redrock') ? 'redrock' : null, way = to === 'japan' ? 1 : - 1, velocity = body.linvel()
+        // A friend waits there already: behind that car, not in it
+        const speed = to ? Math.min(getGateSpeed(to, z), ...this.getQueue(x, z, way).map(gap => Math.max(0, gap - 6) * 2)) : Infinity
+        if(velocity.z * way > speed)
+            body.setLinvel({ x: velocity.x, y: velocity.y, z: speed * way }, true)
+        // Close to the end of what is there: now it loads without regard for the pictures in between
+        this.isAwaited = speed < 5
+        if(!this.isAwaited)
+        {
+            this.held = null
+            if(this.asked && !to)
+                this.asked = null, this.hideCard()
+            return
+        }
+        // Whoever has to wait does not pay for it
+        if(this.held && trail.run)
+            trail.fuel = Math.max(trail.fuel, this.held.fuel)
+        if(this.asked)
+            return
+        const item = this.items[to], { title } = MAPS[to], done = item.world?.progress ?? 0, now = performance.now(), held = this.held ??= { waited: 0, last: now, done, told: - 9, fuel: trail.fuel }
+        // Of the clock on the wall, but not the time while the page was hidden
+        held.waited = held.done === done ? held.waited + Math.min(1000, now - held.last) : 0
+        held.done = done
+        held.last = now
+        if(item.hasFailed || held.waited > STUCK)
+        {
+            this.asked = to
+            const again = async () =>
+            {
+                // One that hangs is given up, and the next one begins
+                item.world || item.stop?.abort(new Error('Given up by the player'))
+                item.world || await item.coming
+                this.asked = this.held = null
+                item.pause = 0
+                item.hasFailed = false
+            }
+            return this.askAgain(title, again, () => { again(); this.goBack(to) })
+        }
+        if(ticker.elapsed - held.told > 2.5)
+        {
+            held.told = ticker.elapsed
+            const text = `${title} is getting ready${done ? `: ${Math.round(done * 100)}%` : ''}`
+            trail.run ? trail.warn(text, 'tip') : arena.hud.say(text, 1.6)
+        }
+    }
+
+    // Off the bridge to the land where one came from, with the back to it
+    goBack(to)
+    {
+        const { trail } = this.game.world, name = to === 'japan' ? 'redrock' : 'japan', { points, data: { link } } = trail.maps[name]
+        const list = link ? link.map(([ x, z, y ]) => [ JAPAN.x - x, JAPAN.z - z, y + JAPAN.y ]) : points, at = link ? 2 : getEntry(points), [ x, z, y ] = list[at], [ nextX, nextZ ] = list[at + 1]
+        trail.put({ x, y, z, angle: Math.atan2(z - nextZ, nextX - x) })
+        trail.settle()
+    }
+
+    // An expedition goes on in the other land, see cross() in Trail.js
+    swap(world)
+    {
+        this.current && this.close()
+        this.open(world)
     }
 
     get canMove()
@@ -453,9 +649,9 @@ export class Worlds
         return !this.isMoving && !plane.isActive && !plane.isLanding && !tour.isActive && reveal.step >= 2 && !view.chase.isRacing && !world.arena?.mode
     }
 
-    enter(name, callback = null)
+    enter(name, callback = null, again = () => { this.enter(name) })
     {
-        const { overlay, notifications, player } = this.game
+        const { overlay, player, physicalVehicle, terrain, core, world: { trail } } = this.game, item = this.items[name]
         if(!this.canMove || this.current?.item.name === name)
             return false
         this.isMoving = true
@@ -463,24 +659,39 @@ export class Worlds
         this.load(name)
         overlay.show(async () =>
         {
-            const world = await Promise.race([ this.load(name), new Promise(resolve => setTimeout(resolve, 45000, null)) ])
-            if(!world)
+            const { yRotation: rotation } = physicalVehicle, { x, y, z } = player.position
+            let from = { x, y, z, rotation }
+            try
             {
-                this.isMoving = false
-                overlay.hide()
-                return notifications.show('<div class="top"><div class="title">This world did not load</div></div><div class="bottom"><div class="description">Check the connection and try again</div></div>', '', 3, null, 'world')
+                // The place one leaves stays until the other one is there
+                const world = await this.wait(name)
+                if(!world)
+                    throw null
+                if(this.isAway)
+                    from = { ...this.back, y: Math.max(terrain.getIslandHeight(this.back.x, this.back.z), 0) + 1.6 }
+                if(this.current)
+                    this.close()
+                else
+                {
+                    const { forward } = physicalVehicle
+                    this.back = { x: x - forward.x * 5, z: z - forward.z * 5, rotation: Math.atan2(forward.z, - forward.x) }
+                }
+                this.open(world)
+                world.settings.isLand && this.place()
+                await callback?.()
             }
-            if(this.current)
-                this.close()
-            else
+            catch(error)
             {
-                const { forward } = this.game.physicalVehicle
-                this.back = { x: player.position.x - forward.x * 5, z: player.position.z - forward.z * 5, rotation: Math.atan2(forward.z, - forward.x) }
+                // What did not load has written it down already
+                error && core.errors.add('map', error)
+                if(this.current?.item.name === name)
+                    this.close()
+                // The run that would have begun
+                callback && trail?.fail()
+                if(Math.hypot(player.position.x - from.x, player.position.z - from.z) > 3)
+                    physicalVehicle.moveTo(new THREE.Vector3(from.x, from.y, from.z), from.rotation)
+                this.askAgain(MAPS[name]?.title ?? item.title, again)
             }
-            await this.warm(world)
-            this.open(world)
-            world.settings.isLand && this.place()
-            await callback?.()
             this.isMoving = false
             overlay.hide()
         })
@@ -679,6 +890,7 @@ export class Worlds
         const { hud } = this
         this.setResult(false)
         hud.card.classList.remove('is-visible')
+        hud.element.classList.remove('is-asking')
         if(!this.isAway)
             hud.element.classList.remove('is-visible')
     }

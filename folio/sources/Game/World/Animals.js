@@ -6,6 +6,7 @@ import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { clamp } from '../utilities/maths.js'
 import { getBow, getWeights } from '../../data/herds.js'
+import { fin, skin } from './animalShapes.js'
 
 const random = (min, max) => min + Math.random() * (max - min)
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -99,10 +100,24 @@ export class Animals
             }
             return turn(p).mul(place.w).add(place.xyz)
         })()
-        this.flying = new MeshDefaultMaterial({ colorNode: attribute('color', 'vec3'), normalNode: turn(normalGeometry).normalize(), hasWater: false, hasLightBounce: false })
+        // Feathers of the birds and scales of the fish, in the one material they share: a second one would be built at the first jump, in the middle of a ride
+        const { perlin } = this.game.noises, kind = ownUniform(0).onObjectUpdate(({ object }) => object.userData.cover ?? 0)
+        const covered = Fn(() =>
+        {
+            const p = positionGeometry, colour = attribute('color', 'vec3'), isCover = colour.g.smoothstep(0.04, 0.1)
+            // Long soft lines from the head to the tail, and on the back small feathers in rows, each one half a feather aside. The head is plain
+            const line = texture(perlin, vec2(p.x.mul(1.6).add(own), p.y.add(p.z).mul(7))).r.sub(0.5).mul(0.55)
+            const rowOf = p.z.mul(42), tip = rowOf.fract().sub(0.5), lap = p.x.mul(24).add(rowOf.floor().mul(0.5)).add(tip.mul(tip).mul(- 1.8)).fract()
+            const feather = lap.smoothstep(0, 0.3).oneMinus().mul(normalGeometry.y.smoothstep(- 0.1, 0.4)).mul(p.x.smoothstep(0.04, 0.12).oneMinus()).mul(- 0.26)
+            // Scales in rows, each one half a scale aside, darker where it goes under the next. None on the fins, they are flat
+            const row = p.y.add(p.z.abs().mul(0.5)).mul(34), across = row.fract().sub(0.5), along = p.x.mul(30).add(row.floor().mul(0.5)).fract().sub(0.5)
+            const isBody = p.x.smoothstep(- 0.4, - 0.34).mul(p.x.smoothstep(0.19, 0.24).oneMinus()).mul(p.y.abs().smoothstep(0.14, 0.17).oneMinus())
+            const scale = vec2(across, along).length().smoothstep(0.34, 0.6).mul(- 0.36).add(0.08).mul(isBody).add(p.y.sub(0.018).abs().smoothstep(0.004, 0.009).oneMinus().mul(isBody).mul(- 0.22))
+            return colour.mul(line.add(feather).mul(kind.equal(1).select(1, 0)).add(scale.mul(kind.equal(2).select(1, 0))).mul(isCover).add(1))
+        })()
+        this.flying = new MeshDefaultMaterial({ colorNode: covered, normalNode: turn(normalGeometry).normalize(), hasWater: false, hasLightBounce: false })
         this.flying.positionNode = move()
         // Those of the lands around have hair: lines of light and dark along the body, and down the legs
-        const { perlin } = this.game.noises
         const hair = (pattern) => Fn(() =>
         {
             const p = positionGeometry.add(own.mul(vec3(3.7, 0, 0))).toVar(), down = normalGeometry.y.abs(), isLeg = joint.w.abs().step(1.5)
@@ -218,12 +233,18 @@ export class Animals
             return geometry
         }
         const parts = [
-            shape(new THREE.IcosahedronGeometry(0.13, 2), '#efe6da', { position: [ 0, 0.075, 0 ], scale: [ 1.6, 0.8, 0.86 ] }),
-            shape(new THREE.IcosahedronGeometry(0.12, 2), '#8b7360', { position: [ - 0.01, 0.1, 0 ], scale: [ 1.55, 0.75, 0.84 ] }),
-            shape(new THREE.IcosahedronGeometry(0.08, 2), '#9a948f', { position: [ 0.19, 0.18, 0 ], scale: [ 1.05, 0.95, 0.92 ] }),
-            shape(new THREE.IcosahedronGeometry(0.045, 1), '#2b2422', { position: [ 0.215, 0.125, 0 ] }),
-            shape(new THREE.ConeGeometry(0.024, 0.085, 6), '#d99a35', { position: [ 0.295, 0.175, 0 ], rotation: [ 0, 0, - Math.PI / 2 - 0.12 ] }),
-            ...[ - 1, 1 ].map(s => shape(new THREE.IcosahedronGeometry(0.012, 1), '#120d0a', { position: [ 0.235, 0.2, s * 0.062 ] })),
+            // Tail root, breast, throat and head in one line, the way a finch sits: upright, with its neck drawn in
+            skin([ [ - 0.225, 0.095, 0, 0 ], [ - 0.2, 0.093, 0.028, 0.034 ], [ - 0.11, 0.088, 0.075, 0.08 ], [ 0.01, 0.085, 0.1, 0.106 ], [ 0.1, 0.105, 0.098, 0.1 ], [ 0.155, 0.15, 0.078, 0.08 ], [ 0.175, 0.185, 0.071, 0.071 ] ], [ '#7d6552', '#a58a74', '#efe6da' ], { sides: 12 }),
+            skin([ [ 0.112, 0.19, 0, 0 ], [ 0.122, 0.19, 0.042, 0.042 ], [ 0.165, 0.198, 0.071, 0.068 ], [ 0.21, 0.198, 0.066, 0.061 ], [ 0.247, 0.188, 0.041, 0.037 ], [ 0.262, 0.184, 0.02, 0.018 ], [ 0.266, 0.183, 0, 0 ] ], [ '#8d8783', '#a39d97', '#4a403b' ], { sides: 12 }),
+            // A short strong bill, upper and lower half
+            skin([ [ 0.25, 0.189, 0.02, 0.018 ], [ 0.285, 0.185, 0.012, 0.011 ], [ 0.316, 0.176, 0, 0 ] ], [ '#d99a35' ], { sides: 6 }),
+            skin([ [ 0.25, 0.174, 0.013, 0.015 ], [ 0.282, 0.173, 0.007, 0.008 ], [ 0.302, 0.173, 0, 0 ] ], [ '#b87b28' ], { sides: 6 }),
+            ...[ - 1, 1 ].flatMap(s => [
+                shape(new THREE.IcosahedronGeometry(0.0125, 1), '#120d0a', { position: [ 0.226, 0.205, s * 0.0545 ] }),
+                // Legs with three toes in front, on the ground
+                shape(new THREE.CylinderGeometry(0.0075, 0.006, 0.07, 5), '#3a2c26', { position: [ 0.02, - 0.01, s * 0.04 ], rotation: [ 0, 0, 0.25 ] }),
+                ...[ - 0.5, 0, 0.5 ].map(a => shape(new THREE.BoxGeometry(0.05, 0.007, 0.008), '#3a2c26', { position: [ 0.034 + Math.cos(a) * 0.02, - 0.04, s * 0.04 + Math.sin(a) * 0.02 ], rotation: [ 0, - a, 0 ] }))
+            ]),
             ...[ - 1, 1 ].map(s => shape(new THREE.BoxGeometry(0.2, 0.012, 0.035), s > 0 ? '#2b2422' : '#352c28', { position: [ - 0.27, 0.085, s * 0.022 ], rotation: [ 0, s * 0.1, 0.12 ] })),
             wing(- 1), wing(1)
         ]
@@ -237,6 +258,7 @@ export class Animals
                 this.birds.push({ flock, home: new THREE.Vector3(x, 0, z), at: new THREE.Vector3(), up: 0, delay: random(0, 0.35), yaw: random(0, 6), wait: random(0, 3), orbit: random(0, 6.28), beat: random(0, 6), size: random(1.15, 1.5) })
             }
         this.birdMesh = this.makeFlying(parts, this.birds.length)
+        this.birdMesh.mesh.userData.cover = 1
         this.isPlaced = false
     }
 
@@ -345,14 +367,31 @@ export class Animals
 
     setFishes()
     {
+        // One smooth body from the root of the tail to the mouth, fins with rays of a lighter edge, gills and round eyes
+        const RED = '#f0642c', PALE = '#ffe2c4', FIN = [ '#e0481c', '#ffb27a' ]
         const parts = [
-            shape(new THREE.IcosahedronGeometry(0.2, 1), '#ff7a3c', { scale: [ 1.9, 0.95, 0.55 ] }),
-            shape(new THREE.IcosahedronGeometry(0.13, 1), '#ffe9d4', { position: [ 0.1, - 0.06, 0 ], scale: [ 1.9, 0.9, 0.7 ] }),
-            shape(new THREE.ConeGeometry(0.17, 0.26, 4), '#ff5a2a', { position: [ - 0.44, 0, 0 ], rotation: [ 0, 0, - Math.PI / 2 ], scale: [ 1, 1, 0.3 ] }),
-            shape(new THREE.ConeGeometry(0.1, 0.2, 4), '#ff5a2a', { position: [ - 0.02, 0.2, 0 ], rotation: [ 0, 0, 0.5 ], scale: [ 1, 1, 0.3 ] })
+            skin([ [ - 0.41, 0.01, 0, 0 ], [ - 0.4, 0.01, 0.045, 0.016 ], [ - 0.31, 0.01, 0.052, 0.028 ], [ - 0.17, 0.012, 0.105, 0.062 ], [ 0, 0.015, 0.15, 0.09 ], [ 0.15, 0.012, 0.142, 0.092 ], [ 0.27, 0, 0.102, 0.074 ], [ 0.355, - 0.008, 0.05, 0.043 ], [ 0.385, - 0.012, 0.018, 0.02 ], [ 0.388, - 0.012, 0, 0 ] ], [ '#c23f16', RED, PALE ], { sides: 12 }),
+            // The tail with its fork
+            fin([ [ - 0.38, 0.01, 0 ], [ - 0.42, 0.05, 0 ], [ - 0.53, 0.15, 0 ], [ - 0.6, 0.19, 0 ], [ - 0.575, 0.09, 0 ], [ - 0.525, 0.012, 0 ], [ - 0.575, - 0.07, 0 ], [ - 0.6, - 0.165, 0 ], [ - 0.53, - 0.13, 0 ], [ - 0.42, - 0.035, 0 ] ], FIN),
+            // On its back, below its tail and below its belly
+            fin([ [ 0, 0.14, 0 ], [ 0.12, 0.145, 0 ], [ 0.07, 0.24, 0 ], [ - 0.01, 0.255, 0 ], [ - 0.1, 0.2, 0 ], [ - 0.17, 0.115, 0 ] ], FIN),
+            fin([ [ - 0.2, - 0.06, 0 ], [ - 0.13, - 0.095, 0 ], [ - 0.2, - 0.175, 0 ], [ - 0.26, - 0.15, 0 ], [ - 0.28, - 0.045, 0 ] ], FIN),
+            ...[ - 1, 1 ].flatMap(s => [
+                fin([ [ 0.13, - 0.05, s * 0.09 ], [ 0.17, - 0.035, s * 0.09 ], [ 0.09, - 0.06, s * 0.19 ], [ 0.03, - 0.095, s * 0.2 ], [ 0.02, - 0.1, s * 0.14 ], [ 0.12, - 0.08, s * 0.086 ] ], FIN),
+                fin([ [ 0, - 0.115, s * 0.04 ], [ 0.04, - 0.12, s * 0.04 ], [ - 0.03, - 0.19, s * 0.09 ], [ - 0.08, - 0.18, s * 0.08 ], [ - 0.05, - 0.115, s * 0.035 ] ], FIN),
+                // Behind the gills it is darker
+                fin([ [ 0.19, 0.01, s * 0.0935 ], [ 0.205, 0.07, s * 0.079 ], [ 0.183, 0.05, s * 0.0915 ], [ 0.175, 0, s * 0.0965 ], [ 0.185, - 0.06, s * 0.0855 ], [ 0.205, - 0.06, s * 0.083 ] ], [ '#9c2f10' ]),
+                shape(new THREE.IcosahedronGeometry(0.024, 1), '#ffe9b0', { position: [ 0.3, 0.026, s * 0.057 ], scale: [ 1, 1, 0.55 ] }),
+                shape(new THREE.IcosahedronGeometry(0.0145, 1), '#140d0b', { position: [ 0.304, 0.027, s * 0.067 ], scale: [ 1, 1, 0.6 ] })
+            ])
         ]
+        // The body bends from behind the gills to the end of the tail
+        for(const { attributes: { position, joint } } of parts)
+            for(let i = 0; i < position.count; i++)
+                joint.setZ(i, Math.max(0, 0.12 - position.getX(i)) ** 1.6 * 0.34)
         this.fishes = [ 0.5, 2, 3.5 ].map(wait => ({ wait, time: 0, isUp: false, from: new THREE.Vector3(), yaw: 0 }))
         this.fishMesh = this.makeFlying(parts, this.fishes.length)
+        this.fishMesh.mesh.userData.cover = 2
         this.fishMesh.mesh.visible = false
     }
 
@@ -394,7 +433,7 @@ export class Animals
                 return place.setW(i, 0)
             }
             place.setXYZW(i, fish.from.x + Math.cos(fish.yaw) * 2.4 * t, surface - 0.3 + Math.sin(t * Math.PI) * 1.9, fish.from.z - Math.sin(fish.yaw) * 2.4 * t, fish.size)
-            pose.setXYZW(i, fish.yaw + Math.sin(fish.time * 24) * 0.16, Math.cos(t * Math.PI) * 1.05, 0, 0)
+            pose.setXYZW(i, fish.yaw - Math.sin(fish.time * 24) * 0.1, Math.cos(t * Math.PI) * 1.05, 0, Math.sin(fish.time * 24 - 0.6))
         })
         if(isSome || mesh.visible)
             place.needsUpdate = pose.needsUpdate = true
@@ -404,34 +443,53 @@ export class Animals
     // A shiba. joint: pivot x and y, kind ( 1 legs, 3 head, 4 tail ), phase of the step
     setDog()
     {
-        const FUR = '#f08a3c', LIGHT = '#fff1df', DARK = '#2a1a1c', RED = '#e0261c'
-        const ball = (r, colour, options) => shape(new THREE.IcosahedronGeometry(r, 1), colour, options)
+        const FUR = '#e8883e', BACK = '#c9662a', LIGHT = '#fff1df', DARK = '#2a1a1c', RED = '#e0261c'
+        const ball = (r, colour, options) => shape(new THREE.IcosahedronGeometry(r, 2), colour, options), coat = [ BACK, FUR, LIGHT ]
         const head = { joint: [ 0.3, 0.6, 3, 0 ] }
         const parts = [
-            ball(0.21, FUR, { position: [ 0.02, 0.5, 0 ], scale: [ 1.75, 0.95, 0.9 ] }),
-            ball(0.17, LIGHT, { position: [ 0.16, 0.44, 0 ], scale: [ 1.25, 0.95, 0.95 ] }),
-            shape(new THREE.CylinderGeometry(0.135, 0.17, 0.2, 8), FUR, { position: [ 0.31, 0.62, 0 ], rotation: [ 0, 0, - 0.6 ] }),
-            shape(new THREE.CylinderGeometry(0.155, 0.16, 0.055, 8), RED, { position: [ 0.32, 0.63, 0 ], rotation: [ 0, 0, - 0.6 ] }),
-            ball(0.17, FUR, { position: [ 0.44, 0.77, 0 ], scale: [ 1, 0.95, 1 ], ...head }),
-            ball(0.1, LIGHT, { position: [ 0.58, 0.72, 0 ], scale: [ 1.25, 0.75, 0.9 ], ...head }),
-            ball(0.035, DARK, { position: [ 0.7, 0.75, 0 ], ...head }),
-            shape(new THREE.BoxGeometry(0.1, 0.02, 0.05), '#ff6d7a', { position: [ 0.63, 0.65, 0 ], rotation: [ 0, 0, - 0.4 ], ...head }),
-            shape(new THREE.TorusGeometry(0.11, 0.055, 5, 9, 4.6), FUR, { position: [ - 0.36, 0.68, 0 ], rotation: [ 0, 0, - 0.4 ], joint: [ - 0.3, 0.55, 4, 0 ] })
+            // Rump, waist, deep chest and shoulders in one, and the neck that comes out of them
+            skin([ [ - 0.36, 0.5, 0, 0 ], [ - 0.345, 0.5, 0.085, 0.07 ], [ - 0.27, 0.495, 0.155, 0.125 ], [ - 0.14, 0.5, 0.152, 0.13 ], [ 0.02, 0.5, 0.155, 0.13 ], [ 0.17, 0.49, 0.185, 0.145 ], [ 0.29, 0.51, 0.165, 0.13 ], [ 0.37, 0.535, 0.09, 0.075 ], [ 0.395, 0.545, 0, 0 ] ], coat, { sides: 14 }),
+            skin([ [ 0.17, 0.5, 0.13, 0.11 ], [ 0.27, 0.6, 0.142, 0.122 ], [ 0.35, 0.7, 0.122, 0.112 ], [ 0.41, 0.78, 0.1, 0.1 ] ], coat, { sides: 12, line: - 0.25 }),
+            shape(new THREE.TorusGeometry(0.122, 0.021, 6, 18), RED, { position: [ 0.318, 0.655, 0 ], rotation: [ - 0.85, Math.PI / 2, 0, 'YXZ' ], scale: [ 1, 1.08, 1.2 ] }),
+            ball(0.022, '#ffcf3c', { position: [ 0.425, 0.575, 0 ] }),
+            // Skull, cheeks and the short muzzle
+            skin([ [ 0.295, 0.79, 0, 0 ], [ 0.31, 0.79, 0.075, 0.08 ], [ 0.375, 0.8, 0.122, 0.128 ], [ 0.45, 0.8, 0.13, 0.136 ], [ 0.52, 0.778, 0.105, 0.108 ], [ 0.565, 0.752, 0.07, 0.066 ], [ 0.63, 0.738, 0.055, 0.049 ], [ 0.685, 0.735, 0.042, 0.038 ], [ 0.702, 0.735, 0, 0 ] ], coat, { sides: 14, line: 0.12, ...head }),
+            ball(0.024, DARK, { position: [ 0.7, 0.755, 0 ], scale: [ 0.9, 0.8, 1.15 ], ...head }),
+            // The mouth is a little open
+            skin([ [ 0.54, 0.69, 0.02, 0.04 ], [ 0.61, 0.676, 0.018, 0.034 ], [ 0.655, 0.677, 0.011, 0.023 ], [ 0.665, 0.678, 0, 0 ] ], [ '#ff7d86', LIGHT ], { sides: 8, ...head }),
+            // Rolled up over the back, thick and light below
+            skin(Array.from({ length: 9 }, (_, i) => { const a = 3.35 - i * 0.6, r = 0.115 - i * 0.006, thick = 0.07 * Math.min(1, (9 - i) / 3.2) * (i ? 1 : 0.75); return [ - 0.285 + Math.cos(a) * r, 0.7 + Math.sin(a) * r, thick, thick * 0.95, 0.015 * i / 8 ] }), [ LIGHT, FUR, BACK ], { sides: 9, joint: [ - 0.3, 0.55, 4, 0 ] })
         ]
         for(const side of [ - 1, 1 ])
         {
+            const front = { joint: [ 0.24, 0.42, 1, side * 0.35 ] }, hind = { joint: [ - 0.27, 0.42, 2, Math.PI + side * 0.35 ] }, z = side * 0.088
             parts.push(
-                shape(new THREE.ConeGeometry(0.065, 0.15, 4), FUR, { position: [ 0.4, 0.95, side * 0.095 ], rotation: [ side * 0.15, 0.78, 0 ], ...head }),
-                ball(0.024, DARK, { position: [ 0.585, 0.81, side * 0.075 ], ...head }),
-                shape(new THREE.CylinderGeometry(0.06, 0.045, 0.44, 6), FUR, { position: [ 0.24, 0.24, side * 0.1 ], joint: [ 0.24, 0.42, 1, side * 0.35 ] }),
-                ball(0.06, LIGHT, { position: [ 0.26, 0.045, side * 0.1 ], scale: [ 1.2, 0.75, 1 ], joint: [ 0.24, 0.42, 1, side * 0.35 ] }),
-                shape(new THREE.CylinderGeometry(0.085, 0.045, 0.44, 6), FUR, { position: [ - 0.27, 0.24, side * 0.1 ], joint: [ - 0.27, 0.42, 2, Math.PI + side * 0.35 ] }),
-                ball(0.06, LIGHT, { position: [ - 0.25, 0.045, side * 0.1 ], scale: [ 1.2, 0.75, 1 ], joint: [ - 0.27, 0.42, 2, Math.PI + side * 0.35 ] })
+                // An ear that stands, with its light inside
+                skin([ [ 0.36, 0.885, 0.04, 0.045, side * 0.078 ], [ 0.372, 0.94, 0.026, 0.034, side * 0.092 ], [ 0.383, 0.99, 0.009, 0.013, side * 0.1 ], [ 0.386, 1.003, 0, 0, side * 0.101 ] ], [ BACK ], { sides: 7, smooth: 1, ...head }),
+                fin([ [ 0.405, 0.918, side * 0.083 ], [ 0.402, 0.893, side * 0.058 ], [ 0.399, 0.978, side * 0.099 ], [ 0.4, 0.893, side * 0.108 ] ], [ '#ffd9c4' ], head),
+                ball(0.0205, DARK, { position: [ 0.528, 0.812, side * 0.093 ], scale: [ 0.75, 1, 0.75 ], ...head }),
+                ball(0.0062, '#ffffff', { position: [ 0.541, 0.82, side * 0.103 ], ...head }),
+                // A light spot over each eye, as they have it
+                ball(0.022, LIGHT, { position: [ 0.505, 0.856, side * 0.077 ], scale: [ 0.75, 0.55, 0.9 ], ...head }),
+                // Shoulder, elbow, wrist and paw
+                skin([ [ 0.2, 0.5, 0.03, 0.03, z ], [ 0.205, 0.43, 0.077, 0.052, z ], [ 0.215, 0.32, 0.053, 0.042, z ], [ 0.23, 0.2, 0.036, 0.033, z ], [ 0.235, 0.09, 0.032, 0.031, z ], [ 0.25, 0.035, 0.032, 0.033, z ] ], [ FUR ], { sides: 9, ...front }),
+                skin([ [ 0.2, 0.026, 0, 0, z ], [ 0.208, 0.028, 0.026, 0.034, z ], [ 0.255, 0.032, 0.033, 0.041, z ], [ 0.3, 0.024, 0.022, 0.034, z ], [ 0.317, 0.018, 0, 0, z ] ], [ LIGHT ], { sides: 8, ...front }),
+                // Thigh, knee, the hock that points back, and paw
+                skin([ [ - 0.24, 0.55, 0.05, 0.03, z ], [ - 0.24, 0.45, 0.112, 0.058, z ], [ - 0.215, 0.33, 0.078, 0.05, z ], [ - 0.265, 0.225, 0.042, 0.035, z ], [ - 0.305, 0.15, 0.031, 0.029, z ], [ - 0.285, 0.07, 0.028, 0.029, z ], [ - 0.27, 0.035, 0.028, 0.03, z ] ], [ FUR ], { sides: 9, ...hind }),
+                skin([ [ - 0.31, 0.026, 0, 0, z ], [ - 0.3, 0.028, 0.025, 0.033, z ], [ - 0.255, 0.032, 0.032, 0.04, z ], [ - 0.21, 0.024, 0.021, 0.033, z ], [ - 0.193, 0.018, 0, 0, z ] ], [ LIGHT ], { sides: 8, ...hind })
             )
         }
         const step = uniform(0), swing = uniform(0), sit = uniform(0), wag = uniform(0), look = uniform(new THREE.Vector2())
         const joint = attribute('joint', 'vec4')
-        const material = new MeshDefaultMaterial({ colorNode: attribute('color', 'vec3'), hasWater: false, hasLightBounce: false, normalNode: modelNormalMatrix.mul(normalGeometry).normalize() })
+        // Short thick fur: strands along the body and down the legs, in tufts. Not on the eyes and the nose
+        const { perlin } = this.game.noises, { elapsedScaledUniform: time } = this.game.ticker
+        const fur = Fn(() =>
+        {
+            const p = positionGeometry, colour = attribute('color', 'vec3'), isLeg = joint.z.greaterThan(0.5).and(joint.z.lessThan(2.5)).select(1, 0)
+            const body = texture(perlin, vec2(p.x.mul(1.1).sub(p.y.mul(0.5)), p.y.mul(5).add(p.z.mul(4)))).r, leg = texture(perlin, vec2(p.x.add(p.z).mul(6), p.y.mul(1.2))).r, tuft = texture(perlin, vec2(p.x.mul(5).add(p.z.mul(3)), p.y.mul(11))).r
+            return colour.mul(mix(body, leg, isLeg).sub(0.5).mul(0.42).add(tuft.sub(0.5).mul(0.34)).mul(colour.r.smoothstep(0.1, 0.25)).add(1))
+        })()
+        const material = new MeshDefaultMaterial({ colorNode: fur, hasWater: false, hasLightBounce: false, normalNode: modelNormalMatrix.mul(normalGeometry).normalize() })
         const rotate = (point, pivot, angle) =>
         {
             const away = point.xy.sub(pivot).toVar()
@@ -443,7 +501,15 @@ export class Animals
             const kind = joint.z
             const isLeg = kind.greaterThan(0.5).and(kind.lessThan(2.5))
             const angle = isLeg.select(sin(step.add(joint.w)).mul(swing).add(sit.mul(kind.greaterThan(1.5).select(0.8, - 0.4))), kind.sub(3).abs().lessThan(0.5).select(look.y, 0))
+            // The chest breathes, faster than the steps of a rest
+            const isBody = kind.lessThan(0.5).select(1, 0), breath = sin(time.mul(4.2)).mul(isBody).mul(p.x.sub(0.12).abs().smoothstep(0.1, 0.4).oneMinus())
+            p.addAssign(normalGeometry.mul(vec3(0, 0.4, 1)).mul(breath).mul(0.008))
+            // Now and then an ear turns to a sound, the left one and the right one in turn
+            const twitch = sin(time.mul(0.83).add(p.z.sign().mul(1.5))).smoothstep(0.97, 1).mul(sin(time.mul(34))).mul(p.y.smoothstep(0.89, 1)).mul(kind.sub(3).abs().lessThan(0.5).select(1, 0))
+            p.x.subAssign(twitch.mul(0.035))
             p.assign(rotate(p, joint.xy, angle))
+            // The paw on its way to the front is lifted, the other ones stay on the ground
+            p.y.addAssign(isLeg.select(cos(step.add(joint.w)).max(0).mul(swing).mul(positionGeometry.y.smoothstep(0.05, 0.4).oneMinus()).mul(0.13), 0))
             // Head to the sides, tail too
             p.z.addAssign(kind.greaterThan(3.5).select(p.y.sub(0.5).mul(wag), 0))
             p.z.addAssign(kind.sub(3).abs().lessThan(0.5).select(p.x.sub(joint.x).mul(look.x), 0))

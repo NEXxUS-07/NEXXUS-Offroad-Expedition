@@ -1,3 +1,4 @@
+import { CLOCK } from './clock.js'
 import { WINCH_LINES } from './winchlines.js'
 
 /**
@@ -44,11 +45,12 @@ export const rate = (meter, { hurt, winches, flats = 0, isDone = true, isWinch =
     const time = Math.max(meter.time, 0.001), spin = percent(meter.spin / time), harm = percent(hurt - meter.hurt), used = Math.max(0, winches - meter.winches)
     const gear = Object.entries(meter.gears).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'A'
     const clean = isDone ? Math.round(Math.max(0, 100 - spin * 0.5 - harm * 1.5 - meter.back * 8 - (isWinch ? 0 : used * 5) - flats * 10)) : 0
-    return { isDone, time: Math.round(meter.time * 10) / 10, spin, grip: percent(meter.grip / time), harm, back: meter.back, winches: used, flats, gear, isLocked: meter.locks / time > 0.5, clean }
+    return { isDone, time: Math.round(meter.time * 10) / 10, spin, grip: percent(meter.grip / time), harm, back: meter.back, winches: used, flats, gear, isLocked: meter.locks / time > 0.5, clean, clock: CLOCK }
 }
 
 // Cleaner is better, and of two that are the same the quicker one
-export const isBetter = (one, other) => one.isDone && (!other || one.clean > other.clean || one.clean === other.clean && one.time < other.time)
+// A try on another clock is no match, see data/clock.js
+export const isBetter = (one, other) => one.isDone && (!other || one.clock !== other.clock || one.clean > other.clean || one.clean === other.clean && one.time < other.time)
 
 const ADVICE = {
     Clay: 'About 10 psi and an even pace. It fills the tread as soon as the wheels spin.', 'Clay hole': 'About 10 psi, lock on, and never stop in it.', 'Clay ruts': 'Wheels on the ridges, not in the ruts, and an even pace.', 'Wet roots': 'Across them, never along, and no sudden gas.', 'Wet stone': 'Low pressure and soft hands. Brake before it, not on it.', Spillway: 'Slowly in, a little against the stream, and steady gas until the far side.', Ridge: 'Slowly, both hands, and stay in the middle when the wind comes.',
@@ -73,7 +75,7 @@ export const advise = (name, { isDone, spin, harm, back, isLocked, gear, flats, 
     spin > 12 ? 'Nearly clean. A softer foot takes away the last wheelspin.' : 'Clean. Try it a little faster, or in another car.'
 
 const KEYS = [ 'time', 'spin', 'grip', 'harm', 'back', 'winches', 'flats', 'clean' ]
-const readResult = (one) => one && KEYS.every(key => Number.isFinite(one[key]) && one[key] >= 0) && one.clean <= 100 ? { ...Object.fromEntries(KEYS.map(key => [ key, one[key] ])), isDone: one.isDone === true, isLocked: one.isLocked === true, gear: String(one.gear).slice(0, 2) } : null
+const readResult = (one) => one && KEYS.every(key => Number.isFinite(one[key]) && one[key] >= 0) && one.clean <= 100 ? { ...Object.fromEntries(KEYS.map(key => [ key, one[key] ])), isDone: one.isDone === true, isLocked: one.isLocked === true, gear: String(one.gear).slice(0, 2), ...one.clock === CLOCK ? { clock: CLOCK } : {} } : null
 // From the storage of the browser: what is no result is no result
 export const readStore = (saved) => Object.fromEntries(Object.keys(KINDS).map(map => [ map, Object.fromEntries(KINDS[map].flatMap(name =>
 {

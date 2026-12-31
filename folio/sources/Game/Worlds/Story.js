@@ -57,7 +57,8 @@ export class Story extends Jobs
             this.line = line
             world.arena.hud.say(this.lines[line], 3.2)
         }
-        if(t < SCENE)
+        // Seen to its end, or the drive is left before that
+        if(t < SCENE && world.trail.run)
             return
         cinematic.progress = 0
         this.isFilmed = false

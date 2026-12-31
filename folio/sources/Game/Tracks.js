@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
 import { screenUV, mul, cos, sin, sign, atan, varying, float, uv, texture, Fn, vec2, vec3, vec4, positionGeometry, viewportSize, attribute } from 'three/tsl'
 
+const STILL = 0.002      // Metres. The picture has a point every 8 cm
+
 export class Tracks
 {
     constructor()
@@ -14,6 +16,8 @@ export class Tracks
         this.tracks = []
 
         this.focusPoint = new THREE.Vector2()
+        this.drawn = new THREE.Vector2(Infinity, Infinity)      // The middle of the picture as it is
+        this.isChanged = true
         
         this.camera = new THREE.OrthographicCamera(- this.halfSize,  this.halfSize,  this.halfSize, - this.halfSize, 0.1, 60)
         this.camera.position.y = 5
@@ -65,12 +69,15 @@ export class Tracks
     {
         this.tracks.push(track)
         this.scene.add(track.trail.mesh)
+        this.isChanged = true
         return track
     }
 
     remove(track)
     {
         this.tracks = this.tracks.filter(_track => _track !== track)
+        track.dispose()
+        this.isChanged = true
     }
 
     update()
@@ -79,6 +86,15 @@ export class Tracks
         this.isSkipped = this.game.quality.level === 1 && !this.isSkipped
         if(this.isSkipped)
             return
+
+        // A car that stands leaves the same picture again and again
+        const { focusPoint, drawn } = this
+        if(!this.isChanged && !this.tracks.some(track => track.isChanged) && Math.abs(focusPoint.x - drawn.x) < STILL && Math.abs(focusPoint.y - drawn.y) < STILL)
+            return
+        this.isChanged = false
+        for(const track of this.tracks)
+            track.isChanged = false
+        drawn.copy(focusPoint)
 
         this.game.terrain?.tracksDelta.value.copy(this.focusPoint)
         this.camera.position.x = this.focusPoint.x
@@ -218,7 +234,9 @@ export class Track
 
     update(_position, _touching)
     {
-        const data = this.dataTexture.source.data.data
+        const data = this.dataTexture.source.data.data, contact = _touching ? 1 : 0
+        if(contact === data[3] && Math.abs(_position.x - data[0]) < STILL && Math.abs(_position.y - data[1]) < STILL && Math.abs(_position.z - data[2]) < STILL)
+            return
 
         // Throttle by time
         const lastTimeDelta = this.game.ticker.elapsed - this.lastTime
@@ -250,8 +268,17 @@ export class Track
         data[0] = _position.x
         data[1] = _position.y
         data[2] = _position.z
-        data[3] = _touching ? 1 : 0
+        data[3] = contact
 
         this.dataTexture.needsUpdate = true
+        this.isChanged = true
+    }
+
+    dispose()
+    {
+        this.trail.mesh.removeFromParent()
+        this.trail.geometry.dispose()
+        this.trail.material.dispose()
+        this.dataTexture.dispose()
     }
 }

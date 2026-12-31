@@ -10,7 +10,7 @@ import { getHold, getPace, wear } from '../../data/extreme.js'
 import { creakSound, hookSound, snapSound } from './Recovery/sounds.js'
 
 const STIFF = 170, DAMP = 20                    // Of the line, in the units of the physics
-const MOST = 9.81 * 1.5                         // The most the motor of a usual winch pulls
+const MOST = 9.81 * 2                           // Two tonnes: less than half of what the winches of such cars are rated for, on a full drum
 const REEL = 22, SHORTEST = 1.1                 // Metres of line
 const FAST = 5, SLOW = 1.45                     // Metres a second: what hangs loose, and under load
 const STAKE = 6                                 // Seconds a stake holds against everything the motor has
@@ -44,7 +44,7 @@ export class Winch
 
     reset()
     {
-        Object.assign(this, { isOn: false, isRear: false, isIn: false, isOver: false, isHot: false, length: 0, load: 0, tension: 0, reel: 0, speed: 0, distance: 0, strain: 0, out: 1, turned: this.turned ?? 0, vehicle: null, wait: 0, creak: 0, isArmed: false, isAcross: false })
+        Object.assign(this, { was: undefined, isOn: false, isRear: false, isIn: false, isOver: false, isHot: false, length: 0, load: 0, tension: 0, reel: 0, speed: 0, distance: 0, strain: 0, out: 1, turned: this.turned ?? 0, vehicle: null, wait: 0, creak: 0, isArmed: false, isAcross: false })
     }
 
     get strength()
@@ -186,6 +186,8 @@ export class Winch
         if(this.out < 1)
             return
         const { arm, at, way, over, target } = this, { speed: v, turning: w } = car
+        // The drum turns all the time, not once for each image: at 30 of them the line would go tight and slack in turns
+        this.length = clamp(this.length - this.speed * h, SHORTEST, REEL + 3)
         const x = v.x + w.y * arm.z - w.z * arm.y, y = v.y + w.z * arm.x - w.x * arm.z, z = v.z + w.x * arm.y - w.y * arm.x
         at.x += x * h
         at.y += y * h
@@ -263,17 +265,16 @@ export class Winch
         this.isIn = (this.reel > 0 || this.reel === 0 && drives && this.isArmed) && !this.isHot && !isAcross
         // Wound on by hand it is quick, with a load the motor sets the pace and gives up slowly
         const wanted = this.reel < 0 ? - 2.4 : this.isIn && this.length > SHORTEST ? isLoose ? FAST : SLOW * getPace(this.worn.cell) * Math.sqrt(strength) * clamp(1.06 - this.load ** 2, 0, 1) : 0
-        // The same drum at 30 images a second as at 144: the whole curve, and the way of the middle of the image
+        // The same drum at 30 images a second as at 144. How far it turns: step()
         const old = this.speed
         this.speed = wanted + (old - wanted) * Math.exp(- delta * (Math.abs(wanted) < Math.abs(old) ? 11 : 4.5))
         if(this.load > 0.985 && this.speed > 0)
             this.speed = 0
-        const was = this.length
-        this.length = clamp(this.length - (this.speed ? (old + this.speed) / 2 : 0) * delta, SHORTEST, REEL + 3)
         // More than it holds: the brake of the drum slips
         if(this.load > 0.97)
             this.length = Math.min(REEL + 3, Math.max(this.length, this.distance - this.most / STIFF))
-        this.turned += (was - this.length) / 0.08
+        this.turned += ((this.was ?? this.length) - this.length) / 0.08
+        this.was = this.length
         this.charge = clamp(this.charge - (this.isIn ? delta * (0.003 + (isLoose ? 0 : this.load * this.load * 0.03)) : - delta * 0.03), 0, 1)
         if(this.charge === 0 && !this.isHot)
         {
@@ -352,11 +353,17 @@ export class WinchView
         this.ends = [ new THREE.Vector3(), new THREE.Vector3() ]
     }
 
+    // Its file. Asked for while the map loads
+    fetch()
+    {
+        return this.game.resourcesLoader.load([ [ 'model', 'vehicle/winch.glb?cb=1', 'gltf' ] ])
+    }
+
     // Once a car is there. Without the file the lines are seen all the same
     load()
     {
         this.isAsked = true
-        this.game.resourcesLoader.load([ [ 'model', 'vehicle/winch.glb?cb=1', 'gltf' ] ]).then(({ model }) =>
+        this.fetch().then(({ model }) =>
         {
             const { truck } = this.trail, meshes = {}
             for(const name of [ 'mount', 'drum', 'hook' ])

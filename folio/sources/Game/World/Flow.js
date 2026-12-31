@@ -1,3 +1,4 @@
+import { replay } from '../utilities/replay.js'
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { MAPS } from '../../data/offroad.js'
@@ -94,9 +95,7 @@ export class Flow
         this.left = HOLD
         const { feat } = this.ui
         feat.textContent = `${text}  +${amount}`
-        feat.classList.remove('is-new')
-        void feat.offsetWidth
-        feat.classList.add('is-new')
+        replay(feat, 'is-new')
         this.game.audio.groups.get('coin')?.play()
         this.game.haptics?.play('coin')
         what && this.push(what, 1)
@@ -141,9 +140,7 @@ export class Flow
         this.save()
         game.upgrades?.earn(coins)
         game.haptics?.play('win')
-        this.element.classList.remove('is-done')
-        void this.element.offsetWidth
-        this.element.classList.add('is-done')
+        replay(this.element, 'is-done')
         trail.warn(this.rank === before ? `Goal done: ${text.toLowerCase()}  +${coins} coins` : `New rank: ${this.rank}  +${coins} coins`, 'good')
     }
 
@@ -238,9 +235,7 @@ export class Flow
             {
                 this.points = Math.floor(this.points / 2)
                 this.times = Math.max(1, Math.floor(this.times / 2))
-                element.classList.remove('is-hit')
-                void element.offsetWidth
-                element.classList.add('is-hit')
+                replay(element, 'is-hit')
             }
         }
         // Metres, only forwards

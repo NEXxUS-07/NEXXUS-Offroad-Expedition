@@ -38,7 +38,7 @@ const tuned=c=>c&&typeof c==='object'&&!Array.isArray(c)&&Object.entries(c).ever
  if(!Object.hasOwn(sheet.cars,name)||!car||typeof car!=='object'||Array.isArray(car))return false
  if(!Object.entries(car).every(([key,v])=>Object.hasOwn(sheet.limits,key)&&between(v,sheet.limits[key].least,sheet.limits[key].most)))return false
  const all={...sheet.cars[name].values,...car}
- return all.topLow<all.topHigh*.7&&all.low>all.high*1.5
+ return all.topLow<all.topHigh*.7
 })
 const country=v=>/^[a-z]{2}(-[a-z]{2,3})?$/i.test(v)?String(v).toLowerCase():''
 const between=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max

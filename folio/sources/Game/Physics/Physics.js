@@ -272,7 +272,7 @@ export class Physics
         // It broke before: each further step of it fails too
         if(guard.isHalted)
             return false
-        this.world.timestep = this.game.ticker.deltaScaled
+        this.world.timestep = this.game.ticker.deltaPhysics
         this.reach.update()
 
         for(const physical of this.reach.movers)

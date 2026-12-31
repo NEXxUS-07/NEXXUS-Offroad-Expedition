@@ -13,7 +13,7 @@ function drawCars(){
  const show=()=>{
  const n=Object.keys(content.cars?.[name]||{}).length
  mark.textContent=n?n+(n>1?' values changed':' value changed'):'As built'
- warning.textContent=get('topLow')>=get('topHigh')*.7?'The crawler gears are too fast for this top speed. Lower "'+limits.topLow.title+'" or raise "'+limits.topHigh.title+'".':get('low')<=get('high')*1.5?'4L must pull much harder than 4H. Raise "'+limits.low.title+'" or lower "'+limits.high.title+'".':''
+ warning.textContent=get('topLow')>=get('topHigh')*.7?'The crawler gears are too fast for this top speed. Lower "'+limits.topLow.title+'" or raise "'+limits.topHigh.title+'".':''
  warning.hidden=!warning.textContent
  for(const update of rows)update()
  }
@@ -38,8 +38,10 @@ function drawCars(){
 // What stops publishing, or an empty text
 function carTrouble(){
  for(const [name,car] of Object.entries(content.cars||{})){
+ // A value of an older version that no car has any more
+ for(const key of Object.keys(car))if(!carSheet.limits[key])delete car[key]
  const all={...carSheet.cars[name]?.values,...car}
- if(!(all.topLow<all.topHigh*.7&&all.low>all.high*1.5))return carSheet.cars[name]?.title+': the gears don\'t fit together. Open the car to see why.'
+ if(!(all.topLow<all.topHigh*.7))return carSheet.cars[name]?.title+': the gears don\'t fit together. Open the car to see why.'
  }
  return ''
 }

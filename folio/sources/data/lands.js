@@ -23,4 +23,14 @@ export const getJapanDistance = (x, z) => Math.max(0, - getJapanDepth(x, z), - 4
 export const STRAIT = { from: [ 145, 656, 31 ], lip: [ 145, 666, 33.1 ], to: [ 145, 745, 22.72 ] }
 // On it, or on the few metres between it and the trail of Red Rock
 export const isOnStrait = (x, z) => Math.abs(x - STRAIT.from[0]) < 4.5 && z > STRAIT.from[1] - 4 && z < STRAIT.to[1] + 6
+// The place of the trail of Red Rock where it begins
+export const getEntry = (points) => { let best = 0; points.forEach(([ x, z ], i) => { if(Math.hypot(x - STRAIT.from[0], z - STRAIT.from[1]) < Math.hypot(points[best][0] - STRAIT.from[0], points[best][1] - STRAIT.from[1])) best = i }); return best }
+// Metres to the end of it where one comes from: that of Red Rock or, for whoever goes there, that of Japan
+export const getEntryDistance = (to, x, z) => Math.hypot(x - STRAIT.from[0], z - (to === 'japan' ? STRAIT.from[1] : STRAIT.to[1]))
+/**
+ * How fast a car on the bridge may go towards a land that is not there yet, in metres per second: it comes to a soft stop on the deck, while the
+ * land behind it is still there. Less than 0 pushes it back
+ */
+export const GATES = { japan: 727, redrock: 670 }
+export const getGateSpeed = (to, z) => { const left = to === 'japan' ? GATES.japan - z : z - GATES.redrock; return left > 0 ? Math.min(Math.sqrt(left * 7), left * 2) : Math.max(- 1, left) }
 export const getStraitDistance = (x, z) => Math.hypot(x - STRAIT.from[0], z - (STRAIT.from[1] + STRAIT.to[1]) / 2)

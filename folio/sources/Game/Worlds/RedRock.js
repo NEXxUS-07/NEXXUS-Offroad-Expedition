@@ -63,24 +63,6 @@ export default class RedRock extends Land
         return smooth(SEA + 1.5, SEA + 0.7, y)
     }
 
-    // The sea far outside
-    getSea()
-    {
-        this.dark ??= uniform(0)
-        const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), { fog, noises } = this.game
-        material.outputNode = Fn(() =>
-        {
-            const p = positionWorld.xz, cloud = texture(noises.perlin, p.mul(0.05).add(time.mul(0.012))).r, wave = sin(p.x.mul(2.1).add(p.y.mul(1.3)).add(cloud.mul(14)).add(time.mul(1.4))).mul(0.5).add(0.5)
-            const colour = mix(color('#123f5c'), color('#3f8ea3'), cloud.mul(0.25)).toVar()
-            colour.addAssign(wave.smoothstep(0.9, 1).mul(this.dark.mul(- 0.13).add(0.16)))
-            colour.mulAssign(this.dark.mul(- 0.62).add(1))
-            const flat = cameraPosition.sub(positionWorld).normalize().y.clamp(0, 1).oneMinus().pow(3)
-            colour.assign(mix(colour, fog.color.mul(1.05), flat.mul(0.7).add(0.06)))
-            return vec4(mix(colour, fog.color, fog.strength), 0.93)
-        })()
-        return material
-    }
-
     setWater()
     {
         const position = [], flow = [], index = []
@@ -93,11 +75,7 @@ export default class RedRock extends Land
         const mesh = new THREE.Mesh(finishWater(this, geometry), getRiverMaterial({ tones: [ [ 0.04, 0.17, 0.15 ], [ 0.3, 0.42, 0.3 ], [ 0.9, 0.95, 0.9 ] ], clear: 1.5 }))
         mesh.frustumCulled = false
         this.group.add(mesh)
-        // Goes with the eye
-        this.sea = new THREE.Mesh(new THREE.PlaneGeometry(470, 470).rotateX(- Math.PI / 2), this.getSea())
-        this.sea.position.y = this.game.water.surfaceElevation
-        this.sea.visible = false
-        this.game.scene.add(this.sea)
+        this.setSea()
         this.setSky()
     }
 
@@ -144,10 +122,8 @@ export default class RedRock extends Land
             return vec4(vec3(1, 0.66, 0.32).mul(away.smoothstep(0.17, 0.14).mul(0.95).add(away.oneMinus().clamp(0, 1).pow(2.4).mul(0.55))).mul(this.shown), 1)
         })()
         this.sun = new THREE.Mesh(new THREE.PlaneGeometry(92, 92), light)
-        this.sun.renderOrder = 1
-        this.sky.renderOrder = 2
         this.setStars()
-        this.game.scene.add(this.sky, this.sun, this.stars)
+        this.addFar(this.sky, this.stars, this.sun, this.sea)
         for(const mesh of [ this.sky, this.sun, this.stars ])
             mesh.visible = mesh.frustumCulled = false
     }
@@ -184,7 +160,6 @@ export default class RedRock extends Land
             return vec4(mix(vec3(0.7, 0.82, 1), vec3(1, 0.86, 0.68), look.w).mul(look.xy.length().smoothstep(1, 0.1)).mul(look.z).mul(blink).mul(this.dark), 1)
         })()
         this.stars = new THREE.Mesh(geometry, material)
-        this.stars.renderOrder = 1
     }
 
     setEnd()

@@ -226,6 +226,8 @@ export const alive = async () =>
         trail.hazards.rain = 0
         out.stands = Math.max(...items.map(({ point }) => field.get(point.x, point.z).lie))
         // A day of the herds, from far away and without the car: every state, on foot, and never on the trail
+        // Rested: how many had seen the car of the drives above depends on the images there were
+        animals.reset()
         const modes = {}, { points } = land, away = { x: 0, y: 0, z: 0 }
         let corridors = 0, nearTrail = Infinity, jump = 0
         for(const herd of animals.herds)

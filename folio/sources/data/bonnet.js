@@ -1,76 +1,72 @@
-import { clamp, lerp } from '../Game/utilities/maths.js'
+import { clamp } from '../Game/utilities/maths.js'
 
-/**
- * A bonnet as a hand moves it, in seconds: the latch lets go and it jumps up a little, it is lifted, and what holds it finds its place. The
- * way back is the same one from its other end, so it can turn round at any moment and nothing ever jumps. Without a picture: see World/Bay.js
- */
-export const POP = 0.045, POPPED = 0.2, LIFT = 0.5, UP = 2, HELD = 2.7      // Part of the angle, and the moments when each step is done
-const SOFT = 0.62                                                           // Of its speed, where the last piece falls
+export const TRIP = 0.72        // Seconds from shut to open, and back
+const SHORT = 0.4               // At least, where it turns round on the way
+const KICK = 0.3, PRESS = 0.3   // The spring of the latch at the start, the hand that presses it shut at the end. In parts of the angle for each trip
+const ROD = 0.78                // From this part of the angle on the rod finds its hole. Gas struts have none
 
 const smooth = (k) => k * k * (3 - 2 * k)
 
+// From one value to another with a speed at both ends, "k" from 0 to 1. Without speed it is smooth(). The camera goes the same way, see World/Hood.js
+export const glide = (k, from, to, start = 0, end = 0) => from + (to - from) * smooth(k) + k * (1 - k) * (start * (1 - k) - end * k)
+export const getGlideSpeed = (k, from, to, start = 0, end = 0) => 6 * k * (1 - k) * (to - from) + start * (1 - k) * (1 - 3 * k) - end * k * (2 - 3 * k)
+
+/**
+ * A bonnet as a hand moves it: one swing up or down. Only the time since it began counts, not the number of pictures, and who turns it round on
+ * the way takes its speed along, so nothing ever jumps or stops dead. Without a picture: see World/Bay.js
+ */
 export class Bonnet
 {
     constructor()
     {
-        this.time = 0
-        this.way = 0            // 1 up, - 1 down, 0 at rest
-        this.end = HELD
+        this.snap()
     }
 
-    get isShut() { return this.time === 0 && this.way <= 0 }
-    get isOpen() { return this.time === this.end && this.way >= 0 }
+    get isShut() { return this.angle === 0 && !this.swing }
+    get isOpen() { return this.angle === 1 && !this.swing }
+    // Of the swing it is in: 0 to 1
+    get progress() { return this.swing ? this.swing.time / this.swing.long : 1 }
+    // Of the rod on its way into the hole
+    get prop() { return smooth(clamp((this.angle - ROD) / (1 - ROD), 0, 1)) }
 
-    // 0 to 1 of its angle
-    get angle()
+    go(to)
     {
-        const { time } = this
-        return time < POPPED ? POP * (1 - (1 - time / POPPED) ** 2) : time < LIFT ? POP : lerp(POP, 1, smooth(clamp((time - LIFT) / (UP - LIFT), 0, 1)))
+        const { angle, swing } = this
+        if(swing ? swing.to === to : angle === to)
+            return false
+        const speed = swing ? getGlideSpeed(this.progress, swing.from, swing.to, swing.start, swing.end) / swing.long : 0
+        const long = Math.max(SHORT, TRIP * Math.sqrt(Math.abs(to - angle)))
+        this.swing = { from: angle, to, time: 0, long, start: speed * long + (angle === 0 ? KICK : 0), end: to ? 0 : - PRESS * long / TRIP }
+        return true
     }
 
-    // Of the rod on its way into the hole. Gas struts have none
-    get prop() { return smooth(clamp((this.time - UP) / (HELD - UP), 0, 1)) }
-
-    // "hasRod": one more thing to do before it stands, and before it comes down
-    open(hasRod = false)
-    {
-        this.end = hasRod ? HELD : UP
-        this.way = this.time < this.end ? 1 : 0
-    }
-
-    close()
-    {
-        this.way = this.time > 0 ? - 1 : 0
-    }
+    open() { return this.go(1) }
+    close() { return this.go(0) }
 
     // At once, for whoever takes the car away
     snap()
     {
-        this.time = this.way = 0
+        this.angle = 0
+        this.swing = null
     }
 
-    // Returns what happened: 'released', 'open', 'dropped' or 'latched'
-    step(delta, pace = 1)
+    // Returns what happened: 'released', 'open' or 'latched'
+    step(delta)
     {
-        const { time, way } = this
-        if(!way || !(delta > 0))
+        const { swing } = this
+        if(!swing || !(delta > 0))
             return null
+        const isFirst = swing.time === 0 && swing.from === 0
         // A picture that was late moves it no further than a hand would
-        const by = Math.min(delta, 0.1) * pace * (way < 0 && time > UP * 0.5 ? 1.15 : way < 0 && time > LIFT ? SOFT + 0.2 : 1)
-        this.time = clamp(time + way * by, 0, this.end)
-        if(way > 0 && time === 0)
-            return 'released'
-        if(way > 0 && this.time === this.end)
+        swing.time = Math.min(swing.time + Math.min(delta, 0.1), swing.long)
+        if(swing.time >= swing.long - 1e-9)
         {
-            this.way = 0
-            return 'open'
+            this.angle = swing.to
+            this.swing = null
+            return swing.to ? 'open' : 'latched'
         }
-        if(way < 0 && this.time === 0)
-        {
-            this.way = 0
-            return 'latched'
-        }
-        return way < 0 && time > LIFT && this.time <= LIFT ? 'dropped' : null
+        this.angle = clamp(glide(this.progress, swing.from, swing.to, swing.start, swing.end), 0, 1)
+        return isFirst ? 'released' : null
     }
 }
 

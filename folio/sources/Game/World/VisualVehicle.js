@@ -373,7 +373,7 @@ export class VisualVehicle
 
         // The springs give way when it lands, and the whole bike with the rider goes down a bit and comes back
         const feel = this.feel ??= { fall: 0, squash: 0, speed: 0, inAir: false, burst: 0 }
-        const fall = - physicalVehicle.velocity.y / this.game.ticker.deltaScaled
+        const fall = - physicalVehicle.velocity.y / this.game.ticker.deltaPhysics
         if(inAir)
             feel.fall = Math.max(fall, feel.fall * 0.98)
         else if(feel.inAir)
@@ -421,7 +421,7 @@ export class VisualVehicle
             boosting: this.game.player.boosting && this.game.player.accelerating > 0,
             braking: this.game.player.braking,
             inAir,
-            verticalSpeed: physicalVehicle.velocity.y / this.game.ticker.deltaScaled
+            verticalSpeed: physicalVehicle.velocity.y / this.game.ticker.deltaPhysics
         })
 
         // Rear wheel turns around the swingarm pivot

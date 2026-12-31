@@ -92,3 +92,32 @@ export const invited = async () =>
         throw error
     }
 }
+
+// The painted look is there on the way and gone at home: the sky, the flowers, the mist and the light on houses. Rocks at the falls stand clear of
+// the road, and the night darkens it
+export const look = async () =>
+{
+    const kit = await open({ hash: '' }), { run, problems } = kit
+    await kit.trail('japan', { stage: 6, seed: 7 })
+    const state = () => run(() =>
+    {
+        const land = game.worlds.getLand('japan'), { landmarks } = game.world
+        return { sky: land.dome.visible, flowers: land.flowers.mesh.visible, mist: land.mist.visible, houses: !!land.painted && landmarks?.items?.every(({ mesh }) => mesh.material === land.painted), tone: land.toned?.slice() }
+    })
+    await run(() => { test.hold(); game.world.trail.arrival.close(); test.go(3) })
+    const day = await state()
+    assert.ok(day.sky && day.flowers && day.mist && day.houses, JSON.stringify(day))
+    const near = await run(() => { const { plants: { fallRock }, points } = game.worlds.getLand('japan').spec.data; return { count: fallRock.length, best: Math.min(...fallRock.flatMap(([ x, z ]) => points.map(([ px, pz ]) => Math.hypot(px - x, pz - z)))) } })
+    assert.ok(near.count > 10 && near.best > 9, JSON.stringify(near))
+    // Dark: every colour is less, and blue is the strongest
+    await run(() => { game.world.trail.dusk = 1; test.go(0.5) })
+    const night = await state()
+    assert.ok(night.tone.every((value, i) => value < day.tone[i] * 0.7) && night.tone[2] > night.tone[0], JSON.stringify([ day.tone, night.tone ]))
+    await run(() => { game.world.trail.dusk = null; game.world.trail.leave.open(); document.querySelector('[data-leave="headquarters"]').click() })
+    await kit.page.waitForFunction(() => { test.go(0.1); return !game.world.trail.run && game.worlds.canMove && !game.overlay.mesh.visible }, null, { timeout: 15000 })
+    const home = await state()
+    assert.ok(!home.sky && !home.flowers && !home.mist, JSON.stringify(home))
+    assert.deepEqual(problems, [])
+    kit.note = `${near.count} rocks, ${Math.round(near.best)} m from the road, tone ${night.tone.map(value => value.toFixed(2)).join(' ')} by night`
+    return kit
+}

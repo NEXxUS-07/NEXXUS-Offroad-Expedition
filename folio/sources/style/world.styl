@@ -249,6 +249,10 @@
         opacity 0
 
 // Nothing of the island on the screen
+// A land that did not load asks also those who drive
+html.is-on-trail .world.is-asking
+    display block
+
 html.is-in-world:not(.is-on-trail) .minimap
     opacity 0
     visibility hidden
