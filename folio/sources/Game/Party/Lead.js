@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu'
 import { clamp } from '../utilities/maths.js'
 
+const GUESS = 0.22                              // Seconds a rider goes on when the next position is missing
 const MOST = 0.26                               // Seconds: more would be guessing
-const up = new THREE.Vector3(0, 1, 0), way = new THREE.Vector3(), turn = new THREE.Quaternion()
+const up = new THREE.Vector3(0, 1, 0), way = new THREE.Vector3(), turn = new THREE.Quaternion(), seen = new THREE.Vector3(), turned = new THREE.Quaternion()
 
 /**
  * Put somewhere else, back at a checkpoint: nobody drives that fast. It is there at once. Seen as a drive its solid car would shoot
@@ -100,4 +101,52 @@ export class Lead
         goal.add(this.offset)
         facing.premultiply(turn.setFromAxisAngle(up, this.spin * lead * 0.8))
     }
+}
+
+/**
+ * Where a rider is seen at "now", in seconds: a little behind the news, on the even line through them, and led on to where it is by now
+ */
+export const follow = (rider, now, delta, travel = 0.03) =>
+{
+    const { samples, position, quaternion } = rider
+    const time = now - rider.late
+    let index = samples.length - 1
+    while(index > 0 && samples[index].time > time)
+        index--
+    const a = samples[index], b = samples[index + 1], before = samples[index - 1], goal = seen, turn = turned
+    if(!b)
+    {
+        // The next one is missing: a moment further the same way
+        goal.copy(a.position)
+        turn.copy(a.quaternion)
+        const past = before ? a.time - before.time : 0
+        if(past > 0.01 && past < 2 && !isJump(before, a))
+            goal.addScaledVector(way.subVectors(a.position, before.position), clamp(time - a.time, 0, GUESS) / past)
+    }
+    else if(isJump(a, b, before))
+    {
+        goal.copy(b.position)
+        turn.copy(b.quaternion)
+    }
+    else
+    {
+        // A curve through the positions: straight pieces would shake at every corner
+        const span = b.time - a.time, k = clamp((time - a.time) / span, 0, 1), k2 = k * k, k3 = k2 * k, after = samples[index + 2]
+        const from = before && a.time - before.time < span * 3 && !isJump(before, a) ? before : a, to = after && after.time - b.time < span * 3 && !isJump(b, after, a) ? after : b
+        const start = span / (b.time - from.time), end = span / (to.time - a.time)
+        for(const axis of [ 'x', 'y', 'z' ])
+        {
+            const p = a.position[axis], q = b.position[axis]
+            goal[axis] = p * (2 * k3 - 3 * k2 + 1) + q * (3 * k2 - 2 * k3) + (q - from.position[axis]) * start * (k3 - 2 * k2 + k) + (to.position[axis] - p) * end * (k3 - k2)
+        }
+        turn.slerpQuaternions(a.quaternion, b.quaternion, k)
+    }
+    // Cars are heavy enough to know where they are by now. A bike in the air is not
+    if(rider.isTruck)
+        (rider.lead ??= new Lead()).apply(goal, turn, rider.late + travel, delta)
+    else
+        rider.lead?.reset()
+    const ease = position.distanceTo(goal) > 6 ? 1 : 1 - Math.exp(- delta * (rider.isTruck ? 45 : 28))
+    position.lerp(goal, ease)
+    quaternion.slerp(turn, ease)
 }

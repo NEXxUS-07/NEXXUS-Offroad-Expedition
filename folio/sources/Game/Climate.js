@@ -3,6 +3,7 @@ import { Color } from 'three/webgpu'
 import { Game } from './Game.js'
 import { lerp } from './utilities/maths.js'
 import { homeSky } from './HomeSky.js'
+import { personal } from './Personal.js'
 
 const STORAGE_KEY = 'ride-weather'
 
@@ -46,7 +47,7 @@ export class Climate
         this.flash = 0
         this.forced = null
         this.sky = null
-        this.isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches
+        this.isCalm = personal.isCalm
         this.game.climate = this
         for(const button of this.game.domElement.querySelectorAll('[data-story]'))
             button.addEventListener('click', async () => { button.blur(); this.game.menu.close(); (await import('./Story.js')).Story.open() })
@@ -141,6 +142,8 @@ export class Climate
     applyLocal(name, value)
     {
         const { local } = this
+        // The front over a map, see World/Fronts.js
+        value = this.front?.getValue(name, value) ?? value
         if(local?.rain && LOCAL.rain[name] !== undefined)
             return lerp(value, LOCAL.rain[name], local.rain)
         if(local?.wind && LOCAL.wind[name] !== undefined)
@@ -154,6 +157,7 @@ export class Climate
         const { worlds, plane } = this.game
         if(worlds?.current)
             return
+        this.front?.applyFog({ near, far })
         const high = plane?.isActive ? 0.35 : 1
         const wet = Math.max(this.amounts.rain * 0.4, this.amounts.thunder * 0.9, this.local?.rain ?? 0, this.home.shown * (this.home.weather?.isFog ? 0.95 : (this.home.weather?.wet ?? 0) * 0.8)) * high
         if(this.home.shown > 0 && this.home.weather?.isFog)
@@ -217,7 +221,12 @@ export class Climate
         for(const button of domElement.querySelectorAll('[data-party], [data-games]'))
             button.addEventListener('click', () => { this.endHint() })
         for(const button of domElement.querySelectorAll('[data-games]'))
-            button.addEventListener('click', () => { button.blur(); open(button.dataset.games || null) })
+        {
+            // On its way before the button is let go
+            for(const type of [ 'pointerenter', 'pointerdown', 'focus' ])
+                button.addEventListener(type, () => { import('./GamesPanel.js').catch(() => {}) }, { once: true, passive: true })
+            button.addEventListener('click', () => { const isKey = button.matches(':focus-visible'); isKey || button.blur(); open(button.dataset.games || null) })
+        }
     }
 
     endHint()

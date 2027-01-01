@@ -4,6 +4,8 @@ import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { getBend } from '../World/Bend.js'
 import { GRASS } from '../World/Wild.js'
 
+const STRIDE = 4            // Metres between two looks at whether any can grow
+
 /**
  * Grass around the rider in the Amazon and the Safari, the same blades as on the island (World/Grass.js).
  * "land" has in each corner of the ground: height, metres to the river, how steep. "trail" the metres to the trail / 8
@@ -56,11 +58,34 @@ export class JungleGrass
         this.mesh.receiveShadow = true
         this.mesh.visible = false
         game.scene.add(this.mesh)
+        this.field = { land: land.image.data, rows, half, step, origin: world.origin, shore: shore[0], isRound: !!from }
+    }
+
+    // Whether a blade can stand anywhere around this place: the rule of the shader above, without its clouds and its trail. In the dunes of the
+    // Safari none does, and all of them would be worked out for nothing
+    canGrow(x, z)
+    {
+        const { land, rows, half, step, origin, shore, isRound } = this.field, { fromHalfFloat: read } = THREE.DataUtils, reach = Math.ceil((this.grass.size / 2 + STRIDE) / step)
+        const a = Math.round((origin.x - x + half) / step), b = Math.round((origin.z - z + half) / step)
+        for(let j = Math.max(0, b - reach); j <= Math.min(rows - 1, b + reach); j++)
+            for(let i = Math.max(0, a - reach); i <= Math.min(rows - 1, a + reach); i++)
+            {
+                const k = (j * rows + i) * 4
+                if(read(land[k]) > 3.9 && read(land[k + 1]) > shore && read(land[k + 2]) < 1.3 && (isRound || read(land[k + 3]) > 0.35))
+                    return true
+            }
+        return false
     }
 
     show(isShown)
     {
-        this.mesh.visible = isShown
+        if(isShown)
+        {
+            const { x, y: z } = this.grass.center.value, { place } = this
+            if(!place || Math.abs(place.x - x) > STRIDE || Math.abs(place.z - z) > STRIDE || place.size !== this.grass.size)
+                this.place = { x, z, size: this.grass.size, isGreen: this.canGrow(x, z) }
+        }
+        this.mesh.visible = isShown && this.place.isGreen
         this.mesh.geometry = this.grass.geometry      // Another one after the window changed
     }
 }

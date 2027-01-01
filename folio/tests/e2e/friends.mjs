@@ -22,6 +22,13 @@ export const load = async ({ context, site, problems, trip = 0, shake = 0, loss 
         prototype.send = function(data)
         {
             const isLoose = this.maxRetransmits === 0
+            // No network at all for a while: what may get lost is lost, the rest waits
+            if(window.isCut)
+            {
+                if(!isLoose)
+                    setTimeout(() => { this.readyState === 'open' && this.send(data) }, 200)
+                return
+            }
             if(isLoose && Math.random() < loss)
                 return
             if(!trip && !loss)
@@ -34,6 +41,8 @@ export const load = async ({ context, site, problems, trip = 0, shake = 0, loss 
             // Some come twice
             isLoose && Math.random() < loss && setTimeout(go, at - now + 40)
         }
+        const { fetch } = window
+        window.fetch = (...all) => window.isCut ? Promise.reject(new TypeError('Failed to fetch')) : fetch(...all)
     }, { trip, shake, loss, isSlow })
     await page.goto(`${site.address}/#skip-webgl`)
     // The rest of the island is prepared in small steps for a visitor who drives. Nobody does here: at once, as in kit.mjs
@@ -505,6 +514,47 @@ export const reach = async () =>
     })
     assert.ok(alone.pushed === 0 && alone.lines === 0 && alone.isFree && alone.fast < 3 && alone.state === 'running', JSON.stringify(alone))
     notes.push('gone under tension: no push, free')
+    kit.note = notes.join(', ')
+    return kit
+}
+
+/**
+ * The network of one of them is gone for a while and comes back, and then for good. Nobody is there twice, nobody leaps back, both are told
+ */
+export const outage = async () =>
+{
+    const site = await serve({ hasRooms: true }), browser = await launch(), problems = [], kit = { problems, browser: { close: async () => { await browser.close(); site.stop() } } }
+    const open = async () => { const context = await browser.newContext({ viewport: { width: 480, height: 300 }, serviceWorkers: 'block' }); await trace(context); return load({ context, site, problems }) }
+    const [ A, B ] = await Promise.all([ open(), open() ]), pages = [ A, B ]
+    await join(B, await join(A))
+    await Promise.all(pages.map(page => page.waitForFunction(() => [ ...game.party.link.peers.values() ].some(peer => peer.isOpen))))
+    const id = await B.evaluate(() => game.party.link.me.id), look = () => A.evaluate((id) => { const { party } = game, rider = party.riders.get(id); return { riders: party.riders.size, isAway: !!rider?.isAway, isKnown: !!rider?.isKnown, off: rider ? Math.hypot(rider.position.x - 6, rider.position.z - 4) : null, isRunning: party.isOn } }, id)
+    const put = (x, z) => B.evaluate(([ x, z ]) => { const { position } = game.player; game.physicalVehicle.moveTo({ x, y: Math.max(0, game.terrain.getHeight(x, z)) + 1, z }, 0); return position.toArray() }, [ x, z ])
+    await put(20, 4)
+    await A.waitForFunction(id => game.party.riders.get(id)?.isKnown, id)
+    const notes = []
+    for(const seconds of [ 2, 6 ])
+    {
+        await B.evaluate(() => { window.isCut = true })
+        await put(6, 4)
+        await A.waitForTimeout(seconds * 1000)
+        const during = await look()
+        assert.ok(during.isRunning && during.riders === 1, JSON.stringify(during))
+        // A short one is not worth a word, a longer one is told
+        assert.equal(during.isAway, seconds > 4.5, `${seconds} s: ${JSON.stringify(during)}`)
+        const since = Date.now()
+        await B.evaluate(() => { window.isCut = false })
+        await A.waitForFunction((id) => { const rider = game.party.riders.get(id); return rider?.isKnown && !rider.isAway && Math.hypot(rider.position.x - 6, rider.position.z - 4) < 1 }, id, { timeout: 15000 })
+        const after = await look()
+        assert.equal(after.riders, 1)
+        notes.push(`${seconds} s: back after ${((Date.now() - since) / 1000).toFixed(1)} s`)
+        await put(20, 4)
+        await A.waitForTimeout(800)
+    }
+    // For good: gone from the world, and it can be told from someone who stands still
+    await B.context().close()
+    await A.waitForFunction(() => ![ ...game.party.riders.values() ].some(rider => rider.isKnown && !rider.isAway), null, { timeout: 30000 })
+    assert.ok(await A.evaluate(() => { const { position: p } = game.player; return game.party.isOn && Number.isFinite(p.x + p.y + p.z) }))
     kit.note = notes.join(', ')
     return kit
 }

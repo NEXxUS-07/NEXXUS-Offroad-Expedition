@@ -41,6 +41,10 @@ export class Pointer
                 return
 
             this.mode = Pointer.MODE_MOUSE
+
+            // Let go where the page didn't hear of it, over a menu of the browser or outside the window
+            if(_event.buttons === 0)
+                this.upcomingDown = false
             
             this.upcoming.x = _event.clientX
             this.upcoming.y = _event.clientY

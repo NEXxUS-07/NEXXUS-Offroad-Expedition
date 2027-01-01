@@ -1,6 +1,8 @@
+import { isMenuOfGame } from './browserMenu.js'
 import { Events } from '../Events.js'
 import { Game } from '../Game.js'
 import { Gamepad } from './Gamepad.js'
+import { MenuPad } from './MenuPad.js'
 import { Pointer } from './Pointer.js'
 import Keyboard from './Keyboard.js'
 import { InteractiveButtons } from './InteractiveButtons.js'
@@ -85,16 +87,22 @@ export class Inputs
     setGamepad()
     {
         this.gamepad = new Gamepad()
+        this.menuPad = new MenuPad(this)
 
         this.gamepad.events.on('down', (key) =>
         {
             this.updateMode(Inputs.MODE_GAMEPAD)
+            // In the main menu the cross goes from one to the next, and the sticks and triggers still drive
+            const card = this.game.welcome?.card, way = { up: - 1, left: - 1, down: 1, right: 1 }[key.name]
+            if(way && card?.isMenu && card.isFree)
+                return card.step(way)
+            if(this.menuPad.press(key.name))
+                return
             this.start(`Gamepad.${key.name}`, key.value)
         })
 
         this.gamepad.events.on('up', (key) =>
         {
-            this.updateMode(Inputs.MODE_GAMEPAD)
             this.end(`Gamepad.${key.name}`)
         })
 
@@ -105,7 +113,8 @@ export class Inputs
 
         this.gamepad.events.on('change', (key) =>
         {
-            this.updateMode(Inputs.MODE_GAMEPAD)
+            // A trigger that rests a little off its end is not somebody who plays with it
+            key.pressed && this.updateMode(Inputs.MODE_GAMEPAD)
             this.change(`Gamepad.${key.name}`, key.value)
         })
 
@@ -119,13 +128,8 @@ export class Inputs
     {
         this.pointer = new Pointer(this.game.canvasElement)
 
-        // A long press on a button opens no menu of the browser. Text that can be selected, links and fields keep theirs
-        addEventListener('contextmenu', (event) =>
-        {
-            const { target } = event
-            if(!this.pointer.source.isMouse(event) && target instanceof Element && !target.closest('a, input, textarea, [contenteditable]') && getComputedStyle(target).userSelect === 'none')
-                event.preventDefault()
-        })
+        // A long press or a right click on the game opens no menu of the browser. Text that can be selected, links and fields keep theirs
+        addEventListener('contextmenu', (event) => { isMenuOfGame(event) && event.preventDefault() })
 
         this.pointer.events.on('down', () =>
         {
@@ -291,7 +295,8 @@ export class Inputs
 
                 if(typeof value === 'number')
                 {
-                    if(action.value !== value)
+                    // Only from who holds it: a trigger that trembles at rest takes nothing away from a key
+                    if(action.activeKeys.has(key) && action.value !== value)
                         hasChanged = true
                 }
                 else if(typeof value === 'object')

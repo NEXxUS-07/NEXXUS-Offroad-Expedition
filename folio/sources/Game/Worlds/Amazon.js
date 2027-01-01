@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Land, SEA, smooth } from './Land.js'
 import { AmazonAnimals } from './AmazonAnimals.js'
+import { Horizon } from './Horizon.js'
 import { jungle } from './jungle.js'
 import { ball, box, part, tube } from '../World/Props.js'
 import { daylight } from '../World/Wild.js'
@@ -23,13 +24,14 @@ export default class Amazon extends Land
     constructor(worlds, item)
     {
         const small = [ 'fern', 'bush', 'heliconia', 'mushroom', 'lily', 'roots', 'leaves' ], solid = [ 'kapok', 'hut', 'boulder', 'jungle', 'acai' ]
-        super(worlds, item, { origin: [ 120, - 3.3, 0 ], rows: 561, half: 420, chunks: 16, files: { heights: 'amazon/heights.bin?cb=3', trail: 'amazon/trail.png?cb=3' }, data, soils: SOILS, props: jungle, small, solid, sunk: [ 'kapok', 'jungle' ], colours: COLOURS, grass: { from: 246 } },
+        super(worlds, item, { origin: [ 120, - 3.3, 0 ], rows: 561, half: 420, chunks: 16, files: { heights: 'amazon/heights.bin?cb=4', trail: 'amazon/trail.png?cb=3' }, data, soils: SOILS, props: jungle, small, solid, sunk: [ 'kapok', 'jungle' ], colours: COLOURS, grass: { from: 246 } },
             { fog: { a: '#d9e2c8', b: '#a9bfae', near: 20, far: 128 }, light: { strength: 1, ...daylight } })
     }
 
     setAnimals()
     {
         this.animals = new AmazonAnimals(this)
+        this.extras.push(...this.horizon.meshes)
     }
 
     // 1 on the sand next to the island and at the sea outside
@@ -69,7 +71,9 @@ export default class Amazon extends Land
         const isIn = ([ x, z ]) => river.some(([ rx, rz ]) => Math.hypot(x - rx, z - rz) < 6.4)
         const stones = [ ...plants.boulder.filter(isIn).map(([ x, z ]) => [ x, z, 1.3 ]), ...plants.stone.filter(isIn).map(([ x, z ]) => [ x, z, 0.6 ]) ]
         finishWater(this, geometry, { stones, getWay: (i) => ways[i] })
-        this.group.add(new THREE.Mesh(geometry, getRiverMaterial({ tones: [ [ 0.075, 0.085, 0.045 ], [ 0.27, 0.2, 0.1 ], [ 0.86, 0.84, 0.76 ] ] })))
+        this.horizon = new Horizon('amazon')
+        this.addFar(...this.horizon.meshes)
+        this.group.add(new THREE.Mesh(geometry, getRiverMaterial({ tones: [ [ 0.17, 0.1, 0.045 ], [ 0.36, 0.235, 0.115 ], [ 0.88, 0.8, 0.67 ] ], clear: 4.2, silt: 0.9 })))
     }
 
     // The end of the trail: a stepped pyramid with a door of gold, columns and torches
@@ -111,6 +115,19 @@ export default class Amazon extends Land
             c.font = '700 78px "Amatic SC", sans-serif'
             c.fillText('3.29 km to the lost temple', w * 0.65, h / 2 + 4)
         }, { position: [ place.x - Math.cos(angle) * 0.2, place.y, place.z + Math.sin(angle) * 0.2 ], rotation: [ 0, angle - Math.PI / 2, 0 ] })
+    }
+
+    show(isShown)
+    {
+        super.show(isShown)
+        isShown || this.horizon.hide()
+    }
+
+    update(delta)
+    {
+        super.update(delta)
+        const { plane, world: { trail, biomes } } = this.game
+        this.horizon.update(delta, this.mood > 0.05 && !plane.isShown ? this.mood * (1 - (trail?.dark ?? 0)) : 0, biomes.fronts.sky)
     }
 
     updateFires(eye)

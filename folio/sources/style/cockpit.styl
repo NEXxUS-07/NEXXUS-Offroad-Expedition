@@ -813,8 +813,9 @@ html.is-mode-touch .cockpit
             top calc(262px + env(safe-area-inset-top))
 
 // While a point is chosen, nothing else is in the way
-html.is-mode-touch.is-picking-winch .car-kit
-    visibility hidden
+html.is-mode-touch.is-picking-winch
+    .car-kit, .trail .tools, .trail .quest
+        visibility hidden
 
 @media (orientation: portrait)
     html.is-mode-touch .trail .warn,
@@ -1386,13 +1387,23 @@ html.is-mode-touch .cockpit
         gap 6px
         padding 7px 9px
 
+    // Two by two, each as large as a thumb
+    .line-out .reel
+        grid-template-columns 1fr 1fr
+        gap 6px
+
+        button
+            min-width 0
+            height 44px
+            font-size 12px
+
 html.is-mode-touch:has(.cockpit.is-picking) .trail .panel,
 html.is-mode-touch:has(.cockpit.is-out) .trail .panel
     visibility hidden
 
 html.is-mode-touch:has(.crew .board:not([hidden])) .cockpit
     .ask, .line-out
-        left calc(224px + env(safe-area-inset-left))
+        left calc(318px + env(safe-area-inset-left))
 
 // The radio, with a small red dot on its edge for the next station
 .radio
@@ -1446,7 +1457,7 @@ html.is-mode-touch:has(.crew .board:not([hidden])) .cockpit
 // the switches, the left hand has the slider alone
 // The lever stands on its own: the panel around it has no box that could cut it off, wherever it is moved
 html.is-mode-touch .cockpit .cluster
-    --u 1.2px
+    --u calc(1.2px * var(--touch, 1))
     display contents
     pointer-events none
 
@@ -1457,7 +1468,7 @@ html.is-mode-touch .cockpit .cluster
         position absolute
         z-index 1
         right calc(12px + env(safe-area-inset-right))
-        bottom calc(144px + env(safe-area-inset-bottom))
+        bottom calc(8px + 136px * var(--touch, 1) + env(safe-area-inset-bottom))
         width max-content
         height auto
         margin 0
@@ -1465,10 +1476,6 @@ html.is-mode-touch .cockpit .cluster
         background none
         box-shadow none
         pointer-events auto
-
-        @media (max-height: 350px)
-            --u 1px
-            bottom calc(118px + env(safe-area-inset-bottom))
 
         @media (orientation: portrait)
             bottom calc(20vh + 142px + env(safe-area-inset-bottom))
@@ -1481,53 +1488,85 @@ html.is-mode-touch .cockpit .cluster
             font-size u(16)
 
 html.is-mode-touch .trail .tools
-    right calc(176px + env(safe-area-inset-right))
-    bottom calc(116px + env(safe-area-inset-bottom))
+    right calc(16px + 160px * var(--touch, 1) + env(safe-area-inset-right))
+    bottom calc(12px + 104px * var(--touch, 1) + env(safe-area-inset-bottom))
     gap 6px
 
     button
         width 44px
         height 44px
 
-    @media (max-height: 350px)
-        right calc(150px + env(safe-area-inset-right))
-        bottom calc(94px + env(safe-area-inset-bottom))
-
     @media (orientation: portrait)
         flex-direction column
         right calc(176px + env(safe-area-inset-right))
         bottom calc(20vh + 142px + env(safe-area-inset-bottom))
 
+// Inputs/Layout.js says where the row is and how many are in it. The others are above it when the drawer is open
 html.is-mode-touch .car-kit
-    left calc(50% + 12px)
-    bottom calc(12px + env(safe-area-inset-bottom))
-    flex-wrap wrap
+    pointer-events none
+    left var(--row-x, 50%)
+    bottom var(--row-y, 12px)
+    flex-wrap wrap-reverse
     justify-content center
     gap 6px
-    width 302px
+    width var(--row-wide, 144px)
 
-    button
-        width 38px
-        height 38px
+    .radio
+        display contents
+
+    button, .radio .station
+        position relative
+        top auto
+        right auto
+        width 44px
+        height 44px
+
+    .radio .station
+        background #181818b3
+        color var(--text)
+
+        &[hidden]
+            display none
+
+        &::before
+            content none
 
     .is-engine
         position relative
         right auto
         bottom auto
 
+    .more
+        order 1
+
+    .is-tucked
+        display none
+        order 2
+
+    &.is-open
+        z-index 6
+
+        .is-tucked
+            display grid
+
     svg
-        width 20px
-        height 20px
+        width 22px
+        height 22px
 
-    // Two rows between the slider and the brake
-    @media (max-width: 830px)
-        left calc(50% + 6px)
-        width 126px
-        grid-template-columns repeat(3, 38px)
+    // Something in there is worth a look
+    &:has(.is-tucked.is-ready):not(.is-open) .more
+        color #ff8500
+        animation trail-needed 0.8s ease-in-out infinite
 
-    @media (orientation: portrait)
-        left 50%
-        width 258px
+.car-kit .more,
+.station svg
+    display none
+
+html.is-mode-touch .car-kit.is-folded .more
+    display grid
+
+html.is-mode-touch .station svg
+    display block
 
 // In the cabin of a phone the button of the camera looks at the switches, and the row leaves the dials and the slider free
 .car-kit .look
@@ -1539,24 +1578,6 @@ html.is-in-cabin.is-mode-touch .car-kit
 
     [data-kit=view] .look
         display block
-
-    @media (max-width: 830px) and (min-aspect-ratio: 1/1)
-        left auto
-        right calc(248px + env(safe-area-inset-right))
-        bottom calc(6px + env(safe-area-inset-bottom))
-        width 302px
-        grid-template-columns repeat(7, 38px)
-        transform none
-
-// The pedals are on the left here
-html.is-left-handed.is-in-cabin.is-mode-touch .car-kit
-    @media (max-width: 830px) and (min-aspect-ratio: 1/1)
-        right auto
-        left calc(212px + env(safe-area-inset-left))
-        bottom calc(2px + env(safe-area-inset-bottom))
-
-    @media (min-width: 691px) and (max-width: 830px) and (min-aspect-ratio: 1/1)
-        left calc(228px + env(safe-area-inset-left))
 
 // While it does: the real lever and switches are there instead
 html.is-glancing.is-mode-touch
@@ -2173,3 +2194,52 @@ html.is-mode-touch
     .brake-sign,
     .car-kit [data-kit=brake]
         display none
+
+// Inputs/Layout.js reads there what the notch takes
+.safe-probe
+    position absolute
+    width 0
+    height 0
+    visibility hidden
+    pointer-events none
+    padding env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
+
+html.is-mode-touch .cockpit
+    .points .end
+        display none
+
+    .ask
+        width 236px
+        box-sizing border-box
+        white-space normal
+
+        // Four in one row: it ends well above the thumb that steers
+        .steps
+            display contents
+
+        > div
+            grid-column 1 / -1
+
+        button
+            height 44px
+            min-width 0
+            min-height 44px
+            padding 0 2px
+            font-size 12px
+
+    &.is-picking .ask
+        display grid
+        grid-template-columns repeat(4, 1fr)
+        align-items stretch
+
+        button
+            padding 0 1px
+            letter-spacing 0
+
+html:not(.is-mode-touch) .cockpit .ask .steps
+    display none
+
+// A tree in reach can be behind a pedal on the screen: the thumb on the pedal drives
+html.is-mode-touch:has(.cockpit.is-picking)
+    .ride-buttons, .ride-slider
+        z-index 3

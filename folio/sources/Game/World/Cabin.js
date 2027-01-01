@@ -10,6 +10,7 @@ import { CabinSounds } from './CabinSounds.js'
 import { CabinScreen } from './CabinScreen.js'
 import { GearPad } from './GearPad.js'
 import { CabinTouch } from './CabinTouch.js'
+import { Boarding, DOOR, PLACES, WAIT } from '../../data/boarding.js'
 import { getDragged, getFov, getGears, getGlance, getLamps, getLean, getLook, getNeedle, getReached, getRun, getWeather, STEERING, Wipers } from '../../data/cabin.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { inside } from './Cars.js'
@@ -58,6 +59,7 @@ export class Cabin
         this.glance = { isOn: false, amount: 0, rest: 0 }          // At the switches, on a phone: they are behind the pedals otherwise
         this.vectors = { side: new THREE.Vector3(), speed: new THREE.Vector3(), eye: new THREE.Vector3() }
         this.turns = { base: new THREE.Quaternion(), look: new THREE.Quaternion(), euler: new THREE.Euler(0, 0, 0, 'YXZ'), inverse: new THREE.Quaternion(), matrix: new THREE.Matrix4() }
+        this.boarding = new Boarding()              // In the garage, see updateGarage()
         this.board = { amount: 0, from: { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 0 }, to: { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 0 } }
         this.touch = new CabinTouch(this)
         this.sounds = new CabinSounds(this)
@@ -399,7 +401,7 @@ export class Cabin
      */
     prepare(delta)
     {
-        const { name, isOn } = this.truck, { quality, physicalVehicle } = this.game, kind = quality.isMobile ? '-low' : ''
+        const { name, isOn } = this.truck, { physicalVehicle } = this.game
         if(name !== this.early.name)
             this.early = { name, rest: 0, calm: 0, isSent: false, isDone: false }
         const { early } = this
@@ -409,8 +411,8 @@ export class Cabin
         if(!early.isSent && early.rest > 2.5)
         {
             early.isSent = true
-            for(const file of [ `${name}.glb`, `${name}.webp`, `${name}-light${kind}.webp`, ...this.surfaces ? [] : [ `grain${kind}.webp` ] ])
-                fetch(`vehicle/interior/${file}?cb=${VERSION}`, { priority: 'low' }).then(answer => answer.arrayBuffer()).catch((error) =>
+            for(const file of this.getFiles(name).filter(file => !/hand|glove/.test(file)))
+                fetch(file, { priority: 'low' }).then(answer => answer.arrayBuffer()).catch((error) =>
                 {
                     early.isSent = false
                     early.rest = - 20
@@ -443,6 +445,18 @@ export class Cabin
             }
             setTimeout(step, 120)
         }).catch((error) => { early.failed = `${name}: ${error?.message ?? error?.type ?? error}` })          // The button asks again, and says so when it fails
+    }
+
+    // In the garage: now, not after a while
+    hurry(name)
+    {
+        this.early = { name, rest: 5, calm: 1, isSent: true, isDone: !!this.kept.get(name + (this.game.quality.isMobile ? '-low' : ''))?.isDrawn }
+    }
+
+    getFiles(name)
+    {
+        const kind = this.game.quality.isMobile ? '-low' : ''
+        return [ `${name}.glb`, `${name}.webp`, `${name}-light${kind}.webp`, ...this.surfaces ? [] : [ `grain${kind}.webp` ], ...this.glove ? [] : [ `hand${kind}.glb`, `glove${kind}.ktx`, `glove-relief${kind}.ktx` ] ].map(file => `vehicle/interior/${file}?cb=${VERSION}`)
     }
 
     // The one in use stays, and the one that is on its way in
@@ -1058,7 +1072,7 @@ export class Cabin
     get canShow()
     {
         const { view, party, studio, plane } = this.game, { chase } = view
-        return this.isWanted && !!this.item && this.item.name === this.truck.name && this.truck.group.visible && chase.active && chase.amount === 1 && !(this.kit.cockpit.isPicking && this.kit.cockpit.isRear) && !chase.isDrone && !chase.film && !party?.watch.isOn && view.mode === view.constructor.MODE_DEFAULT && !(view.cinematic.progress > 0) && !(studio?.progress > 0) && !(plane?.progress > 0)
+        return this.isWanted && !!this.item && this.item.name === this.truck.name && this.truck.group.visible && chase.active && chase.amount === 1 && !(this.kit.cockpit.isPicking && this.kit.cockpit.isRear) && !chase.isDrone && !chase.film && !party?.watch.isOn && view.mode === view.constructor.MODE_DEFAULT && !(view.cinematic.progress > 0) && (!(studio?.progress > 0) || this.isInGarage) && !(plane?.progress > 0)
     }
 
     /**
@@ -1066,6 +1080,13 @@ export class Cabin
      */
     update(delta)
     {
+        if(this.isInGarage)
+        {
+            if(!this.updateGarage(delta))
+                return
+            return this.updateSeat(delta)
+        }
+        this.boarding.snap(0)
         if(!this.isWanted)
         {
             this.turn++
@@ -1086,6 +1107,11 @@ export class Cabin
             return this.canShow || this.getOut(delta)
         }
         this.show(true)
+        this.updateSeat(delta)
+    }
+
+    updateSeat(delta)
+    {
         this.updateParts(delta)
         this.updateDash()
         this.updateWeather(delta)
@@ -1097,6 +1123,69 @@ export class Cabin
         this.mirrors.update(delta)
         this.sounds.work(delta)
         this.isFresh = false
+    }
+
+    // The car stands there to be looked at, and it is not looked at from below
+    get isInGarage()
+    {
+        const { inspection, studio } = this.game
+        return !!inspection?.isOn && studio.mode === 'inspect' && inspection.seat !== 'underbody' && this.kit.isOn
+    }
+
+    /**
+     * There the camera of Studio.js goes on all the time, and the head leaves it and comes back to it on one way, with one speed: it sets off with
+     * the button, also when the cabin is not there yet, and turns round wherever it is. True when one sits
+     */
+    updateGarage(delta)
+    {
+        const { boarding, board, isWanted } = this, isHere = this.item?.name === this.truck.name
+        if(!isWanted)
+        {
+            this.turn++
+            this.asked = null
+            this.prepare(delta)
+        }
+        else
+            isHere || this.ask(this.truck.name)
+        const isReady = isWanted && isHere && this.canShow, to = isWanted ? isReady ? 1 : WAIT : 0
+        this.isCalm = this.game.view.chase.reduced
+        this.isCalm ? boarding.snap(isWanted && !isReady ? 0 : to) : boarding.go(to)
+        boarding.step(delta)
+        board.isIn = false
+        if(boarding.isAway)
+        {
+            this.show(false)
+            board.amount = 0
+            this.getOut(delta)
+            return false
+        }
+        this.keep(board.from)
+        // Whoever takes the car away now finds the head where it is
+        board.amount = 1
+        if(isReady && boarding.share >= DOOR)
+        {
+            this.show(true)
+            return true
+        }
+        this.show(false)
+        this.aim(board.to)
+        this.blend(board.to, boarding.share)
+        this.keep(board.to)
+        this.setFade(boarding.share > DOOR - 0.22)
+        return false
+    }
+
+    // The seat, as the car stands
+    aim(pose)
+    {
+        const { item, truck, turns } = this, { vehicle = this.game.physicalVehicle } = this, turn = turns.inverse.copy(vehicle.quaternion).invert(), place = PLACES[truck.name], isHere = item?.name === truck.name
+        truck.body.updateWorldMatrix(true, false)
+        pose.position.fromArray(place.eye).applyMatrix4(truck.body.matrixWorld).sub(vehicle.position).applyQuaternion(turn)
+        // The head looks along x, a camera along -z
+        const down = isHere ? this.getDown() : (place.pitch - (this.game.view.chase.isSteady() ? 4 : 0)) * Math.PI / 180
+        truck.body.getWorldQuaternion(turns.base).multiply(turns.look.setFromEuler(turns.euler.set(0, - Math.PI / 2, 0))).multiply(turns.look.setFromEuler(turns.euler.set(down, 0, 0)))
+        pose.quaternion.copy(turn).multiply(turns.base)
+        pose.fov = getFov(place.wide, this.game.view.defaultCamera.aspect)
     }
 
     /**
@@ -1256,7 +1345,7 @@ export class Cabin
     updateWeather(delta)
     {
         const { trail, item, wipe, glass } = this, { weather } = this.game
-        const now = getWeather({ map: trail.run?.map ?? null, rain: Math.max(trail.hazards?.rain ?? 0, trail.run ? 0 : weather?.rain?.value ?? 0), isSnowing: this.isSnowing(), dirt: inside.dirt.value })
+        const now = getWeather({ map: trail.run?.map ?? null, rain: Math.max(trail.hazards?.rain ?? 0, weather?.rain?.value ?? 0), isSnowing: this.isSnowing(), dirt: inside.dirt.value })
         for(const name of [ 'rain', 'snow', 'mud', 'dust' ])
             glass[name].value += (now[name] - glass[name].value) * (this.isFresh ? 1 : 1 - Math.exp(- delta * 1.5))
         this.updateWindow(delta)
@@ -1318,7 +1407,9 @@ export class Cabin
         const { board } = this
         board.isIn = false
         this.keep(board.to)
-        if(board.amount < 1)
+        if(this.isInGarage)
+            this.boarding.share < 1 && this.blend(board.from, 1 - this.boarding.share)
+        else if(board.amount < 1)
         {
             board.amount = Math.min(1, board.amount + delta / BOARD.in)
             this.blend(board.from, 1 - board.amount * board.amount * (3 - 2 * board.amount))

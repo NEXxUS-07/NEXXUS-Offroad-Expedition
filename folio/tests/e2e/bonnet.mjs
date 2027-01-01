@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { calm as settle } from './standing.mjs'
 import { open } from './kit.mjs'
+import { PLACES, WAIT } from '../../sources/data/boarding.js'
 
 /**
  * The working bonnet in the garage of the headquarters: real buttons, keys and fingers, the clock of the game in the hands of the test. The car
@@ -39,9 +40,9 @@ export const bay = async (isPhone, ...cars) =>
         assert.ok(await run(() => game.inspection.hood.bay.bonnet.isOpen))
         await same('open')
 
-        // Three things to touch, large enough, inside of the screen and beside each other
+        // Three things to touch, and what folds the numbers away where there is little room, large enough, inside of the screen and beside each other
         const { width, height } = page.viewportSize(), list = await run(see)
-        assert.deepEqual(list.map(({ name }) => name).sort(), [ 'close', 'engine', 'shut' ], car)
+        assert.deepEqual(list.map(({ name }) => name).filter(name => name !== 'fold').sort(), [ 'close', 'engine', 'shut' ], car)
         for(const [ i, { name, box: [ left, top, right, bottom ] } ] of list.entries())
         {
             assert.ok(right - left >= 44 && bottom - top >= 44, `${name}: ${right - left} x ${bottom - top}`)
@@ -111,7 +112,7 @@ export const bay = async (isPhone, ...cars) =>
         await press('shut')
         await go(4.5)
         assert.deepEqual(await run(() => tell()), { phase: 'shut', inspection: 'parked', angle: 0, isWhole: true, hangs: false })
-        assert.deepEqual(await run(() => [ ...document.querySelectorAll('.inspection .row button') ].filter(button => button.checkVisibility()).map(({ dataset }) => dataset.inspect)), [ 'horn', 'radio', 'station', 'seat', 'under', 'bonnet' ])
+        assert.deepEqual(await run(() => [ ...document.querySelectorAll('.inspection .row button') ].filter(button => button.checkVisibility()).map(({ dataset }) => dataset.inspect)), [ 'bonnet', 'seat', 'tyres', 'under', 'paint', 'horn', 'radio', 'station' ])
         await same('shut')
     }
     // The way out with the bonnet up: it closes first. Then the car is free and starts
@@ -137,6 +138,8 @@ export const trouble = async () =>
         const { fetch } = bay
         let send = null
         bay.fetch = (name) => new Promise(resolve => { send = resolve }).then(() => fetch.call(bay, name))
+        // The garage asks for it as soon as the car stands there: another car, so nothing of it is here
+        await enter('s79')
         const late = hood.open()
         test.go(0.3)
         out.coming = tell()
@@ -148,6 +151,7 @@ export const trouble = async () =>
         bay.fetch = () => Promise.reject(new Error('no line'))
         await enter('runner')
         bay.kept && (bay.dispose(bay.kept), bay.kept = null)
+        await new Promise(resolve => setTimeout(resolve, 0))
         out.dead = [ await hood.open(), tell() ]
         bay.fetch = fetch
         // Sat down while it came
@@ -235,6 +239,9 @@ export const swing = async (isPhone) =>
                     // Metres a second from one picture to the next
                     now.jolt = Math.max(...steps.slice(1).map((step, i) => Math.abs(step - steps[i]))) * rate
                     now.whole = whole
+                    // Where a jump was, for whoever reads the failure
+                    if(now.step > 60)
+                        now.jump = { at: steps.indexOf(Math.max(...steps)), from: from.toArray(), to: way.at(- 1).toArray(), studio: [ game.studio.mode, game.studio.progress ], view: game.view.chase.carView, truck: game.world.trail.truck.name, car: { ...game.physicalVehicle.position } }
                     all.push(now)
                 }
             return all
@@ -324,8 +331,13 @@ export const quiet = async () =>
     await settle(run)
     const files = () => run(() => performance.getEntriesByType('resource').map(({ name }) => name).filter(name => /vehicle\/engine|sounds\/bonnet/.test(name)))
     assert.deepEqual(await files(), [], 'The landing loads nothing of it')
-    await run(() => enter('s70'))
-    assert.deepEqual(await files(), [], 'Neither does the garage')
+    // The garage gets the one car ready that stands in it, and nothing where the visitor saves data
+    await run(() => { Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true, addEventListener() {} } }); return enter('s70') })
+    await page.waitForTimeout(1500)
+    assert.deepEqual(await files(), [], 'Nothing in advance for who saves data')
+    await run(() => { Object.defineProperty(navigator, 'connection', { configurable: true, value: undefined }); return enter('s70') })
+    await page.waitForFunction(() => performance.getEntriesByType('resource').some(({ name }) => /vehicle\/engine\/s70/.test(name)), null, { timeout: 60000 })
+    assert.ok((await files()).every(name => /vehicle\/engine\/s70|sounds\/bonnet/.test(name)), `Only this car: ${await files()}`)
     // The picture sets itself to the machine (Quality.js, Load.js): it saves when it likes. The weather counts by itself too, rain that begins meanwhile is seen
     const kept = () => run(() => JSON.stringify(Object.entries(localStorage).filter(([ key ]) => !/time|visit|last|seen|^ride-graphics$|^ride-load$|^ride-places$|^ride-show$/i.test(key)).map(([ key, value ]) => key === 'achievements' ? [ key, Object.entries(JSON.parse(value)).filter(([ name ]) => !name.startsWith('weather')) ] : [ key, value ]).filter(([ key, value ]) => key !== 'achievements' || value.length).sort())), before = await kept()
 
@@ -349,7 +361,7 @@ export const quiet = async () =>
         await page.waitForTimeout(300)
         await go(0.3)
         const list = await run(see)
-        assert.deepEqual(list.map(({ name }) => name).sort(), [ 'close', 'engine', 'shut' ], `${width} x ${height}`)
+        assert.deepEqual(list.map(({ name }) => name).sort(), [ 'close', 'engine', 'fold', 'shut' ], `${width} x ${height}`)
         assert.ok(list.every(({ box: [ left, top, right, bottom ] }) => left >= 0 && top >= 0 && right <= width && bottom <= height), `${width} x ${height}: ${JSON.stringify(list)}`)
         assert.ok(await run(() => game.inspection.hood.bay.bonnet.isOpen && game.world.trail.kit.isRunning))
     }
@@ -367,5 +379,122 @@ export const quiet = async () =>
     assert.equal(await kept(), before, 'Nothing of it is kept')
     assert.deepEqual(problems, [])
     kit.note = `shake ${(usual * 1000).toFixed(2)} mrad, calm ${(calm * 1000).toFixed(2)}`
+    return kit
+}
+
+/**
+ * Seat and bonnet answer with the first picture, also when nothing of them is here yet, turn round on the way, and no picture on it is dark.
+ * The clock is that of the test: what a slow line or a slow computer needs for the files is not in these numbers
+ */
+export const quick = async (isPhone, ...cars) =>
+{
+    const kit = await begin(isPhone), { run, problems, page } = kit, notes = []
+    await run(() =>
+    {
+        const { bay } = game.inspection.hood, { cabin } = game.world.trail.kit, real = { bay: bay.fetch, cabin: cabin.fetch }
+        window.lines = []
+        // Nothing comes before the test lets it
+        window.cut = () => { for(const [ name, one ] of [ [ 'bay', bay ], [ 'cabin', cabin ] ]) one.fetch = (...all) => new Promise(resolve => { lines.push(resolve) }).then(() => real[name].apply(one, all)) }
+        window.mend = () => { bay.fetch = real.bay; cabin.fetch = real.cabin; for(const go of lines.splice(0)) go() }
+        window.forget = () => { clearTimeout(bay.timer); if(bay.kept) { bay.dispose(bay.kept); bay.kept = null } for(const [ key, item ] of [ ...cabin.kept ]) { item.group.removeFromParent(); cabin.kept.delete(key); cabin.dispose(item) } cabin.item = null; cabin.early = {} }
+        window.bright = () => { game.rendering.render(); const c = window.small ??= Object.assign(document.createElement('canvas'), { width: 32, height: 18 }), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(game.rendering.renderer.domElement, 0, 0, 32, 18); const { data } = x.getImageData(0, 0, 32, 18); let sum = 0; for(let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2]; return sum / data.length / 0.75 }
+        window.follow = (seconds, rate, each) => { const { camera } = game.view, way = [ camera.position.clone() ]; test.go(seconds, () => { way.push(camera.position.clone()); return each?.(way) }, rate); return way.slice(1).map((at, i) => at.distanceTo(way[i])) }
+    })
+    for(const car of cars)
+    {
+        const told = await run(async (car) =>
+        {
+            const { inspection } = game, { hood } = inspection, { cabin } = game.world.trail.kit, button = (name) => document.querySelector(`[data-inspect=${name}]`), out = {}
+            const soon = async (is) => { const end = performance.now() + 60000; while(!is() && performance.now() < end) { test.go(0.05); await new Promise(resolve => setTimeout(resolve, 10)) } return is() }
+            inspection.leave(); test.go(0.5); forget(); cut()
+            out.isIn = await enter(car)
+            // Until the camera of the garage itself has come to rest
+            test.go(4)
+            // Nothing is here: the camera sets off with the first picture and waits outside, over the closed bonnet and beside the door
+            button('bonnet').click()
+            const cold = follow(4, 60)
+            out.bonnet = { first: cold[0], ends: cold.at(- 1), phase: hood.phase, angle: hood.bay.bonnet.angle, busy: button('bonnet').getAttribute('aria-busy') }
+            // Another idea meanwhile: into the seat
+            button('seat').click()
+            const seat = follow(4, 60)
+            out.seat = { first: seat[0], ends: seat.at(- 1), share: cabin.boarding.share, isShown: cabin.isShown, phase: hood.phase }
+            button('seat').click()
+            test.go(1)
+            out.back = [ cabin.boarding.share, inspection.seat ]
+            button('bonnet').click()
+            test.go(0.2)
+            mend()
+            out.came = await soon(() => hood.isOn && hood.bay.bonnet.isOpen)
+            hood.shut()
+            out.shut = await soon(() => hood.isShut)
+            await cabin.load(car)
+            // Where the camera goes before the files say so is where they say it is
+            const { item } = cabin, eye = (cabin.item ?? await cabin.load(car)).eye, group = (cabin.item ?? item).group
+            group.updateMatrix()
+            out.eye = eye.bone.position.clone().applyMatrix4(group.matrix).toArray()
+            out.look = [ eye.pitch, eye.wide ]
+            const kept = await hood.bay.load(car)
+            out.engine = [ (kept.info.turns.crank.at[0] + kept.hinge.x) / 2 + 0.06, kept.hinge.y - 0.22 ]
+            // There and back at each rate, and turned round on the way
+            out.ways = []
+            for(const rate of [ 30, 60, 144 ])
+            {
+                test.go(1)
+                const count = { shown: 0 }
+                button('seat').click()
+                const steps = follow(1.2, rate, (way) => { if(!cabin.isShown) count.shown = way.length }), last = steps.findLastIndex(step => step * rate > 0.05)
+                button('seat').click()
+                const out_ = follow(1.2, rate), lastOut = out_.findLastIndex(step => step * rate > 0.05)
+                button('seat').click()
+                const half = follow(0.3, rate)
+                button('seat').click()
+                const turned = [ ...half, ...follow(1, rate) ]
+                out.ways.push({ rate, first: steps[0], shown: count.shown / rate, long: (last + 1) / rate, outFirst: out_[0], outLong: (lastOut + 1) / rate, most: Math.max(...steps, ...out_, ...turned) * rate, jolt: Math.max(...turned.slice(1).map((step, i) => Math.abs(step - turned[i]))) * rate, home: cabin.boarding.isAway })
+            }
+            // Twenty fast presses on both, then it obeys the last one
+            for(let i = 0; i < 20; i++) { button(i % 3 ? 'seat' : 'bonnet').click(); test.go(0.07); await new Promise(resolve => setTimeout(resolve, 0)) }
+            inspection.seat === 'interior' && inspection.look('interior')
+            hood.isShut || hood.shut()
+            await soon(() => hood.isShut)
+            test.go(1)
+            out.calm = [ inspection.seat, hood.phase, cabin.isShown, cabin.boarding.isAway, inspection.phase ]
+            // No dark picture on any of the ways
+            const light = []
+            for(const name of [ 'seat', 'seat' ]) { button(name).click(); for(let i = 0; i < 12; i++) { test.go(0.08); light.push(Math.round(bright())) } }
+            await hood.open()
+            for(let i = 0; i < 9; i++) { test.go(0.09); light.push(Math.round(bright())) }
+            hood.shut()
+            for(let i = 0; i < 9; i++) { test.go(0.09); light.push(Math.round(bright())) }
+            await soon(() => hood.isShut)
+            out.light = light
+            return out
+        }, car)
+        const say = (what) => `${car}: ${what} ${JSON.stringify(told)}`, near = (a, b, most) => a.every((value, i) => Math.abs(value - b[i]) < most)
+        assert.equal(told.isIn, true)
+        assert.ok(told.bonnet.first > 0.0005 && told.bonnet.phase === 'coming' && told.bonnet.angle === 0 && told.bonnet.busy === 'true' && told.bonnet.ends < 0.002, say('the bonnet answers'))
+        assert.ok(told.seat.first > 0.0005 && told.seat.share === WAIT && !told.seat.isShown && told.seat.phase === 'shut' && told.seat.ends < 0.01, say('the seat answers'))
+        assert.deepEqual(told.back, [ 0, null ], say('back from the door'))
+        assert.ok(told.came && told.shut, say('the files came'))
+        assert.ok(near(told.eye, PLACES[car].eye, 0.002) && near(told.look, [ PLACES[car].pitch, PLACES[car].wide ], 0.01) && near(told.engine, PLACES[car].engine, 0.002), say('the places'))
+        for(const way of told.ways)
+        {
+            assert.ok(way.first > 0.0001 && way.outFirst > 0.0001, say('the first picture'))
+            assert.ok(way.shown <= 0.7 && way.long >= 0.5 && way.long <= 0.8 && way.outLong >= 0.5 && way.outLong <= 0.8 && way.home, say('its time'))
+            assert.ok(way.most < 25 && way.jolt < (way.rate === 30 ? 8 : 4), say('without a jump'))
+        }
+        assert.deepEqual(told.calm, [ null, 'shut', false, true, 'parked' ], say('fast fingers'))
+        assert.ok(told.light.every(light => light > 25), say('a dark picture'))
+        notes.push(`${car} cabin after ${told.ways[1].shown.toFixed(2)} s, there after ${told.ways[1].long.toFixed(2)} s, back ${told.ways[1].outLong.toFixed(2)} s`)
+    }
+    // Ten visits leave no more behind than two
+    const counts = await run(async (cars) =>
+    {
+        const all = []
+        for(let i = 0; i < 10; i++) { await enter(cars[i % cars.length]); await game.inspection.hood.bay.load(cars[i % cars.length]); await game.world.trail.kit.cabin.load(cars[i % cars.length]); game.rendering.render(); all.push(game.rendering.renderer.info.memory.textures) }
+        return all
+    }, cars)
+    assert.ok(counts.at(- 1) <= counts[3] + 2, `pictures over ten visits: ${counts}`)
+    assert.deepEqual(problems, [])
+    kit.note = notes.join(', ')
     return kit
 }

@@ -30,9 +30,11 @@ export class Relief
         this.game = map.game
         this.camera = new THREE.PerspectiveCamera(FOV, 1, 5, 6000)
         this.turn = 0
+        this.shift = 0
         this.tilt = 0.72
         this.away = this.goal = NEAR
         this.most = 2400
+        this.aside = { x: 0, z: 0 }     // Metres from the rider to what is looked at
         this.reach = 1240       // Metres from the middle to the outer coast of Japan: all of it is shown
         this.above = 1.1
         this.sea = [ 0.09, 0.14, 0.2 ]
@@ -186,7 +188,7 @@ export class Relief
     setTrail()
     {
         const { trail } = this.game.world, { gl } = this, points = trail?.points, isHere = trail && (trail.run || this.game.worlds.current?.item.name === trail.map.name)
-        const name = isHere && points ? trail.map.name : null
+        const name = isHere && points && this.map.layers?.has('route') !== false ? trail.map.name : null
         if(name === this.trail)
             return
         this.trail = name
@@ -211,6 +213,19 @@ export class Relief
         this.isStill = false
     }
 
+    // The ground stays under the finger: "x" and "y" are parts of the window
+    pan(x, y)
+    {
+        const { aside, turn, game, canvas } = this, high = 2 * Math.tan(FOV * Math.PI / 360) * this.away, right = - x * high * canvas.clientWidth / (canvas.clientHeight || 1), ahead = y * high / Math.sin(Math.max(0.5, this.tilt))
+        aside.x += Math.cos(turn) * right - Math.sin(turn) * ahead
+        aside.z += - Math.sin(turn) * right - Math.cos(turn) * ahead
+        // Never out to the open sea
+        const { center } = game.terrain, { place } = game.view, px = place.x + aside.x - center.x, pz = place.z + aside.z - center.z, k = Math.min(1, this.reach / (Math.hypot(px, pz) || 1))
+        aside.x += px * (k - 1)
+        aside.z += pz * (k - 1)
+        this.isStill = false
+    }
+
     rotate(x, y)
     {
         this.turn -= x * 3.2
@@ -224,6 +239,7 @@ export class Relief
     setWide(isWide)
     {
         this.goal = isWide ? this.most : NEAR
+        this.aside = { x: 0, z: 0 }
         this.isStill = false
     }
 
@@ -237,25 +253,43 @@ export class Relief
         // How steep it looks down on all of it: more from the side where the window is wide
         const above = this.above = clamp(1.36 - (w / h - 1) * 0.42, 0.98, 1.36)
         const eye = new THREE.PerspectiveCamera(FOV, w / h, 1, 20000), point = new THREE.Vector3()
-        const isIn = (away) =>
+        // Highest and lowest of the shore in the window, and how far out it is, seen from "away" with the middle moved nearer by "shift"
+        const look = (away, shift) =>
         {
-            eye.position.set(0, Math.sin(above) * away, Math.cos(above) * away)
-            eye.lookAt(0, 0, 0)
+            eye.position.set(0, Math.sin(above) * away, shift + Math.cos(above) * away)
+            eye.lookAt(0, 0, shift)
             eye.updateMatrixWorld()
+            let top = - Infinity, low = Infinity, side = 0
             for(let i = 0; i < 24; i++)
             {
                 point.set(Math.cos(i * Math.PI / 12) * this.reach, 0, Math.sin(i * Math.PI / 12) * this.reach).project(eye)
-                if(point.z > 1 || Math.abs(point.x) > 0.97 || Math.abs(point.y) > 0.97)
-                    return false
+                if(point.z > 1)
+                    return null
+                top = Math.max(top, point.y)
+                low = Math.min(low, point.y)
+                side = Math.max(side, Math.abs(point.x))
             }
-            return true
+            return { top, low, side }
         }
+        // The near shore takes more of the window than the far one: as much room above as below
+        const getShift = (away) =>
+        {
+            let a = 0, b = this.reach * 0.6
+            for(let i = 0; i < 10; i++)
+            {
+                const middle = (a + b) / 2, seen = look(away, middle)
+                seen && seen.top < - seen.low ? a = middle : b = middle
+            }
+            return a
+        }
+        const isIn = (away) => { const seen = look(away, getShift(away)); return !!seen && seen.top <= 0.96 && seen.low >= - 0.96 && seen.side <= 0.96 }
         let from = 400, to = 9000
         while(to - from > 5)
         {
             const middle = (from + to) / 2
             isIn(middle) ? to = middle : from = middle
         }
+        this.shift = getShift(to)
         this.most = to
         this.goal = wasMost ? to : Math.min(this.goal, to)
         this.isStill = false
@@ -285,9 +319,9 @@ export class Relief
         this.setPicture(this.lands[1], this.map.texture.japan)
         this.setTrail()
         this.setFit()
-        const { x, z } = game.view.place, { center } = game.terrain, wide = smoothstep(this.away, this.most * 0.28, this.most * 0.85)
+        const x = game.view.place.x + this.aside.x, z = game.view.place.z + this.aside.z, { center } = game.terrain, wide = smoothstep(this.away, this.most * 0.28, this.most * 0.85)
         this.away += (this.goal - this.away) * (1 - Math.exp(- passed * 7))
-        const px = (x - center.x) * (1 - wide), pz = (z - center.z) * (1 - wide), py = this.getHeight(x, z) * (1 - wide)
+        const px = (x - center.x) * (1 - wide) + Math.sin(this.turn) * this.shift * wide, pz = (z - center.z) * (1 - wide) + Math.cos(this.turn) * this.shift * wide, py = this.getHeight(x, z) * (1 - wide)
         const key = [ px, pz, py, this.away, this.turn, this.tilt, canvas.clientWidth, this.trail ].map(value => typeof value === 'number' ? value.toFixed(2) : value).join()
         if(key === this.key && this.isStill)
             return false
@@ -333,7 +367,7 @@ export class Relief
         if(this.count)
         {
             bind(this.line)
-            for(const [ width, colour ] of [ [ 0.0085, [ 0.11, 0.09, 0.13 ] ], [ 0.0052, [ 1, 1, 1 ] ] ])
+            for(const [ width, colour ] of [ [ 0.0085, [ 0.11, 0.09, 0.13 ] ], [ 0.0052, [ 1, 0.42, 0 ] ] ])
             {
                 gl.uniform1f(this.at.wide, clamp(this.away * width, 1, width * 1200))
                 gl.uniform3f(this.at.paint, ...colour)

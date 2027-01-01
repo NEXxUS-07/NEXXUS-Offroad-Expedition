@@ -163,7 +163,7 @@ export class Flowers
         this.game.scene.add(this.mesh)
 
         this.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.mesh.count * 16), 16)
-        this.instanceMatrix.setUsage(THREE.StaticDrawUsage)
+        this.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
 
         // this.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.mesh.count * 3), 16)
         // this.instanceMatrix.setUsage(THREE.StaticDrawUsage)
@@ -177,6 +177,10 @@ export class Flowers
             _transformMatrix.toArray(this.instanceMatrix.array, i * 16)
             i++
         }
-        this.mesh.userData.places = this.instanceMatrix.array
+        const matrices = this.instanceMatrix.array.slice()
+        this.mesh.userData.places = matrices
+
+        // They stand on all maps. Only the ones in sight are worked out, like the bushes
+        this.game.culling.add([ { mesh: this.mesh, attribute: this.instanceMatrix } ], matrices, this.transformMatrices.map(matrix => matrix.getMaxScaleOnAxis() * 1.5))
     }
 }

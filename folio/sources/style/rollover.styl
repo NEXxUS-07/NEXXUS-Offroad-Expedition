@@ -1,0 +1,185 @@
+// A car that lies on its side or its roof: how it lies, and what its driver can do. In the look and the place of the box of the winch
+.rollover
+    position absolute
+    left calc(16px + env(safe-area-inset-left))
+    top calc(186px + env(safe-area-inset-top))
+    z-index 6
+    width 268px
+    box-sizing border-box
+    padding 9px 11px 11px
+    border-radius 14px
+    background #17191cd9
+    box-shadow inset 0 0 0 1px #bfc3c766
+    color #f4f1ec
+    font-family "Barlow Condensed", "Nunito", sans-serif
+    font-size 15px
+    line-height 1.15
+    text-shadow 0 1px 2px #000000b3
+    pointer-events auto
+
+    &[hidden]
+        display none
+
+    @media (max-height: 560px)
+        top calc(8px + env(safe-area-inset-top))
+
+    header
+        display flex
+        align-items baseline
+        justify-content space-between
+        gap 8px
+        white-space nowrap
+
+        b
+            font-size 17px
+            font-weight 700
+            letter-spacing 0.03em
+            text-transform uppercase
+            color #ff9a1f
+
+    dl
+        display grid
+        grid-template-columns repeat(3, 1fr)
+        gap 4px 8px
+        margin 6px 0
+
+        div
+            display flex
+            align-items baseline
+            justify-content space-between
+
+    dt
+        font-size 13px
+        color #c9c6c1
+        white-space nowrap
+
+    dd
+        margin 0
+        font-weight 700
+        font-size 16px
+        font-variant-numeric tabular-nums
+        white-space nowrap
+
+    .say
+        display flex
+        align-items center
+        justify-content space-between
+        gap 8px
+        margin-bottom 7px
+
+    p
+        flex 1
+        margin 0
+
+    .acts
+        display grid
+        grid-template-columns 1fr 1fr
+        gap 5px
+
+        :last-child
+            grid-column span 2
+
+    button
+        min-height 34px
+        padding 0 8px
+        border 0
+        border-radius 9px
+        background #ffffff1f
+        color #fff
+        font inherit
+        font-weight 600
+        letter-spacing 0.02em
+        cursor pointer
+        touch-action none
+        user-select none
+        -webkit-user-select none
+
+        &:disabled
+            opacity 0.4
+            cursor default
+
+        html:not(.is-mode-touch) &:hover:not(:disabled)
+            background #ffffff33
+
+        &:focus-visible
+            outline 2px solid #ff9a1f
+            outline-offset 2px
+
+        &.is-on,
+        &:active:not(:disabled)
+            background #ff9a1f
+            color #2a2523
+            text-shadow none
+
+    .last
+        background none
+        box-shadow inset 0 0 0 1px #ffffff55
+
+        &[hidden]
+            display none
+
+// This one has the same buttons as the box of the winch, and while an anchor is chosen neither is there
+html.is-rolled .cockpit .line-out
+    display none
+
+html.is-picking-winch .rollover
+    display none
+
+html:not(.is-mode-touch):has(.crew .board:not([hidden])) .rollover
+    left calc(300px + env(safe-area-inset-left))
+
+// On a phone at the top, between the map and the dials: how far it is to the end nobody asks now
+html.is-mode-touch .rollover
+    left calc(128px + env(safe-area-inset-left))
+    right calc(62px + env(safe-area-inset-right))
+    top calc(6px + env(safe-area-inset-top))
+    width auto
+    max-width 440px
+    margin 0 auto
+    padding 6px 10px 8px
+    border-radius 12px
+    font-size 13px
+
+    header b
+        font-size 15px
+
+    dl
+        grid-template-columns repeat(6, auto)
+        gap 6px
+        margin 3px 0
+
+        div
+            display block
+
+    dt
+        font-size 11px
+
+    dd
+        font-size 14px
+
+    .say
+        margin-bottom 4px
+
+    .acts
+        grid-template-columns repeat(5, minmax(0, 1fr))
+
+        :last-child
+            grid-column auto
+
+    button
+        min-height 44px
+        padding 0 4px
+        font-size 13px
+        line-height 1.05
+
+    .last
+        min-height 36px
+        padding 0 9px
+
+// Gears, lock and the task are of no use to a car on its roof, and the way out is in the menu
+html.is-mode-touch.is-rolled:not(.is-picking-winch)
+    .trail .way, .trail .strip, .trail .quest, .trail .gauges, .trail .flow .goal, .trail .close, .trail .panel, .trail .tools, .cockpit .cluster .shifter
+        visibility hidden
+
+html.is-mode-touch:has(.crew .board:not([hidden])) .rollover
+    display none

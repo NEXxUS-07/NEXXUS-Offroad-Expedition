@@ -412,8 +412,9 @@ crew-glass()
 // The winch and the time above, as small as the rest
 html.is-mode-touch
     .cockpit
+        // Low enough to end above the thumb that steers
         .ask
-            gap 10px
+            gap 6px
             padding 5px 6px 5px 11px
 
             b
@@ -528,3 +529,43 @@ html.is-mode-touch:has(.crew .board:not([hidden]))
     @media (max-height: 800px)
         height 138px
         width 69px
+
+// As large as a thumb: six tabs side by side, and whatever is pressed in the middle of a pull
+html.is-mode-touch .crew
+    .board
+        width 296px
+
+        nav
+            gap 3px
+            padding 6px 6px 0
+
+            button
+                min-width 44px
+                min-height 44px
+
+        .grid button,
+        .switch button,
+        .row button,
+        .switch.is-last button,
+        .wide
+            min-height 44px
+
+    .request button,
+    .lines .keys button
+        min-height 44px
+
+// The lowest phones: the four buttons say it themselves
+@media (max-height: 345px)
+    html.is-mode-touch .cockpit .ask p.on-touch
+        display none
+
+    html.is-mode-touch .cockpit.is-picking .ask
+        gap 4px
+        padding-top 3px
+
+        b
+            display block
+            line-height 1
+            font-size 10.5px
+            letter-spacing 0
+            white-space nowrap

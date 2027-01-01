@@ -1,3 +1,4 @@
+import { Saves } from './Saves.js'
 import * as THREE from 'three/webgpu'
 import achievementsData from '../data/achievements.js'
 import { Game } from './Game.js'
@@ -61,7 +62,7 @@ export class Achievements
             })
 
             const encodedData = JSON.stringify(data)
-            localStorage.setItem('achievements', encodedData)
+            Saves.keep('achievements', encodedData)
         }
 
         this.storage.get = () =>
@@ -140,7 +141,7 @@ export class Achievements
                     if(!localStorage.getItem('achievementsTimeEnd'))
                     {
                         this.globalProgress.timeEnd = this.game.player.timePlayed.all
-                        localStorage.setItem('achievementsTimeEnd', this.globalProgress.timeEnd)
+                        Saves.keep('achievementsTimeEnd', this.globalProgress.timeEnd)
                     }
 
                     this.globalProgress.timeElement.textContent = timeToReadableString(this.globalProgress.timeEnd - this.globalProgress.timeStart)
@@ -160,7 +161,7 @@ export class Achievements
 
             this.globalProgress.timeStart = this.game.player.timePlayed.all
             this.globalProgress.timeEnd = 0
-            localStorage.setItem('achievementsTimeStart', this.globalProgress.timeStart)
+            Saves.keep('achievementsTimeStart', this.globalProgress.timeStart)
             localStorage.removeItem('achievementsTimeEnd')
             
             this.globalProgress.element.classList.remove('is-achieved')
@@ -242,7 +243,7 @@ export class Achievements
                 this.events.trigger('rewardActiveChange', [ this.rewards.current ])
 
                 // Save
-                localStorage.setItem('achievementsReward', item.name)
+                Saves.keep('achievementsReward', item.name)
 
                 return true
             }

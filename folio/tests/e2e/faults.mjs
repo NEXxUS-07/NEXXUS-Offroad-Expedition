@@ -1,5 +1,6 @@
 // Things that break on purpose, on this computer only: files that don't come, numbers that are none, a graphics chip that gives up
 import assert from 'node:assert/strict'
+import { come } from './expedition.mjs'
 import { getFile, open } from './kit.mjs'
 
 export const cabins = async () =>
@@ -168,5 +169,37 @@ export const missing = async () =>
     }
     kit.problems.splice(0, Infinity, ...wrong.filter(text => !/404|No cabin for|Could not load|asset|missing:|decode|sound/i.test(text)))
     kit.note = `without the headquarters, sounds, storms, stones and cabins: ${notes.join(', ')}`
+    return kit
+}
+
+// A damaged save comes back from its copy, one without a copy is put aside, and a full storage is said and stops nothing
+export const saves = async () =>
+{
+    const kit = await open(), { page, run, problems } = kit
+    const look = () => run(() => ({ peak: game.world.trail.records.peak.best, coins: localStorage.getItem('ride-stunts'), aside: Object.keys(localStorage).filter(key => key.startsWith('ride-damaged-')).sort(), words: document.querySelector('.js-notifications')?.textContent ?? '' }))
+    await run(() => { game.world.trail.records.peak.best = 812; localStorage.setItem('ride-trail-2', JSON.stringify(game.world.trail.records)); localStorage.setItem('ride-stunts', '640') })
+    await come(kit)
+    assert.equal((await look()).peak, 812)
+    // The page writes its copy when it goes. Broken after that, as by a computer that went out
+    await run(() => { addEventListener('pagehide', () => { localStorage.setItem('ride-trail-2', '{"peak":{"be'); localStorage.setItem('ride-worlds', '{') }) })
+    await come(kit)
+    const back = await look()
+    assert.deepEqual([ back.peak, back.coins, back.aside ], [ 812, '640', [ 'ride-damaged-ride-trail-2', 'ride-damaged-ride-worlds' ] ], JSON.stringify(back))
+    assert.match(back.words, /damaged/)
+    // Not a byte left
+    const full = await run(async () =>
+    {
+        for(let size = 1 << 20; size >= 1; size = Math.floor(size / 2))
+            try { for(let i = 0; ; i++) localStorage.setItem(`fill-${size}-${i}`, 'x'.repeat(size)) } catch(error) {}
+        const { audio, ticker } = game, wasMuted = audio.mute.active, elapsed = ticker.elapsed
+        audio.mute.toggle?.() ?? (wasMuted ? audio.mute.deactivate() : audio.mute.activate())
+        await new Promise(resolve => setTimeout(resolve, 4500))
+        return { isMuteChanged: audio.mute.active !== wasMuted && document.documentElement.classList.contains('is-audio-muted') === audio.mute.active, isRunning: ticker.elapsed > elapsed + 1, coins: localStorage.getItem('ride-stunts') }
+    })
+    assert.deepEqual([ full.isMuteChanged, full.isRunning, full.coins ], [ true, true, '640' ])
+    // One message after the other
+    await page.waitForFunction(() => /No room to save/.test(document.querySelector('.js-notifications').textContent), null, { timeout: 40000 })
+    assert.deepEqual(problems, [])
+    kit.note = 'damaged, without a copy, full'
     return kit
 }

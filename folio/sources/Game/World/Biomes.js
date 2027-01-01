@@ -9,12 +9,14 @@ import { layout, ramps, signs } from '../../data/biomes.js'
 import peak from '../../data/trail.json'
 import { getPlaces, isCleared } from './Landmarks.js'
 import { props, buildProp, hasWood } from './Props.js'
+import { Fronts } from './Fronts.js'
+import { Horizon } from '../Worlds/Horizon.js'
 import { getIceMaterial } from './Surfaces.js'
 import { buildTree, whenTrees } from './WildTrees.js'
 import { getLeafMaterial, loadPictures, getRockMaterial } from './Wild.js'
 import { buildScan, getScanMaterial, getWoodMaterial, isScanned, whenScans } from './Scans.js'
 import { loadCars } from './Cars.js'
-import { remapClamp } from '../utilities/maths.js'
+import { clamp, remapClamp } from '../utilities/maths.js'
 import { getVariety, ROOM } from '../../data/variety.js'
 
 const up = new THREE.Vector3(0, 1, 0)
@@ -55,7 +57,30 @@ export class Biomes
         this.setDetail()
         this.loadOwnerItems()
 
+        this.fronts = new Fronts()
         this.game.ticker.events.on('tick', () => { this.update() }, 10)
+    }
+
+    // The great mountains behind the trail of the Peak: only for who drives there, and ready before he does
+    getFar(map)
+    {
+        if(map !== 'peak')
+            return []
+        if(!this.horizon)
+        {
+            this.horizon = new Horizon('peak')
+            const { children } = this.game.scene, { meshes } = this.horizon
+            this.game.scene.add(...meshes)
+            children.unshift(...children.splice(- meshes.length))
+            meshes.forEach((mesh, i) => { mesh.renderOrder = i - meshes.length })
+        }
+        return this.horizon.meshes
+    }
+
+    updateFar(delta)
+    {
+        const { fronts, horizon, game: { view, plane, world: { trail } } } = this
+        horizon?.update(delta, fronts.map === 'peak' && !plane?.isShown ? fronts.amount * view.chase.amount * (1 - (trail?.dark ?? 0)) : 0, fronts.sky, { low: - 14 - clamp(view.camera.position.y - 12, 0, 24) * 0.5 })
     }
 
     setSounds()
@@ -560,6 +585,7 @@ export class Biomes
         const player = this.game.player.position
         const delta = this.game.ticker.delta
         const elapsed = this.game.ticker.elapsed
+        this.updateFar(delta)
 
         for(const record of this.dynamics)
         {

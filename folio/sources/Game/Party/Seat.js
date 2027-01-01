@@ -5,6 +5,7 @@ const KEY = 'ride-seat', KEEP = 15 * 60 * 1000, BUSY = 5000
 // Stays the same after a reload
 const getTab = () =>
 {
+    // Without storage it throws: who asks knows what to do then
     let tab = sessionStorage.getItem('ride-tab')
     tab ?? sessionStorage.setItem('ride-tab', tab = Math.random().toString(36).slice(2, 10))
     return tab

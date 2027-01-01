@@ -1,14 +1,24 @@
 import './threejs-override.js'
 import { Game } from './Game/Game.js'
+import { Saves } from './Game/Saves.js'
+import { recover } from './Game/SettingsDraft.js'
 import consoleLog from './data/consoleLog.js'
+
+Saves.install()
+recover()
 
 // A new version came while the page was open: its parts have other names now. Loads the page again, instead of a button that does nothing
 addEventListener('vite:preloadError', () =>
 {
-    const last = Number(sessionStorage.getItem('ride-reloaded') ?? 0)
-    if(Date.now() - last < 60000)
-        return
-    sessionStorage.setItem('ride-reloaded', String(Date.now()))
+    // Without a memory of the last time it would never end
+    try
+    {
+        const last = Number(sessionStorage.getItem('ride-reloaded') ?? 0)
+        if(Date.now() - last < 60000)
+            return
+        sessionStorage.setItem('ride-reloaded', String(Date.now()))
+    }
+    catch(error) { return }
     location.reload()
 })
 

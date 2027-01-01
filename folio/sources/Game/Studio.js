@@ -27,6 +27,8 @@ export class Studio
         this.game = Game.getInstance()
         this.mode = null            // 'garage', 'offroad' (choice of a car), 'inspect' (see World/Inspection.js) or 'photo'
         this.progress = 0
+        this.from = 0
+        this.past = 0               // Seconds since it began to come or go
         this.theta = 0
         this.phi = 1.3
         this.radius = 6
@@ -211,7 +213,7 @@ export class Studio
     // As near as fingers and wheel may bring it
     get least()
     {
-        return this.mode === 'inspect' && this.game.inspection.hood.isOn ? 1 : 3.2
+        return this.mode === 'inspect' && this.game.inspection.hood.isClose ? 1 : 3.2
     }
 
     get isRoom()
@@ -301,7 +303,7 @@ export class Studio
         this.element.dataset.mode = mode
         this.element.classList.add('is-visible')
         this.from = this.progress
-        this.start = performance.now()
+        this.past = 0
     }
 
     close(isBack = true)
@@ -327,7 +329,7 @@ export class Studio
         this.mode = null
         this.game.screens.update()
         this.from = this.progress
-        this.start = performance.now()
+        this.past = 0
         view.speedLines.mesh.visible = true
         for(const item of this.game.interactivePoints.items)
             item.group.visible = true
@@ -345,7 +347,7 @@ export class Studio
     ease()
     {
         this.from = this.progress
-        this.start = performance.now()
+        this.past = 0
     }
 
     // Called by View, once its own camera is placed
@@ -355,12 +357,15 @@ export class Studio
             return
         const { view, terrain, water, player, ticker } = this.game
         const { chase } = view
-        const k = chase.reduced ? 1 : clamp((performance.now() - this.start) / 700, 0, 1)
-        this.progress = lerp(this.from, this.mode && !(this.mode === 'inspect' && this.game.inspection.seat) ? 1 : 0, k * k * (3 - 2 * k))
+        // By images, not by the clock: when a file held the page up, the camera goes on from where it was and does not jump
+        this.past += Math.min(ticker.real, 0.1)
+        const k = chase.reduced ? 1 : clamp(this.past / 0.7, 0, 1)
+        this.progress = lerp(this.from, this.mode && !(this.mode === 'inspect' && this.game.inspection.seat === 'underbody') ? 1 : 0, k * k * (3 - 2 * k))
         // Noon leaves the sides of the bike in the shade
         if(this.mode)
             this.lamp = this.isRoom ? 1 : 0.4
-        this.game.materials.bikeLamp.value = this.progress * this.lamp
+        // Into the seat Cabin.js takes the camera from here, and there it has its own light
+        this.game.materials.bikeLamp.value = this.progress * this.lamp * (1 - (this.game.world.trail?.kit.cabin.boarding.share ?? 0))
         if(this.progress === 0)
             return
 
@@ -380,17 +385,20 @@ export class Studio
         if(this.mode === 'inspect' && !isGuided)
         {
             // Around the whole car, not into it and not away from it
-            this.game.inspection.hood.isOn ? this.game.inspection.hood.limit(this) : Object.assign(this, { radius: clamp(this.radius, 4.6, 10), phi: clamp(this.phi, 0.35, 1.52) })
+            this.game.inspection.hood.isClose ? this.game.inspection.hood.limit(this) : this.game.inspection.isAtWheel ? Object.assign(this, { radius: clamp(this.radius, 1.9, 4.2), phi: clamp(this.phi, 0.7, 1.5) }) : Object.assign(this, { radius: clamp(this.radius, 4.6, 10), phi: clamp(this.phi, 0.35, 1.52) })
         }
         const { theta, phi } = this.eased
         const isPortrait = camera.aspect < 1
         const radius = this.eased.radius * (isPortrait ? 1.5 : 1)
-        const aside = this.mode === 'garage' ? radius * (isPortrait ? 0.16 : 0.2) : 0
+        const aside = this.mode === 'garage' ? radius * (isPortrait ? 0.16 : 0.2) : !isPortrait && innerHeight >= 520 && (this.mode === 'offroad' || this.mode === 'inspect') ? radius * 0.13 : 0
         this.target.copy(this.showroom.isOn ? this.showroom.position : player.position)
         this.target.y += (this.showroom.isOn ? 0.2 : 0.35) + this.lift
         // Closer and closer to the engine, as one leans over it
         if(this.mode === 'inspect')
+        {
+            this.game.inspection.approach(this.target)
             this.game.inspection.hood.approach(this.target)
+        }
         this.offset.setFromSphericalCoords(radius, phi, theta)
         const { showroom } = this
         const room = showroom.isOn ? 1 : (this.mode === 'inspect' ? this.game.inspection : chase).getRoom(this.target, this.offset, radius)

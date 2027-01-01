@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, color, Fn, mix, positionWorld, sin, texture, time, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { Fn, sin, uv, vec3, vec4 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Land, SEA, smooth } from './Land.js'
 import { SafariAnimals } from './SafariAnimals.js'
+import { Horizon } from './Horizon.js'
 import { Errands } from './Errands.js'
 import { OldCaves } from './OldCaves.js'
 import { Tunnels } from './Tunnels.js'
@@ -40,7 +41,7 @@ export default class Safari extends Land
     setAnimals()
     {
         this.animals = new SafariAnimals(this)
-        this.extras.push(this.sky, this.sun, this.balloon, this.sea)
+        this.extras.push(...this.horizon.meshes, this.sun, this.balloon, this.sea)
     }
 
     // 1 at the sea outside
@@ -78,32 +79,11 @@ export default class Safari extends Land
         this.setSky()
     }
 
-    // Far mountains, the sun low above them, and a balloon. They go with the eye, so nobody ever gets there
+    // The sky, far mountains, the sun low above them, and a balloon. They go with the eye, so nobody ever gets there
     setSky()
     {
-        const { fog } = this.game, count = 96, position = [], fade = [], index = []
-        for(let i = 0; i <= count; i++)
-        {
-            const a = i / count * Math.PI * 2, wave = (k, p) => Math.sin(a * k + p) * 0.5 + 0.5
-            // One with a flat top, like the great mountain of the plains
-            const table = Math.min(1, Math.max(0, 1.35 - Math.abs(a - 2.2) * 3.1)) * 30
-            const high = Math.max(5 + wave(3, 1) * 9 + wave(7, 2) * 6 + wave(17, 4) * 3, table + wave(23, 1) * 1.6)
-            for(const y of [ - 22, high ])
-            {
-                position.push(Math.cos(a) * 184, y, Math.sin(a) * 184)
-                fade.push(y > 0 ? 1 : 0)
-            }
-            if(i < count)
-                index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3)
-        }
-        const geometry = new THREE.BufferGeometry()
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-        geometry.setAttribute('fade', new THREE.Float32BufferAttribute(fade, 1))
-        geometry.setIndex(index)
-        this.shown = uniform(0)
-        const far = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false })
-        far.outputNode = Fn(() => vec4(mix(fog.color, color('#8a4a4e'), attribute('fade', 'float').mul(0.34)), this.shown))()
-        this.sky = new THREE.Mesh(geometry, far)
+        this.horizon = new Horizon('safari')
+        this.shown = this.horizon.shown
         const light = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
         light.outputNode = Fn(() =>
         {
@@ -125,8 +105,8 @@ export default class Safari extends Land
         }
         this.balloon = new THREE.Mesh(withTint(mergeGeometries([ cloth, box(1.3, 0.9, 1.3, '#8a5a35', [ 0, - 1.6, 0 ]), box(1.45, 0.14, 1.45, '#5d3a22', [ 0, - 1.1, 0 ]), ...[ - 1, 1 ].flatMap(x => [ - 1, 1 ].map(z => tube(0.03, 0.03, 2.1, 4, '#3a2a1e', [ x * 0.75, - 0.1, z * 0.75 ], [ z * 0.13, 0, - x * 0.13 ]))) ])), this.material)
         this.game.scene.add(this.balloon)
-        this.addFar(this.sky, this.sun, this.sea)
-        for(const mesh of [ this.sky, this.sun, this.balloon ])
+        this.addFar(this.horizon.dome, this.sun, this.horizon.ridges, this.sea)
+        for(const mesh of [ this.sun, this.balloon ])
         {
             mesh.visible = false
             mesh.frustumCulled = mesh === this.balloon
@@ -166,7 +146,7 @@ export default class Safari extends Land
     {
         super.show(isShown)
         if(!isShown)
-            this.sky.visible = this.sun.visible = this.balloon.visible = this.sea.visible = false
+            this.horizon.hide(), this.sun.visible = this.balloon.visible = this.sea.visible = false
     }
 
     update(delta)
@@ -177,7 +157,8 @@ export default class Safari extends Land
         this.errands.update(delta)
         const { view: { camera, place: eye }, plane, ticker, lighting, terrain } = this.game
         const isIn = this.mood > 0.05 && !plane.isShown
-        this.sky.visible = this.sun.visible = isIn
+        this.sun.visible = isIn
+        this.horizon.update(delta, isIn ? this.mood * (1 - (this.game.world.trail?.dark ?? 0)) * (1 - this.tunnels.cover) : 0, this.game.world.biomes.fronts.sky, { low: - 6, most: 45 })
         this.balloon.visible = !plane.isShown
         // Out there is Red Rock, but only for whoever may drive over: else the water goes on into the mist. Not twice, Red Rock has its own
         this.sea.visible = !plane.isShown && Math.hypot(eye.x - 120, eye.z) > 440 && !this.game.worlds.getLand('redrock')?.isShown
@@ -187,9 +168,7 @@ export default class Safari extends Land
         if(isIn)
         {
             const { x, y, z } = camera.position, way = lighting.directionUniform.value, flat = Math.hypot(way.x, way.z) || 1
-            this.shown.value = this.mood * (1 - (this.game.world.trail?.dark ?? 0)) * (1 - this.tunnels.cover)
-            this.sky.position.set(x, clamp(y, 0, 45) - 6, z)
-            this.sun.position.set(x + way.x / flat * 180, this.sky.position.y + 34, z + way.z / flat * 180)
+            this.sun.position.set(x + way.x / flat * 180, this.horizon.ridges.position.y + 34, z + way.z / flat * 180)
             this.sun.lookAt(camera.position)
         }
         // Always one somewhere ahead

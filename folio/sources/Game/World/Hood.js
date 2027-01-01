@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
-import { getFault, getGlideSpeed, glide } from '../../data/bonnet.js'
+import { getFault, getGlideSpeed, glide, TRIP } from '../../data/bonnet.js'
 import { clamp } from '../utilities/maths.js'
 
 const VIEW = { theta: 0.16, phi: 0.62, radius: 2.1 }       // Over the grille and a little to one side
@@ -20,7 +20,8 @@ export class Hood
         this.phase = 'shut'
         this.willLeave = false
         this.closeness = 0
-        this.trip = null
+        this.trip = null            // Of the camera. "isOwn": with a time of its own, not that of the bonnet
+        this.before = null
         this.turn = 0
         this.held = new Set()
         this.middle = new THREE.Vector3()
@@ -31,6 +32,8 @@ export class Hood
     get bay() { return this.truck.bay }
     get isOn() { return this.phase === 'up' }
     get isShut() { return this.phase === 'shut' }
+    // The camera is over the engine, or on its way there
+    get isClose() { return this.isOn || this.phase === 'coming' && !!this.before }
 
     setInputs()
     {
@@ -95,35 +98,48 @@ export class Hood
         const turn = ++this.turn, { name } = truck
         let item = null
         this.setSounds()
-        try { item = await bay.load(name) }
-        catch(error) { this.game.core.errors.add('engine bay', error) }
+        // What is not there yet keeps the bonnet shut, but nobody waits for an answer: one leans over it already
+        if(bay.kept?.name !== name)
+        {
+            this.keep()
+            this.travel({ theta: this.front + VIEW.theta, phi: VIEW.phi, radius: VIEW.radius, lift: 0, closeness: 1 }, true)
+        }
+        try { item = await bay.load(name, true) }
+        catch(error) { turn === this.turn && this.game.core.errors.add('engine bay', error) }
         // Somebody left, sat down or changed the car while it came
         if(turn !== this.turn)
             return false
         if(!item || !inspection.isOn || inspection.seat || truck.name !== name)
         {
-            this.phase = 'shut'
-            this.show()
+            this.cancel()
             item || inspection.tell('The bonnet is stuck. Try again')
             return false
         }
         this.phase = 'up'
         bay.attach(item)
-        const { studio, inputs, physicalVehicle: vehicle } = this.game
-        this.before = { theta: studio.theta, phi: studio.phi, radius: studio.radius, lift: studio.lift }
-        this.front = Math.atan2(vehicle.forward.x, vehicle.forward.z)
+        const { inputs } = this.game, isThere = !!this.before
+        isThere || this.keep()
         inputs.filters.delete('inspect')
         inputs.filters.add('bay')
-        this.lift()
+        this.lift(isThere)
         inspection.buttons.engine.focus({ preventScroll: true, focusVisible: false })
         return true
     }
 
-    lift()
+    // Where the camera goes back to
+    keep()
+    {
+        const { studio, physicalVehicle: vehicle } = this.game
+        // Still on its way back from the last time
+        this.before = this.trip?.isOwn ? { theta: this.trip.to.theta, phi: this.trip.to.phi, radius: this.trip.to.radius, lift: this.trip.to.lift } : { theta: studio.theta, phi: studio.phi, radius: studio.radius, lift: studio.lift }
+        this.front = Math.atan2(vehicle.forward.x, vehicle.forward.z)
+    }
+
+    lift(isThere = false)
     {
         this.isClosing = false
         this.bay.bonnet.open()
-        this.travel({ theta: this.front + VIEW.theta, phi: VIEW.phi, radius: VIEW.radius, lift: 0, closeness: 1 })
+        isThere || this.travel({ theta: this.front + VIEW.theta, phi: VIEW.phi, radius: VIEW.radius, lift: 0, closeness: 1 })
         this.show()
     }
 
@@ -142,14 +158,14 @@ export class Hood
     }
 
     // The camera goes with the bonnet: both start, turn round and arrive together
-    travel(to)
+    travel(to, isOwn = false)
     {
-        const { studio } = this.game, { trip } = this, from = { ...studio.eased, lift: studio.lift, closeness: this.closeness }, start = {}, { long } = this.bay.bonnet.swing ?? { long: 1 }
+        const { studio } = this.game, { trip } = this, from = { ...studio.eased, lift: studio.lift, closeness: this.closeness }, start = {}, long = isOwn ? TRIP : this.bay.bonnet.swing?.long ?? 1
         // Always the short way round
         to.theta += Math.round((from.theta - to.theta) / (Math.PI * 2)) * Math.PI * 2
         for(const name in to)
             start[name] = trip ? getGlideSpeed(trip.k, trip.from[name], trip.to[name], trip.start[name]) * long / trip.long : 0
-        this.trip = { from, to, start, long, k: 0 }
+        this.trip = { from, to, start, long, isOwn, time: 0, k: 0 }
     }
 
     // For Studio.js: true while the camera is on its way, and nobody else moves it
@@ -158,7 +174,8 @@ export class Hood
         const { trip } = this
         if(!trip)
             return false
-        const k = trip.k = isCalm ? 1 : this.isOn ? this.bay.bonnet.progress : 1, now = {}
+        trip.time += Math.min(this.game.ticker.delta, 0.1)
+        const k = trip.k = isCalm ? 1 : trip.isOwn ? Math.min(1, trip.time / trip.long) : this.isOn ? this.bay.bonnet.progress : 1, now = {}
         for(const name in trip.to)
             now[name] = glide(k, trip.from[name], trip.to[name], trip.start[name])
         this.closeness = now.closeness
@@ -174,6 +191,9 @@ export class Hood
     {
         this.turn++
         this.phase = 'shut'
+        if(this.before)
+            this.travel({ ...this.before, closeness: 0 }, true)
+        this.before = null
         this.show()
     }
 
@@ -359,6 +379,8 @@ export class Hood
         const { kit } = this.game.world.trail
         this.willLeave = false
         this.isShut || (this.isOn ? this.down() : this.cancel())
+        this.trip = null
+        this.closeness = 0
         this.game.inputs.filters.delete('bay')
         kit.fault = null
         if(kit.starting > 0)

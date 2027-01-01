@@ -96,7 +96,6 @@
 
         <!-- One minute tour -->
         <div class="js-getting-ready getting-ready" role="status">Getting the island ready <span></span></div>
-        <button class="js-intro-tour intro-tour">60-second tour</button>
         <div class="js-tour tour">
             <div class="js-tour-cards cards" aria-live="polite"></div>
             <div class="bar"><i class="js-tour-bar"></i></div>
@@ -194,19 +193,25 @@
             <div class="js-studio-curtain curtain"></div>
             <button class="js-studio-close studio-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
             <!-- The garage of the headquarters, see World/Inspection.js -->
-            <div class="js-inspection inspection">
+            <div class="js-inspection inspection nexxus-menu-43">
                 <div class="row" role="group" aria-label="Look at the car">
+                    <button data-inspect="bonnet" aria-label="Bonnet" title="Bonnet (O)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 18.500v-3.200l3-2 13.500-.300c1.500.300 2.500 1.300 2.500 2.800v2.700z"/><path d="M6 13 18.500 4.500"/><path d="M15.500 12.500V7"/></svg><span>Engine</span></button>
+                    <button data-inspect="seat" aria-label="Cockpit" aria-pressed="false" title="Cockpit (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3.500h3.500a1.500 1.500 0 0 1 1.500 1.700l-1 7.800H8.500l-1-7.800A1.500 1.500 0 0 1 9 3.500z"/><path d="M8.500 13 6 14.500V17h11.500a2.500 2.500 0 0 0-2.500-4H8.500M7 17v3.500M16.500 17v3.500"/></svg><span>Cockpit</span></button>
+                    <button data-inspect="tyres" aria-label="Tyres" aria-pressed="false" title="Tyres (T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M18.400 5.600l-1.800 1.800M7.400 16.600l-1.800 1.800"/></svg><span>Tyres</span></button>
+                    <button data-inspect="under" aria-label="Underbody" aria-pressed="false" title="Underbody (U)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="2.500" width="4" height="6.500" rx="1"/><rect x="17.500" y="2.500" width="4" height="6.500" rx="1"/><rect x="2.500" y="15" width="4" height="6.500" rx="1"/><rect x="17.500" y="15" width="4" height="6.500" rx="1"/><path d="M6.500 5.800h11M6.500 18.200h11M12 5.800v12.400"/><circle cx="12" cy="12" r="2"/></svg><span>Underbody</span></button>
+                    <button data-inspect="paint" aria-label="Cars and paint" title="Cars and paint (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h13v5H4zM17 6.500h3V12h-8v3"/><path d="M10.500 15h3v6h-3z"/></svg><span>Paint</span></button>
                     <button data-inspect="horn" aria-label="Horn" title="Horn (H)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21,6C21,11 12,11 12,11C12,11 6,11 5,11C4,11 3,10 3,10H2V14H3C3,14 4,13 5,13C5.2,13 5.7,13 6.3,13C5.5,13.5 5,14.2 5,15C5,16.8 7.3,18 10.5,18C13.7,18 16,16.8 16,15C16,14.4 15.7,13.8 15.2,13.3C17.8,13.8 21,15 21,18H22V6H21M10.5,16.7C8.2,16.7 6.4,15.9 6.4,15C6.4,14.1 8.2,13.3 10.5,13.3C12.8,13.3 14.6,14.1 14.6,15C14.6,15.9 12.8,16.7 10.5,16.7Z"/></svg></button>
                     <button data-inspect="radio" aria-label="Radio" aria-pressed="false" title="Radio on and off (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="8" width="19" height="12.500" rx="2"/><path d="M6 8 18 3"/><circle cx="16.500" cy="14.300" r="3"/><path d="M5.500 12h6M5.500 14.600h6M5.500 17.200h6"/></svg></button>
                     <button data-inspect="station" aria-label="Next station" title="Next station (B)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 5.500v13l8-6.500zM12 5.500v13l8-6.500zM20 5.500h2v13h-2z"/></svg></button>
-                    <button data-inspect="seat" aria-label="Cockpit" aria-pressed="false" title="Cockpit (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3.500h3.500a1.500 1.500 0 0 1 1.500 1.700l-1 7.800H8.500l-1-7.800A1.500 1.500 0 0 1 9 3.500z"/><path d="M8.500 13 6 14.500V17h11.500a2.500 2.500 0 0 0-2.500-4H8.500M7 17v3.500M16.500 17v3.500"/></svg></button>
-                    <button data-inspect="under" aria-label="Underbody" aria-pressed="false" title="Underbody (U)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="2.500" width="4" height="6.500" rx="1"/><rect x="17.500" y="2.500" width="4" height="6.500" rx="1"/><rect x="2.500" y="15" width="4" height="6.500" rx="1"/><rect x="17.500" y="15" width="4" height="6.500" rx="1"/><path d="M6.500 5.800h11M6.500 18.200h11M12 5.800v12.400"/><circle cx="12" cy="12" r="2"/></svg></button>
-                    <button data-inspect="bonnet" aria-label="Bonnet" title="Bonnet (O)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 18.500v-3.200l3-2 13.500-.300c1.500.300 2.500 1.300 2.500 2.800v2.700z"/><path d="M6 13 18.500 4.500"/><path d="M15.500 12.500V7"/></svg></button>
                 </div>
                 <div class="bay" role="group" aria-label="The engine">
                     <button data-inspect="engine" aria-pressed="false" title="Start and stop (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3.500v8"/><path d="M7 6.500a7.500 7.500 0 1 0 10 0"/></svg><span>Start engine</span></button>
                     <button data-inspect="shut" title="Close bonnet (O)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 18.500v-3.200l3-2 13.500-.300c1.500.300 2.500 1.300 2.500 2.800v2.700z"/><path d="M6 13 18.500 4.500"/><path d="M15.500 12.500V7"/></svg><span>Close bonnet</span></button>
                 </div>
+                <aside class="sheet" aria-label="The car"><h2></h2>
+                    <button class="fold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Details</span></button>
+                    <div class="more"><ul class="specs"></ul><details open><summary>Diagnostics</summary><ul class="list" data-list="diagnostics"></ul></details><details><summary>Components</summary><ul class="list" data-list="components"></ul></details></div>
+                </aside>
             </div>
             <div class="js-garage garage">
                 <div class="head"><div class="title">Garage</div><button class="js-garage-alone alone" aria-pressed="false">Only the bike</button></div>
@@ -299,6 +304,7 @@
                     <div class="dial down"><span class="axle of-bike"><i data-hud="back"></i><i data-hud="front"></i></span><span class="frame of-car" data-hud="frame"><svg viewBox="0 0 76 80" aria-hidden="true"><path d="M12 14h52M12 66h52M38 14v52"/><rect x="31" y="33" width="14" height="14" rx="2.500"/><circle cx="38" cy="14" r="7.500"/><circle cx="38" cy="66" r="7.500"/></svg><i></i><i></i><i></i><i></i></span><span class="count"><em class="drive" data-hud="drive">4H</em><b data-hud="wheels">–</b></span><small class="of-wheels">Wheels<span> down</span></small></div>
                 </div>
                 <button class="tilt" data-hud="tilt" title="Fold (Y)">Tilt · Y</button>
+                <div class="room of-car" data-hud="room" title="Room under the differentials, as a share of that on a flat road, and how far the axles are crossed" hidden><span>Front <b>–</b></span><span>Rear <b>–</b></span><span>Flex <b>–</b></span></div>
                 <div class="tyres">
                     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="tyre"><path d="M19.66 9.64L19.3 8.7L21.16 8C20.24 5.88 18.6 4.18 16.54 3.14L15.74 4.92L14.82 4.5L15.62 2.7C14.5 2.26 13.28 2 12 2C10.94 2 9.92 2.22 8.96 2.5L9.64 4.34L8.7 4.7L8 2.84C5.88 3.76 4.18 5.4 3.14 7.46L4.92 8.26L4.5 9.18L2.7 8.38C2.26 9.5 2 10.72 2 12C2 13.06 2.22 14.08 2.5 15.04L4.34 14.36L4.7 15.3L2.84 16C3.76 18.12 5.4 19.82 7.46 20.86L8.26 19.08L9.18 19.5L8.38 21.3C9.5 21.74 10.72 22 12 22C13.06 22 14.08 21.78 15.04 21.5L14.36 19.66L15.3 19.3L16 21.16C18.12 20.24 19.82 18.6 20.86 16.54L19.08 15.74L19.5 14.82L21.3 15.62C21.74 14.5 22 13.28 22 12C22 10.94 21.78 9.92 21.5 8.96L19.66 9.64M14.3 17.54C11.24 18.8 7.72 17.36 6.46 14.3S6.64 7.72 9.7 6.46 16.28 6.64 17.54 9.7C18.82 12.76 17.36 16.28 14.3 17.54Z"/></svg>
                     <div class="names"><span class="part" data-hud="part">Dirt</span><span class="psi"><b data-hud="psi">19</b><small>psi</small><em data-hud="airGoal"></em></span></div>
@@ -323,6 +329,12 @@
 
         <!-- The dashboard of a car and the points for its winch: see World/Cockpit.js -->
         <span class="js-brake-sign brake-sign" role="status" hidden></span>
+        <section class="js-rollover rollover" role="group" aria-label="Vehicle overturned" hidden>
+            <header><b>Vehicle overturned</b><span data-over="how"></span></header>
+            <dl><div><dt>Roll</dt><dd data-over="roll"></dd></div><div><dt>Pitch</dt><dd data-over="pitch"></dd></div><div><dt>Wheels</dt><dd data-over="wheels"></dd></div><div><dt>Cable</dt><dd data-over="cable"></dd></div><div><dt>Tension</dt><dd data-over="pull"></dd></div><div><dt>Damage</dt><dd data-over="damage"></dd></div></dl>
+            <div class="say"><p data-over="state" role="status"></p><button class="last" data-over="last" hidden></button></div>
+            <div class="acts"><button data-over="pick" title="Select anchor (Z)">Select anchor</button><button data-over="in" title="Hold to pull (Z)">Winch in</button><button data-over="out" title="Hold to let out (X)">Winch out</button><button data-over="free" title="Off the hook (C)">Detach</button><button data-over="help">Request assistance</button></div>
+        </section>
         <div class="js-cockpit cockpit">
             <div class="js-gear-pad gear-pad" role="group" aria-label="Gears" hidden></div>
             <div class="cluster" role="group" aria-label="Dashboard">
@@ -341,11 +353,11 @@
                 <button data-act="hazard" aria-label="Hazard lights (;)" title="Hazard lights (;)" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.500L22 20.500H2zM12 10l4.300 7.300H7.700z"/></svg><kbd>;</kbd></button>
                 <button data-act="lock" aria-label="Diff lock (X)" title="Differentials: open, centre, centre and rear, all (X)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 3h4v2h12V3h4v7h-4V7.500H6V10H2zM2 14h4v2.500h12V14h4v7h-4v-2H6v2H2z"/><path d="M9 11h.5v-.8a2.500 2.500 0 0 1 5 0v.8h.5v4.500H9zm2 0h2v-.8a1 1 0 0 0-2 0z"/></svg><kbd>X</kbd></button>
                 <button data-act="tow" aria-label="Tow rope to another car (O)" title="Tow rope to another car (O)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15,10H20.39L17.06,6H15V10M17.5,18.5C17.89,18.5 18.24,18.37 18.54,18.07C18.84,17.77 19,17.42 19,17C19,16.61 18.84,16.26 18.54,15.96C18.24,15.66 17.89,15.5 17.5,15.5C17.08,15.5 16.73,15.66 16.43,15.96C16.13,16.26 16,16.61 16,17C16,17.42 16.13,17.77 16.43,18.07C16.73,18.37 17.08,18.5 17.5,18.5M6,18.5C6.44,18.5 6.8,18.37 7.08,18.07C7.36,17.77 7.5,17.42 7.5,17C7.5,16.61 7.36,16.26 7.08,15.96C6.8,15.66 6.44,15.5 6,15.5C5.56,15.5 5.2,15.66 4.92,15.96C4.64,16.26 4.5,16.61 4.5,17C4.5,17.42 4.64,17.77 4.92,18.07C5.2,18.37 5.56,18.5 6,18.5M18,4L23,10V17H20.5C20.5,17.83 20.19,18.53 19.59,19.13C19,19.72 18.3,20 17.5,20C16.67,20 15.97,19.72 15.38,19.13C14.78,18.53 14.5,17.83 14.5,17H9C9,17.83 8.7,18.53 8.11,19.13C7.5,19.72 6.81,20 6,20C5.19,20 4.5,19.72 3.89,19.13C3.3,18.53 3,17.83 3,17H1V13H9.19L3,8.11V11H1V5H2L13,11.06V4H18Z"/></svg><kbd>O</kbd></button>
-                <span class="radio"><button data-act="radio" aria-label="Radio on and off (N)" title="Live radio: on and off (N)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20,6H8.3L16.300,2.700L15.500,0.900L3.200,6C2.500,6.300 2,7.100 2,8V20C2,21.100 2.900,22 4,22H20C21.100,22 22,21.100 22,20V8C22,6.900 21.100,6 20,6M7,20C5.300,20 4,18.700 4,17S5.300,14 7,14S10,15.300 10,17S8.700,20 7,20M20,12H18V10H16V12H4V8H20V12M12,15H20V16.500H12V15M12,18H18V19.500H12V18Z"/></svg><kbd>N</kbd></button><button data-act="station" class="station" aria-label="Next station" title="Next station"></button></span>
+                <span class="radio"><button data-act="radio" aria-label="Radio on and off (N)" title="Live radio: on and off (N)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20,6H8.3L16.300,2.700L15.500,0.900L3.200,6C2.500,6.300 2,7.100 2,8V20C2,21.100 2.900,22 4,22H20C21.100,22 22,21.100 22,20V8C22,6.900 21.100,6 20,6M7,20C5.300,20 4,18.700 4,17S5.300,14 7,14S10,15.300 10,17S8.700,20 7,20M20,12H18V10H16V12H4V8H20V12M12,15H20V16.500H12V15M12,18H18V19.500H12V18Z"/></svg><kbd>N</kbd></button><button data-act="station" class="station" aria-label="Next station" title="Next station"><svg class="on-touch" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 5v14l9-7zM13 5v14l7-5.500V19h2V5h-2v5.500z"/></svg></button></span>
                 </div>
             </div>
             <span class="reach" data-dash="reach" hidden></span>
-            <div class="ask" role="status"><div><b data-dash="ask">Pick a tree, rock or car</b><p class="on-keys"><span>Click it to hook on</span><span><kbd>G</kbd> next point</span><span><kbd>Z</kbd> hook on</span><span><kbd>F</kbd> front, rear</span><span><kbd>C</kbd> stop</span></p><p class="on-touch">Tap a point to hook on</p></div><button data-dash="stop">Cancel</button></div>
+            <div class="ask" role="status"><div><b data-dash="ask">Pick a tree, rock or car</b><p class="on-keys"><span>Click it to hook on</span><span><kbd>G</kbd> next point</span><span><kbd>Z</kbd> hook on</span><span><kbd>F</kbd> front, rear</span><span><kbd>C</kbd> stop</span></p><p class="on-touch">Tap a point, or step through them</p></div><span class="steps on-touch"><button data-dash="step">Next</button><button data-dash="turn">Rear</button><button data-dash="take">Hook on</button></span><button data-dash="stop">Cancel</button></div>
             <div class="line-out" role="group" aria-label="Winch"><p><b data-dash="side">Front winch</b><span data-dash="out">0.0 m out</span></p><div class="load"><small>Load</small><span data-dash="load"></span><b data-dash="pull">Slack</b></div><div class="reel"><button data-dash="reelIn" title="Hold to pull (Z)"><kbd>Z</kbd>In</button><button data-dash="reelOut" title="Hold to let out (X)"><kbd>X</kbd>Out</button><button data-dash="unhook" title="Off the hook (C)"><kbd>C</kbd>Unhook</button><button data-dash="pairKey" title="The other winch (G)"><kbd>G</kbd><span data-dash="pair">+ Rear</span></button></div></div>
             <div class="points" data-dash="dots"></div>
             <div class="points"><span class="tag" data-dash="mark" hidden><i data-dash="tag"></i></span></div>
@@ -379,6 +391,7 @@
             <button data-kit="view" aria-label="View over the bonnet (C)" title="View over the bonnet (C)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15,15.5V13H9V15.5L5.5,12L9,8.5V11H15V8.5L18.5,12M20,4H16.83L15,2H9L7.17,4H4A2,2 0 0,0 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V6C22,4.89 21.1,4 20,4Z"/></svg><svg class="look" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4,5A2,2 0 0,0 2,7V17A2,2 0 0,0 4,19H20A2,2 0 0,0 22,17V7A2,2 0 0,0 20,5H4M5,8H9V16H5V8M10,8H14V16H10V8M15,8H19V16H15V8M6,9V12H8V9H6M11,12V15H13V12H11M16,9V12H18V9H16Z"/></svg><small>C</small></button>
             <span class="radio"><button data-kit="radio" aria-label="Radio on and off (N)" title="Live radio: on and off (N)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20,6H8.3L16.300,2.700L15.500,0.900L3.200,6C2.500,6.300 2,7.100 2,8V20C2,21.100 2.900,22 4,22H20C21.100,22 22,21.100 22,20V8C22,6.900 21.100,6 20,6M7,20C5.300,20 4,18.700 4,17S5.300,14 7,14S10,15.300 10,17S8.700,20 7,20M20,12H18V10H16V12H4V8H20V12M12,15H20V16.500H12V15M12,18H18V19.500H12V18Z"/></svg></button><button data-kit="station" class="station" aria-label="Next station" title="Next station"></button></span>
             <button data-kit="tow" aria-label="Tow rope to another car (O)" title="Tow rope to another car (O)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15,10H20.39L17.06,6H15V10M17.5,18.5C17.89,18.5 18.24,18.37 18.54,18.07C18.84,17.77 19,17.42 19,17C19,16.61 18.84,16.26 18.54,15.96C18.24,15.66 17.89,15.5 17.5,15.5C17.08,15.5 16.73,15.66 16.43,15.96C16.13,16.26 16,16.61 16,17C16,17.42 16.13,17.77 16.43,18.07C16.73,18.37 17.08,18.5 17.5,18.5M6,18.5C6.44,18.5 6.8,18.37 7.08,18.07C7.36,17.77 7.5,17.42 7.5,17C7.5,16.61 7.36,16.26 7.08,15.96C6.8,15.66 6.44,15.5 6,15.5C5.56,15.5 5.2,15.66 4.92,15.96C4.64,16.26 4.5,16.61 4.5,17C4.5,17.42 4.64,17.77 4.92,18.07C5.2,18.37 5.56,18.5 6,18.5M18,4L23,10V17H20.5C20.5,17.83 20.19,18.53 19.59,19.13C19,19.72 18.3,20 17.5,20C16.67,20 15.97,19.72 15.38,19.13C14.78,18.53 14.5,17.83 14.5,17H9C9,17.83 8.7,18.53 8.11,19.13C7.5,19.72 6.81,20 6,20C5.19,20 4.5,19.72 3.89,19.13C3.3,18.53 3,17.83 3,17H1V13H9.19L3,8.11V11H1V5H2L13,11.06V4H18Z"/></svg><small>O</small></button>
+            <button class="more" aria-label="More switches" title="More switches" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="19" cy="12" r="2.200"/></svg></button>
         </div>
 
         <!-- Other riders -->
@@ -408,7 +421,7 @@
                 <button data-pick="redrock" role="radio" aria-checked="false" tabindex="-1"><img data-src="ui/map/intro-redrock.webp" alt="" loading="lazy" draggable="false" style="object-position: 50% 45%"><b>Red Rock</b><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></i></button>
                 <button data-pick="crown" role="radio" aria-checked="false" tabindex="-1"><img data-src="ui/cards/crown.webp" alt="" loading="lazy" draggable="false" style="object-position: 50% 40%"><b>Crown Chase</b><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></i></button>
                 <button data-pick="amazon" role="radio" aria-checked="false" tabindex="-1"><img data-src="ui/map/intro-amazon.webp" alt="" loading="lazy" draggable="false" style="object-position: 50% 45%"><b>Amazon</b><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></i></button>
-                <button data-pick="drag" role="radio" aria-checked="false" tabindex="-1"><img data-src="ui/cards/drag.webp" alt="" loading="lazy" draggable="false" style="object-position: 50% 55%"><b>Midnight drag</b><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></i></button>
+                <button data-pick="drag" role="radio" aria-checked="false" tabindex="-1"><img data-src="ui/cards/drag.webp" alt="" loading="lazy" draggable="false" style="object-position: 50% 55%"><b>Midnight Drag</b><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></i></button>
                 <button data-pick="safari" role="radio" aria-checked="false" tabindex="-1"><img data-src="ui/map/intro-safari.webp" alt="" loading="lazy" draggable="false" style="object-position: 50% 45%"><b>Safari</b><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></i></button>
                 <button data-pick="canyon" role="radio" aria-checked="false" tabindex="-1"><img data-src="ui/cards/canyon.webp" alt="" loading="lazy" draggable="false" style="object-position: 50% 50%"><b>Endless Canyon</b><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></i></button>
             </div>
@@ -577,7 +590,7 @@
                                     <button class="card is-big" data-play="trail" data-map="peak"><img src="ui/cards/trail.webp" alt="" loading="lazy" draggable="false"><strong>NEXX Peak</strong><span>Race your friends to the summit</span></button>
                                     <button class="card" data-play="moto"><img src="ui/cards/moto.webp" alt="" loading="lazy" draggable="false"><strong>Motocross</strong><span>Six tracks, one cup</span></button>
                                     <button class="card" data-play="crown"><img src="ui/cards/crown.webp" alt="" loading="lazy" draggable="false"><strong>Crown Chase</strong><span>Take it and ride away</span></button>
-                                    <button class="card" data-play="drag"><img src="ui/cards/drag.webp" alt="" loading="lazy" draggable="false"><strong>Midnight drag</strong><span>One button, 360 metres</span></button>
+                                    <button class="card" data-play="drag"><img src="ui/cards/drag.webp" alt="" loading="lazy" draggable="false"><strong>Midnight Drag</strong><span>One button, 360 metres</span></button>
                                     <button class="card" data-daily><img src="ui/cards/daily.webp" alt="" loading="lazy" draggable="false"><strong>Daily challenge</strong><span>A new one each day</span></button>
                                     <button class="card" data-friends><img src="ui/cards/friends.webp" alt="" loading="lazy" draggable="false"><strong>Friends</strong><span>Ride together</span></button>
                                     <button class="card" data-doors><img src="ui/cards/worlds.webp" alt="" loading="lazy" draggable="false"><strong>Project worlds</strong><span>Play my projects</span></button>
@@ -599,7 +612,7 @@
                                 <div class="title">Options</div>
                                 <table class="options">
                                     <tbody>
-                                        <tr>
+                                        <tr data-group="audio" data-words="sound mute">
                                             <td>
                                                 Audio 
                                             </td>
@@ -611,7 +624,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="graphics" data-words="preset graphics auto">
                                             <td>
                                                 Quality 
                                             </td>
@@ -622,7 +635,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr class="js-sharp-row sharp-row">
+                                        <tr data-group="graphics" data-words="resolution" class="js-sharp-row sharp-row">
                                             <td>
                                                 Sharpness <small role="status"></small>
                                             </td>
@@ -631,7 +644,7 @@
                                                 <button class="button is-small">Auto</button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="graphics">
                                             <td>
                                                 Single effects
                                             </td>
@@ -639,7 +652,7 @@
                                                 <button class="js-parts-toggle button is-small" aria-expanded="false"><span>Show</span></button>
                                             </td>
                                         </tr>
-                                        <tr hidden>
+                                        <tr data-group="graphics" hidden>
                                             <td>
                                                 Details
                                             </td>
@@ -649,7 +662,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr hidden>
+                                        <tr data-group="graphics" hidden>
                                             <td>
                                                 Graphics as at first
                                             </td>
@@ -657,7 +670,7 @@
                                                 <button class="js-graphics-reset button is-small">Reset</button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="graphics" data-words="frame rate images per second">
                                             <td>
                                                 FPS
                                             </td>
@@ -668,7 +681,29 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="graphics" data-words="battery saver power cool phone">
+                                            <td>
+                                                Battery saver
+                                            </td>
+                                            <td>
+                                                <button class="js-saver-toggle button is-small has-tooltip" aria-pressed="false">
+                                                    <div class="tooltip">30 images per second and light graphics. Off brings your own choice back</div>
+                                                    <span>Off</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="graphics" data-words="recalibrate calibrate optimize measure device">
+                                            <td>
+                                                Measure this device again
+                                            </td>
+                                            <td>
+                                                <button class="js-measure button is-small has-tooltip">
+                                                    <div class="tooltip">Forgets what was learned about its speed, on every map. Your choices stay</div>
+                                                    <span>Measure</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="controls">
                                             <td>
                                                 Controls
                                             </td>
@@ -679,7 +714,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr class="js-layout-row">
+                                        <tr data-group="controls" data-words="touch size move layout" class="js-layout-row">
                                             <td>
                                                 Buttons
                                             </td>
@@ -689,7 +724,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="controls" data-words="steering">
                                             <td>
                                                 Sensitivity
                                             </td>
@@ -700,7 +735,18 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="controls">
+                                            <td>
+                                                Gamepad dead zone
+                                            </td>
+                                            <td>
+                                                <button class="js-zone-toggle button is-small has-tooltip">
+                                                    <div class="tooltip">Larger when a stick pulls to a side by itself</div>
+                                                    <span>Medium</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="audio">
                                             <td>
                                                 Radio
                                             </td>
@@ -711,7 +757,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="graphics" data-words="rain storm">
                                             <td>
                                                 Weather
                                             </td>
@@ -722,7 +768,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="graphics">
                                             <td>
                                                 Weather place
                                             </td>
@@ -740,7 +786,7 @@
                                                 </form>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="graphics">
                                             <td>
                                                 Headquarters daylight
                                             </td>
@@ -751,7 +797,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="graphics">
                                             <td>
                                                 Mirrors in the cabin
                                             </td>
@@ -762,7 +808,40 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="help" data-words="school training lessons tutorial replay">
+                                            <td>
+                                                Driving Academy
+                                            </td>
+                                            <td>
+                                                <button class="js-academy-open button is-small has-tooltip">
+                                                    <div class="tooltip">Twenty short lessons in your car</div>
+                                                    <span>Open</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="help" data-words="buttons keys controls guide search">
+                                            <td>
+                                                Every control
+                                            </td>
+                                            <td>
+                                                <button class="js-controls-guide button is-small has-tooltip">
+                                                    <div class="tooltip">What each one does, with your keys</div>
+                                                    <span>Look up</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="help" data-words="what is this button explain">
+                                            <td>
+                                                What is this?
+                                            </td>
+                                            <td>
+                                                <button class="js-controls-ask button is-small has-tooltip">
+                                                    <div class="tooltip">Press any button and it is explained</div>
+                                                    <span>Try</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="help">
                                             <td>
                                                 Cabin hints on a phone
                                             </td>
@@ -773,13 +852,13 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr class="js-gear-keys-row">
+                                        <tr data-group="controls" data-words="remap gearbox shift" class="js-gear-keys-row">
                                             <td>
                                                 Gear keys <small class="js-gear-keys-note" role="status">In the driver's seat</small>
                                             </td>
                                             <td class="js-gear-keys gear-keys"></td>
                                         </tr>
-                                        <tr class="js-aside-row" hidden>
+                                        <tr data-group="help" class="js-aside-row" hidden>
                                             <td>
                                                 Before the repair
                                             </td>
@@ -790,7 +869,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr class="js-haptics-row">
+                                        <tr data-group="access" data-words="haptics" class="js-haptics-row">
                                             <td>
                                                 Vibration
                                             </td>
@@ -801,7 +880,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="controls">
                                             <td>
                                                 Auto hold
                                             </td>
@@ -812,18 +891,18 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="hud">
                                             <td>
-                                                Roll help
+                                                Trail assist
                                             </td>
                                             <td>
-                                                <button class="js-assist-toggle button is-small has-tooltip" data-assist="roll">
-                                                    <div class="tooltip">The driver leans against a roll</div>
-                                                    <span>On</span>
+                                                <button class="js-assist-toggle button is-small has-tooltip" data-assist="guide">
+                                                    <div class="tooltip">At a crawl, in the wheel, underbody and close views: where the tyres go and the room under the car</div>
+                                                    <span>Off</span>
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="hud">
                                             <td>
                                                 Ghosts
                                             </td>
@@ -834,7 +913,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="help">
                                             <td>
                                                 I'm stuck!
                                             </td>
@@ -845,9 +924,9 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="help">
                                             <td>
-                                                Reset
+                                                Everything back in its place
                                             </td>
                                             <td>
                                                 <button class="js-reset button is-small has-tooltip">
@@ -856,7 +935,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="help" data-words="webgpu webgl">
                                             <td>
                                                 Renderer
                                             </td>
@@ -867,7 +946,7 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr data-group="help">
                                             <td>
                                                 Server
                                             </td>
@@ -875,6 +954,127 @@
                                                 <button class="js-server button is-small is-disabled has-tooltip">
                                                     <div class="js-tooltip tooltip"></div>
                                                     <span>Pending</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="audio" data-personal="volume" data-words="loudness sound master">
+                                            <td>
+                                                Volume
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">All sounds of the game</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="audio" data-personal="music" data-words="music loudness">
+                                            <td>
+                                                Radio volume
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">The radio alone</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="audio" data-personal="engine" data-words="motor loudness">
+                                            <td>
+                                                Engine volume
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">The engine and its gears</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="audio" data-personal="effects" data-words="sounds loudness weather animals tyres horn">
+                                            <td>
+                                                Effects volume
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">Tyres, weather, animals and buttons</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="access" data-personal="text" data-words="font letters bigger">
+                                            <td>
+                                                Text size
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">Larger letters in the menus and on the dashboard</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="access" data-personal="contrast" data-words="high hud">
+                                            <td>
+                                                Contrast of the dashboard
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">Darker plates behind the words</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="access" data-personal="buttons" data-words="opacity touch transparent">
+                                            <td>
+                                                Buttons on the screen
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">How much of the road is seen through them</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="access" data-personal="motion" data-words="reduce animation shake">
+                                            <td>
+                                                Motion
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">Less movement of the camera, the menus and the leaves</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="access" data-personal="look" data-words="camera sensitivity look mouse stick">
+                                            <td>
+                                                Camera speed
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">How fast you look around</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="access" data-personal="shake" data-words="camera jolt landing bump">
+                                            <td>
+                                                Camera shake
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">The jolt of a hard landing</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="access" class="js-hand-row" data-words="left handed hand">
+                                            <td>
+                                                Pedals
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">Under which thumb the pedals are. The other controls change sides with them</div>
+                                                    <span></span>
                                                 </button>
                                             </td>
                                         </tr>
@@ -1100,14 +1300,14 @@
                                                                 <span class="is-gamepad-button is-xbox key">LT</span>
                                                                 <span class="is-gamepad-button is-playstation key">L2</span>
                                                             </td>
-                                                            <td>Accelerate</td>
+                                                            <td>Brake, then backwards</td>
                                                         </tr>
                                                         <tr>
                                                             <td>
                                                                 <span class="is-gamepad-button is-xbox key">RT</span>
                                                                 <span class="is-gamepad-button is-playstation key">R2</span>
                                                             </td>
-                                                            <td>Backward accelerate</td>
+                                                            <td>Accelerate</td>
                                                         </tr>
                                                         <tr>
                                                             <td>
@@ -1466,7 +1666,7 @@
             </div>
 
             <!-- Map -->
-            <div class="js-modal modal map" data-name="map">
+            <div class="js-modal modal map nexxus-menu-43" data-name="map" role="dialog" aria-label="World map">
 
                 <button class="js-close close">
                     <div class="button-inner">
@@ -1484,14 +1684,34 @@
                         <div class="js-player player"></div>
                     </div>
                 </div>
-                <div class="games"><h2>Games</h2><div class="js-map-games list"></div></div>
+                <header><h2>World map</h2></header>
+                <div class="js-map-layers layers" role="group" aria-label="What the map shows"><button data-layer="route" role="switch" aria-checked="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19c6 0 2-7 8-7s2-7 8-7" stroke-dasharray="3 3"/></svg><span>Route<small></small></span><i aria-hidden="true"></i></button><button data-layer="camps" role="switch" aria-checked="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20 12 5l9 15zM9.500 20l2.500-5 2.500 5"/></svg><span>Camps<small></small></span><i aria-hidden="true"></i></button><button data-layer="friends" role="switch" aria-checked="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3 3 0 0 1 0 6M18 14.500c2.300.6 3.500 2.500 3.500 5.500"/></svg><span>Friends<small></small></span><i aria-hidden="true"></i></button><button data-layer="recovery" role="switch" aria-checked="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5.500" r="2.500"/><path d="M12 8v6M12 14c5 0 5 7 0 7-3 0-4-2-4-4"/></svg><span>Recovery<small></small></span><i aria-hidden="true"></i></button></div>
+                <div class="js-map-rail rail"></div>
             </div>
 
         </div>
 
         <!-- Notifications -->
         <!-- On the first screen, over the landing -->
-        <div class="js-start-title start-title" aria-hidden="true"><strong><i style="--n:0">N</i><i style="--n:1">E</i><i style="--n:2">X</i><i style="--n:3">X</i><i style="--n:4">U</i><i style="--n:5">S</i> <i style="--n:7">O</i><i style="--n:8">f</i><i style="--n:9">f</i><i style="--n:10">r</i><i style="--n:11">o</i><i style="--n:12">a</i><i style="--n:13">d</i> <i style="--n:15">E</i><i style="--n:16">x</i><i style="--n:17">p</i><i style="--n:18">e</i><i style="--n:19">d</i><i style="--n:20">i</i><i style="--n:21">t</i><i style="--n:22">i</i><i style="--n:23">o</i><i style="--n:24">n</i></strong><span>Ride through my world</span></div>
+        <!-- The opening: there from the first moment, see Game/Poster.js. The truck and its paint are those of the last drive -->
+        <div class="js-poster poster nexxus-menu-43 is-visible is-loading" aria-hidden="false">
+            <div class="lines" aria-hidden="true"></div>
+            <svg class="name" viewBox="0 0 1000 330" role="img" aria-label="NEXXUS Offroad Expedition"><defs><linearGradient id="poster-paint" x1="0" y1="0" x2="0" y2="1"><stop offset=".3" stop-color="#ff6b00"/><stop offset="1" stop-color="#e84c00"/></linearGradient><filter id="poster-wear" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".09 .16" numOctaves="5" seed="8"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -9 2.850"/><feComposite in="SourceGraphic" operator="out" result="worn"/><feMerge><feMergeNode in="worn"/></feMerge></filter></defs><g filter="url(#poster-wear)"><text transform="translate(8 300) skewX(-13)" textLength="905" lengthAdjust="spacingAndGlyphs">NEXXUS</text></g></svg>
+            <div class="under"><i aria-hidden="true"></i><span>Offroad Expedition.</span></div>
+            <img class="truck" alt="" decoding="async" fetchpriority="high">
+            <div class="js-start-progress progress" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><b>Loading 0 %</b><i></i></div>
+            <script>
+                (function()
+                {
+                    var paints = { ridge: 0, s70: 6, runner: 4, s79: 5 }, car = 'ridge', paint = 0, image = document.querySelector('.js-poster .truck')
+                    try { var choice = JSON.parse(localStorage.getItem('ride-trail-2')).choice; if(paints.hasOwnProperty(choice.car)) { car = choice.car; paint = choice.paint >= 0 && choice.paint < 7 ? choice.paint | 0 : paints[car] } } catch(error) {}
+                    var name = '/world/ui/poster/' + car + '-' + paint
+                    image.sizes = '(max-width: 1000px) 80vw, 1400px'
+                    image.srcset = name + '-small.webp?cb=1 900w, ' + name + '.webp?cb=1 1760w'
+                    image.src = name + '.webp?cb=1'
+                })()
+            </script>
+        </div>
 
         <div class="js-notifications notifications">
             <div class="js-items items"></div>
@@ -1500,7 +1720,7 @@
     </div>
 
     <!-- Works without the game: when nothing comes, or the start fails. See Game/Rescue.js -->
-    <div class="stuck" role="alert" hidden><p>Still loading. If nothing appears, repair it: your progress stays.<small></small></p><button>Repair</button></div>
+    <div class="stuck nexxus-menu-43" role="alert" hidden><p>Still loading. Check your connection and try again. If that doesn’t help, repair it: your progress stays.<small></small></p><button class="again">Try again</button><button class="repair">Repair</button></div>
     <script>
         (function()
         {
@@ -1579,7 +1799,8 @@
                 setTimeout(end, 15000)
                 Promise.all(files.map(function(url) { return fetch(url, { cache: 'reload' }).then(function(answer) { return answer.arrayBuffer() }).catch(function() {}) })).then(end)
             }
-            box.querySelector('button').addEventListener('click', function() { this.disabled = true; this.textContent = 'Repairing'; try { sessionStorage.removeItem('ride-rescued') } catch(error) {} repairRide() })
+            box.querySelector('.again').addEventListener('click', function() { this.disabled = true; location.reload() })
+            box.querySelector('.repair').addEventListener('click', function() { this.disabled = true; this.textContent = 'Repairing'; try { sessionStorage.removeItem('ride-rescued') } catch(error) {} repairRide() })
             addEventListener('error', function(event) { if(event.message && !root.classList.contains('is-ready')) window.rideError = event.message })
             // Counted, not measured: a busy device doesn't count
             window.rideProgress = function() { quiet = 0 }

@@ -4,6 +4,7 @@ import { Game } from './Game.js'
 import { Events } from './Events.js'
 import { clamp, lerp } from './utilities/maths.js'
 import { UnderView } from './UnderView.js'
+import { personal } from './Personal.js'
 
 const STORAGE_KEY = 'ride-camera'
 const SEAT = { x: 0.78, y: 0.86 }       // Of the view over the bonnet, from the middle of the physics
@@ -76,7 +77,7 @@ export class Chase
         const element = this.game.canvasElement, { look } = this
         const turn = (x, y) =>
         {
-            const speed = 4.2 / Math.min(innerWidth, innerHeight)
+            const speed = 4.2 / Math.min(innerWidth, innerHeight) * personal.get('look')
             look.yaw = wrap(look.yaw - x * speed)
             look.pitch = clamp(look.pitch - y * speed * 0.6, - 0.75, 0.6)
             look.rest = 2.2
@@ -252,7 +253,7 @@ export class Chase
 
     get reduced()
     {
-        return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        return personal.isCalm
     }
 
     setActive(active)
@@ -316,7 +317,7 @@ export class Chase
     land(force)
     {
         if(!this.reduced_)
-            this.kick.speed -= force * 3.2
+            this.kick.speed -= force * 3.2 * personal.get('shake')
     }
 
     // Changes the camera computed by View

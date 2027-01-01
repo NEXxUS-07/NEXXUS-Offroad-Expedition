@@ -1,5 +1,6 @@
 import { Capture, DRIVING, PHASES } from '../../data/capture.js'
 import { Draws, Frames } from '../../data/frames.js'
+import { Sendings } from './Sendings.js'
 
 const PARTS = [ [ 3, 'Input' ], [ 4, 'Physics' ], [ 14, 'World' ], [ 20, 'Camera' ], [ 21, 'Culling' ], [ 996, 'Late' ], [ 997, 'Batches and map loading' ], [ 998, 'Shader warm-up' ], [ 999, 'Drawing' ], [ Infinity, 'After drawing' ] ]
 const LONG = 10                 // So many long animation frames are kept with what the browser knows about them
@@ -24,6 +25,7 @@ export class Monitor
         this.changes = [ [ 0, 0 ] ]     // When which phase began
         this.gpu = null
         this.memory = []
+        this.sendings = new Sendings(() => this.capture.phase)
         addEventListener('visibilitychange', () => { this.draws.pause(); this.capture.pause() })
         try
         {
@@ -214,6 +216,11 @@ export class Monitor
             graphics: { preset: quality.preset, tier: quality.settings.name, sharpness: round(quality.scale, 2), details: load.level, limit: quality.work === undefined ? null : load.limit, heat: Math.round(load.heat), heatStep: load.warm.step, sharpWhenWarm: load.warm.sharp },
             physics: { steps: 60, stepsThisImage: game.ticker.steps.count, blend: game.ticker.steps.isEven ? 'one step for each image' : 'filled in between two steps', bodies: physics.world.bodies.len(), colliders: physics.world.colliders.len(), ...physics.reach.numbers },
             worker: { state: core.workers.state, done: core.workers.done, failed: core.workers.failed, last: Math.round(core.workers.time) },
+            sent: this.sendings.getNumbers(PHASES),
+            // Groups of things and single ones that the culling left out, see Culling.js
+            seen: game.culling?.getNumbers() ?? null,
+            // As three.js counts it from their sizes. No browser tells what the chip really holds
+            estimated: { pictures: round(info.memory.texturesSize / 1048576), shapes: round((info.memory.attributesSize + info.memory.indexAttributesSize) / 1048576), total: round(info.memory.total / 1048576) },
             memory: this.heap ? { used: Math.round(this.heap.used), limit: Math.round(this.heap.limit) } : null,
             memoryOverTime: this.memory,
             place: { x: round(vehicle?.position.x), y: round(vehicle?.position.y), z: round(vehicle?.position.z), land: worlds.current?.item.name ?? worlds.getRing(vehicle.position.x, vehicle.position.z) ?? 'island', loaded: Object.values(worlds.items).filter(({ world }) => world).map(({ name }) => name), squares: worlds.current?.squares?.filter(({ mesh }) => mesh.visible).length ?? null, rain: round(game.weather.rain?.value, 2), night: round(game.dayCycles.progress, 2) },

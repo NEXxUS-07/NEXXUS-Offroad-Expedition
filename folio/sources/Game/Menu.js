@@ -58,7 +58,8 @@ export class Menu
 
             if(this.game.world.areas?.circuit?.state === CircuitArea.STATE_RUNNING || this.game.world.areas?.circuit?.state === CircuitArea.STATE_STARTING)
                 this.open('circuit')
-            else
+            // At the headquarters the main menu, on the road the one with the settings
+            else if(!this.game.welcome?.open())
                 this.open()
         })
         element.addEventListener('keydown', (event) =>

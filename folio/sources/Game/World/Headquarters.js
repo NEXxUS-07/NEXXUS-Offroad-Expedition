@@ -208,6 +208,8 @@ export class Headquarters
             (await import('./OffroadPanel.js')).OffroadPanel.show(action)
         else if(action === 'convoy')
             (await import('./OffroadPanel.js')).OffroadPanel.show(null, true)
+        else if(action === 'expeditions' || action === 'games')
+            (await import('../GamesPanel.js')).GamesPanel.show()
         else if(action === 'garage')
             (await import('./OffroadPanel.js')).OffroadPanel.showGarage()
         else if(action === 'studio')

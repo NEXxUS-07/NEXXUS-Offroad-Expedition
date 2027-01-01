@@ -78,7 +78,7 @@ test('The same from outside: an exit code, no build, never "passed"', () =>
 
 test('More than one player: alone on the computer', () =>
 {
-    assert.deepEqual(all.filter(isCrowded).sort(), [ ...all.filter(name => name.startsWith('friends')), 'events together' ].sort())
+    assert.deepEqual(all.filter(isCrowded).sort(), [ ...all.filter(name => name.startsWith('friends')), 'events together', 'convoy lobby' ].sort())
 })
 
 test('A failure is kept whole', async () =>

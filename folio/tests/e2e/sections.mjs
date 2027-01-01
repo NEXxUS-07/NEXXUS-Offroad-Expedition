@@ -1,3 +1,4 @@
+import { academy, academyPhone } from './academy.mjs'
 import assert from 'node:assert/strict'
 import { sharpness } from './sharp.mjs'
 import { back, news, practice, visit } from './expedition.mjs'
@@ -22,32 +23,39 @@ import { cabinWindow } from './window.mjs'
 import { entrance } from './entrance.mjs'
 import { mend } from './mend.mjs'
 import { lamps, names } from './lamps.mjs'
-import { gearMouse } from './gears.mjs'
+import { gearMouse, browserMenu } from './gears.mjs'
 import { lastcable, lasttree } from './lastcable.mjs'
+import { relayCase } from './relaycase.mjs'
+import { textures } from './textures.mjs'
 import { guardian, others, people, seat as storySeat, weather } from './signal.mjs'
 import { drive as turnedDrive, start as turnedStart, together as turnedTogether } from './turned.mjs'
 import { places as dashPlaces, readings } from './dash.mjs'
 import { back as homeBack, friendly as homeFriends, garage as homeGarage, hud as homeHud, visit as homeVisit } from './home.mjs'
-import { bay, cycles, quiet, swing, trouble } from './bonnet.mjs'
+import { bay, cycles, quick as answers, quiet, swing, trouble } from './bonnet.mjs'
 import { whole } from './plane.mjs'
 import { saves } from './saves.mjs'
 import { brakes, entry, fall, garage, tricks } from './standing.mjs'
 import { early, restore } from './start.mjs'
-import { first, friends, reach } from './friends.mjs'
+import { assist } from './assist.mjs'
+import { lobby, pad as padMenus, quick as quickMenus } from './lobby.mjs'
+import { first, friends, outage, reach } from './friends.mjs'
 import { gearbox } from './gearbox.mjs'
 import { bank, contacts, grades, normals, slopes } from './ground.mjs'
 import { soft } from './soft.mjs'
 import { lock } from './lock.mjs'
 import { touch } from './touch.mjs'
-import { cabins as brokenCabins, missing, ride as brokenRide } from './faults.mjs'
+import { roadFeel, env, visitors } from './env.mjs'
+import { cabins as brokenCabins, missing, ride as brokenRide, saves as brokenSaves } from './faults.mjs'
 import { panels, turning } from './handset.mjs'
+import { fit, thumbs } from './fit.mjs'
 import { reverse } from './reverse.mjs'
 import { wildlife } from './wildlife.mjs'
 import { places as waysPlaces, points, split, voices } from './ways.mjs'
 import { laptop as screenLaptop, phone as screenPhone } from './screens.mjs'
 import { cabin, cabinPhone, cabinSounds, cabinWays, cockpit, cockpitMaps, hints as seatHints, switches } from './cabins.mjs'
-import { settings, underbody } from './realism.mjs'
+import { settings, settingsDraft, underbody } from './realism.mjs'
 import { picker } from './picker.mjs'
+import { again as rolledAgain, rollover } from './rollover.mjs'
 import { clear } from './landmarks.mjs'
 import { budget, fallback, lights, maps, water, seat } from './scenery.mjs'
 import { creatures } from './creatures.mjs'
@@ -312,6 +320,74 @@ const allGames = async (isPhone) =>
         const seen = await run(() => ({ tiles: [ ...document.querySelectorAll('.games-panel [data-game]') ].filter(tile => tile.offsetWidth).length, isWide: document.querySelector('.games-panel .sheet').getBoundingClientRect().right > innerWidth }))
         assert.deepEqual(seen, { tiles: count, isWide: false }, side)
     }
+    // Compact Cards: every size, both sides. All of it is seen, nothing cut, and each button is large enough for a finger
+    if(!isPhone)
+    {
+        const before = page.viewportSize()
+        for(const [ width, height ] of [ [ 1060, 670 ], [ 844, 390 ], [ 640, 360 ], [ 568, 320 ], [ 1440, 900 ], [ 1180, 820 ] ])
+        {
+            await page.setViewportSize({ width, height })
+            await page.waitForFunction(([ width, height ]) => innerWidth === width && innerHeight === height, [ width, height ])
+            for(const side of [ 'team', 'solo' ])
+            {
+                const faults = await run(async (side) =>
+                {
+                    game.gamesPanel.setFilter(side)
+                    await new Promise(resolve => setTimeout(resolve, 250))
+                    const panel = document.querySelector('.games-panel'), sheet = panel.querySelector('.sheet').getBoundingClientRect(), body = panel.querySelector('.body'), list = [], seen = (query) => [ ...panel.querySelectorAll(query) ].filter(item => item.offsetWidth)
+                    if(sheet.left < 0 || sheet.top < 0 || sheet.right > innerWidth || sheet.bottom > innerHeight) list.push('outside')
+                    if(body.scrollHeight > body.clientHeight + 1) list.push(`scrolls ${body.scrollHeight - body.clientHeight}`)
+                    if(new Set(seen('.maps button').map(item => item.offsetTop + item.closest('li').offsetTop)).size !== 1) list.push('maps not in one row')
+                    if(new Set(seen('.modes li').map(item => item.offsetLeft)).size !== 4) list.push('modes not in four columns')
+                    for(const button of seen('button')) if(button.offsetWidth < 44 || button.offsetHeight < 44) list.push(`small ${button.textContent}`)
+                    for(const text of seen('strong, .body small')) { const a = text.getBoundingClientRect(), b = text.closest('button').getBoundingClientRect(); if(text.scrollWidth > text.clientWidth + 1 || a.top < b.top || a.bottom > b.bottom + 1 || a.right > b.right + 1) list.push(`cut ${text.textContent}`) }
+                    return list
+                }, side)
+                assert.deepEqual(faults, [], `${width}x${height} ${side}`)
+            }
+        }
+        // Large letters: the body scrolls, the head stays
+        await page.setViewportSize({ width: 844, height: 390 })
+        await page.waitForFunction(() => innerWidth === 844 && innerHeight === 390)
+        const large = await run(async () =>
+        {
+            const panel = document.querySelector('.games-panel'), body = panel.querySelector('.body'), style = new CSSStyleSheet()
+            document.adoptedStyleSheets = [ ...document.adoptedStyleSheets, style ]
+            style.replaceSync('.games-panel .body strong { font-size: 27px !important } .games-panel .body small { font-size: 24px !important }')
+            await new Promise(resolve => setTimeout(resolve, 200))
+            body.scrollTop = 1e5
+            const canScroll = body.scrollTop > 0
+            const sheet = panel.querySelector('.sheet').getBoundingClientRect(), last = [ ...panel.querySelectorAll('.modes li') ].filter(item => item.offsetWidth).at(- 1).getBoundingClientRect(), close = panel.querySelector('.close').getBoundingClientRect()
+            document.adoptedStyleSheets = document.adoptedStyleSheets.filter(one => one !== style)
+            return { canScroll, isIn: sheet.bottom <= innerHeight && last.bottom <= sheet.bottom, close: close.top >= sheet.top && close.bottom < sheet.bottom }
+        })
+        assert.deepEqual(large, { canScroll: true, isIn: true, close: true })
+        await page.setViewportSize(before)
+        // The keys: arrows, Tab stays inside, Escape closes and goes back to the button, and the game hears nothing
+        await press('.games-panel .close')
+        await run(() => { window.heard = 0; addEventListener('keydown', () => { heard++ }); document.querySelector('.js-games-trigger').focus({ focusVisible: true }) })
+        const at = () => run(() => document.activeElement?.dataset.game ?? document.activeElement?.dataset.filter ?? document.activeElement?.className)
+        await page.keyboard.press('Enter')
+        await page.waitForSelector('.games-panel.is-open')
+        const heard = await run(() => heard)
+        assert.equal(await at(), 'solo')
+        await page.keyboard.press('ArrowDown')
+        const first = await at()
+        await page.keyboard.press('ArrowRight')
+        assert.ok(first !== await at() && [ 'peak', 'japan', 'redrock', 'amazon', 'safari' ].includes(first), first)
+        for(let i = 0; i < 20; i++)
+            await page.keyboard.press('Tab')
+        assert.ok(await run(() => document.querySelector('.games-panel').contains(document.activeElement)), 'Tab left the panel')
+        assert.equal(await run(() => window.heard), heard, 'the game heard the keys')
+        await page.keyboard.press('Escape')
+        assert.equal(await isOpen(), false)
+        assert.match(await at(), /js-games-trigger/)
+        // One picture is marked, by what was driven last, and what was chosen stays chosen
+        await press('.js-games-trigger')
+        assert.deepEqual(await run(() => [ [ ...document.querySelectorAll('.games-panel [aria-current]') ].map(item => item.dataset.game), game.world.trail.records.choice.map, game.gamesPanel.element.dataset.filter ]), await run(() => [ [ game.world.trail.records.choice.map ], game.world.trail.records.choice.map, 'solo' ]))
+        // Two quick taps are one start
+        assert.equal(await run(() => { const { gamesPanel } = game, usual = gamesPanel.play; let count = 0; gamesPanel.play = () => { count++ }; const card = document.querySelector('.games-panel [data-game="moto"]'); card.click(); card.click(); gamesPanel.play = usual; gamesPanel.started = null; return count }), 1)
+    }
     await press('.games-panel .close')
     assert.equal(await isOpen(), false)
     // Alone: straight into it
@@ -320,6 +396,39 @@ const allGames = async (isPhone) =>
     await press('.games-panel [data-game="crown"]')
     await page.waitForFunction(() => game.worlds.current?.item.name === 'crown')
     assert.equal(await isOpen(), false)
+    return kit
+}
+
+// Nobody near: a short word and no empty car on the four older maps, in Japan as it was
+const rescueMenu = async (isPhone) =>
+{
+    const kit = await open({ isPhone }), { run, problems } = kit
+    await kit.trail('peak', { mode: 'explore', at: 60 })
+    for(const map of [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ])
+    {
+        // The menu asks the drive on which map it is
+        const seen = await run((map) =>
+        {
+            const { rope } = game.world.trail.kit, { panel } = rope, out = {}, own = game.world.trail.run.map
+            game.world.trail.run.map = map
+            for(const tab of [ 'team', 'tow' ])
+            {
+                panel.open(tab)
+                panel.key = null
+                test.go(0.6)
+                out[tab] = { train: panel.element.querySelectorAll('[data-do="train"]').length, text: panel.element.querySelector('.board').textContent }
+            }
+            const { width, height, left, right, bottom } = panel.element.querySelector('.board').getBoundingClientRect()
+            panel.close()
+            game.world.trail.run.map = own
+            return { ...out, box: [ width, height ].map(Math.round), isIn: left >= 0 && right <= innerWidth && bottom <= innerHeight, cars: rope.others.length }
+        }, map)
+        assert.deepEqual([ seen.team.train, seen.tow.train ], map === 'japan' ? [ 2, 2 ] : [ 0, 0 ], map)
+        assert.ok(seen.isIn && seen.cars === 0, JSON.stringify(seen))
+        assert.match(seen.tow.text, /No nearby vehicles/, map)
+        assert.doesNotMatch(seen.tow.text, map === 'japan' ? /No car within/ : /Stuck in mud|On its side|empty car/, map)
+    }
+    assert.deepEqual(problems, [])
     return kit
 }
 
@@ -681,7 +790,21 @@ const extremeLost = async () =>
                 trail.stop()
             else
             {
-                how === 'rolled' ? (r.over = 41, game.physicalVehicle.upward.y = - 1) : how === 'fuel' ? (r.dry = 31, r.cans = 0, trail.fuel = 0) : trail.damage = 1
+                if(how === 'rolled')
+                {
+                    // Nobody ends it but its driver: it lies there for a minute and the attempt goes on
+                    r.over = 61
+                    game.physicalVehicle.upward.y = - 1
+                    trail.checkHits(0)
+                    if(r.state !== 'running')
+                        return { ended: how }
+                    trail.kit.rollover.isOn = true
+                    trail.tow()
+                    trail.tow()
+                    trail.kit.rollover.isOn = false
+                    return r.verdict
+                }
+                how === 'fuel' ? (r.dry = 31, r.cans = 0, trail.fuel = 0) : trail.damage = 1
                 trail.checkHits(0)
             }
             return r.verdict
@@ -866,7 +989,9 @@ const convoyPanel = async () =>
             pressed.push(name)
         }
     }
-    assert.ok(pressed.length > 25 && [ 'say', 'mark', 'unmark', 'allow', 'train' ].every(name => pressed.includes(name)), `${pressed}`)
+    assert.ok(pressed.length > 25 && [ 'say', 'mark', 'unmark', 'allow' ].every(name => pressed.includes(name)), `${pressed}`)
+    // No car is made for training any more: who is alone is told so
+    assert.ok(!pressed.includes('train') && await run(() => /No nearby vehicles/.test(document.querySelector('.tow-panel')?.textContent ?? document.body.textContent)), 'Nobody is made up')
     assert.ok(await run(() => test.isFine() && !game.core.errors.list.length), await run(() => JSON.stringify(game.core.errors.list)))
     kit.note = `${pressed.length} buttons, a kit takes 35 % of the damage away`
     return kit
@@ -1090,17 +1215,19 @@ const quick = async () =>
 export const SECTIONS = {
     'landing laptop': () => landing(false), 'landing phone': () => landing(true), documents,
     'menu laptop': () => menu(false), 'menu phone': () => menu(true), 'map laptop': () => map(false), 'map phone': () => map(true), places, 'places by bike': () => arrive(false), 'places by car': () => arrive(true),
-    'worlds 1': () => worlds([ 'scanner', 'camera', 'vault' ]), 'worlds 2': () => worlds([ 'sea', 'rooftop' ]), 'games 1': () => games([ 'canyon', 'crown' ]), 'games 2': () => games([ 'moto' ]), 'all games laptop': () => allGames(false), 'all games phone': () => allGames(true),
+    'worlds 1': () => worlds([ 'scanner', 'camera', 'vault' ]), 'worlds 2': () => worlds([ 'sea', 'rooftop' ]), 'games 1': () => games([ 'canyon', 'crown' ]), 'games 2': () => games([ 'moto' ]), 'rollover ridge': () => rollover('ridge', 'peak'), 'rollover s70': () => rollover('s70', 'amazon', true), 'rollover runner': () => rollover('runner', 'safari'), 'rollover s79': () => rollover('s79', 'japan', true), 'rollover redrock': () => rollover('ridge', 'redrock'),
+    'rescue menu laptop': () => rescueMenu(false), 'rescue menu phone': () => rescueMenu(true), 'all games laptop': () => allGames(false), 'all games phone': () => allGames(true),
     ...Object.fromEntries(MAPS.flatMap(name => [ [ `${name} day`, () => offroad(name, false) ], [ `${name} night`, () => offroad(name, true) ] ])),
     'cars 1': () => manoeuvres([ 'ridge' ]), 'cars 2': () => manoeuvres([ 's70' ]), 'cars 3': () => manoeuvres([ 'runner' ]), 'cars 4': () => manoeuvres([ 's79' ]),
     'extreme rules': extremeRules, 'extreme lost': extremeLost, 'extreme others': extremeOthers, 'turned start': turnedStart, 'turned drive': turnedDrive, 'turned friends': turnedTogether, 'full laptop': () => full(false), 'full phone': () => full(true), 'extreme peak': () => extremeEnd('peak'), 'extreme amazon': () => extremeEnd('amazon'), 'extreme redrock': () => extremeEnd('redrock'),
-    'result laptop': () => result(false), 'result phone': () => result(true), steady, boxes,
+    'result laptop': () => result(false), 'result phone': () => result(true), steady, boxes, 'fit phone': () => fit('phone', 'amazon', 's70'), 'fit large': () => fit('large', 'japan', 'ridge'), thumbs,
     ...Object.fromEntries(CARS.flatMap(car => [ [ `grades ${car}`, () => grades(car) ], [ `contacts ${car}`, () => contacts(car) ], [ `gearbox ${car}`, () => gearbox(car) ], [ `slopes ${car}`, () => slopes(car) ], [ `soft ${car}`, () => soft(car, MAPS) ], [ `bank ${car}`, () => bank(car, { lines: [ - 1.15, 0 ], seeds: [ 1, 2 ] }) ] ])),
     'touch peak': () => touch('peak', [ 1, 3, 5, 10 ]), 'touch amazon': () => touch('amazon'), 'touch redrock': () => touch('redrock'), 'touch safari': () => touch('safari'), quick,
     ...Object.fromEntries(CARS.flatMap(car => [ [ `cabin ${car}`, () => cabin(car) ], [ `switches ${car}`, () => switches(car) ], [ `cockpit ${car}`, () => cockpit(car) ], [ `cockpit maps ${car}`, () => cockpitMaps(car) ] ])), 'cabin ways': cabinWays, ...Object.fromEntries([ [ 'ridge', 'safari' ], [ 's70', 'amazon' ], [ 'runner', 'redrock' ], [ 's79', 'peak' ] ].map(([ car, map ]) => [ `seat hints ${car} ${map}`, () => seatHints(car, map) ])), 'cabin phone': cabinPhone, 'cabin sounds laptop': () => cabinSounds(false), 'cabin sounds phone': () => cabinSounds(true),
-    lock, winch, recovery, 'convoy panel': convoyPanel, worker, dashboard, memory,
+    lock, winch, recovery, 'convoy panel': convoyPanel, 'convoy lobby': lobby, 'assist laptop': () => assist(false), 'assist phone': () => assist(true, 'ridge'), 'rollover again': rolledAgain, 'road feel': roadFeel, 'menus pad': padMenus, 'menus quick laptop': () => quickMenus(false), 'menus quick phone': () => quickMenus(true), worker, dashboard, memory,
     ...Object.fromEntries(CARS.flatMap(car => [ [ `screen laptop ${car}`, () => screenLaptop(car) ], [ `screen phone ${car}`, () => screenPhone(car) ] ])),
-    'faults ride': brokenRide, 'faults files': brokenCabins, 'faults missing': missing, 'panels own': panels, ...Object.fromEntries(CARS.map((car, i) => [ `turning ${car}`, () => turning(car, MAPS[i], i % 2 === 1) ])),
+    ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock' ].map(map => [ `env ${map}`, () => env(map) ])), 'env visitors': visitors,
+    'faults ride': brokenRide, 'faults saves': brokenSaves, 'faults files': brokenCabins, 'faults missing': missing, 'panels own': panels, ...Object.fromEntries(CARS.map((car, i) => [ `turning ${car}`, () => turning(car, MAPS[i], i % 2 === 1) ])),
     ...Object.fromEntries(MAPS.flatMap(map => [ [ `ways ${map}`, () => waysPlaces(map) ], [ `points ${map}`, () => points(map) ] ])), 'ways split': split, 'ways voices': voices,
     ...Object.fromEntries(LANDS.map(map => [ `wildlife ${map}`, () => wildlife(map) ])),
     'contacts normals': normals,
@@ -1119,7 +1246,7 @@ export const SECTIONS = {
     'practice peak': () => practice('peak', 'Steep climb'), 'practice redrock': () => practice('redrock', 'Rock slabs', true),
     ...Object.fromEntries([ 'empty', 'list', 'text', 'number', 'odd' ].map(name => [ `saves ${name}`, () => saves(name) ])),
     'start restore laptop': () => restore(false), 'start restore phone': () => restore(true), 'start early laptop': () => early(false), 'start early phone': () => early(true),
-    ...Object.fromEntries(MAPS.flatMap(map => [ [ 'ridge', 'runner' ], [ 's70', 's79' ] ].map((cars, i) => [ `winchline ${map} ${i + 1}`, () => winchline(map, cars) ]))), 'winchline practice': () => winchdrill('peak'),
+    ...Object.fromEntries(MAPS.flatMap(map => [ [ 'ridge', 'runner' ], [ 's70', 's79' ] ].map((cars, i) => [ `winchline ${map} ${i + 1}`, () => winchline(map, cars) ]))), 'winchline practice': () => winchdrill('peak'), 'academy 1': () => academy(1), 'academy 2': () => academy(2), 'academy phone': () => academyPhone(),
     ...Object.fromEntries(MAPS.map(map => [ `events ${map}`, () => events(map) ])), 'events together': together, 'events phone': () => events('redrock', true),
     'terrain mud': mud, 'terrain river': current, 'terrain alive': alive,
     'rockfall peak': () => rockfall('peak'), 'rockfall redrock': () => rockfall('redrock'),
@@ -1140,20 +1267,26 @@ export const SECTIONS = {
     'damage laptop': () => damage(false), 'damage phone': () => damage(true), 'damage cars laptop': () => damageCars(false), 'damage cars phone': () => damageCars(true),
     'atlas laptop': () => atlas(false), 'atlas phone': () => atlas(true), 'parking phone': parking,
     'winch rules ridge': () => rules('ridge'), 'winch rules s79': () => rules('s79'), 'winch seen ridge': () => seen('ridge', 'peak'), 'winch seen s70': () => seen('s70', 'redrock'), 'winch seen runner': () => seen('runner', 'safari', true), 'winch seen s79': () => seen('s79', 'amazon', true),
+    'browser menu home': () => browserMenu(null), 'browser menu phone': () => browserMenu('japan', true),
+    ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock', 'japan' ].map(map => [ `browser menu ${map}`, () => browserMenu(map) ])),
     'gears ridge': () => gearMouse('ridge', 'peak'), 'gears runner': () => gearMouse('runner', 'amazon'), 'gears s70': () => gearMouse('s70', 'safari'), 'gears s79': () => gearMouse('s79', 'redrock'),
     'standing tricks ridge runner': () => tricks('ridge', 'runner'), 'standing tricks s70 s79': () => tricks('s70', 's79'), 'standing tricks bike': () => tricks('bike'), 'standing entry laptop': () => entry(false), 'standing entry phone': () => entry(true),
     ...Object.fromEntries([ [ 'ridge', 'peak' ], [ 'runner', 'amazon' ], [ 's70', 'safari' ], [ 's79', 'redrock' ], [ 'ridge', 'japan' ] ].map(([ car, map ]) => [ `instruments ${car} ${map}`, () => readings(car, map) ])), 'instruments laptop': () => dashPlaces(false), 'instruments phone': () => dashPlaces(true),
     ...Object.fromEntries([ ...new Set(MAPS) ].map(map => [ `home ${map}`, () => homeBack(map) ])), 'home friends': homeFriends, 'home garage': homeGarage, 'home visit': homeVisit, 'home hud laptop': () => homeHud(false), 'home hud phone': () => homeHud(true),
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `relay case ${car}`, () => relayCase(car) ])), 'textures japan': textures,
     'signal guardian laptop': () => guardian(false), 'signal guardian phone': () => guardian(true), 'signal others': others, 'signal seat': storySeat, 'signal weather': weather, 'signal people': people,
     ...Object.fromEntries(CARS.flatMap(car => [ 0, 1 ].map(half => [ `last cable ${car} ${half + 1}`, () => lastcable([ car ], half) ]))), 'last tree': () => lasttree([ 'ridge', 's70', 'runner', 's79' ]),
     'plane whole laptop': () => whole(false), 'plane whole phone': () => whole(true),
-    'bonnet laptop ridge s79': () => bay(false, 'ridge', 's79'), 'bonnet phone s70 runner': () => bay(true, 's70', 'runner'), 'bonnet trouble': trouble, 'bonnet cycles': cycles, 'bonnet quiet': quiet, 'bonnet swing laptop': () => swing(false), 'bonnet swing phone': () => swing(true),
+    'bonnet laptop ridge s79': () => bay(false, 'ridge', 's79'), 'bonnet phone s70 runner': () => bay(true, 's70', 'runner'), 'bonnet trouble': trouble, 'bonnet cycles': cycles, 'bonnet quiet': quiet, ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `garage quick ${car}`, () => answers(false, car) ])), 'garage quick phone 1': () => answers(true, 'ridge', 's70'), 'garage quick phone 2': () => answers(true, 'runner', 's79'),
+    'bonnet swing laptop': () => swing(false), 'bonnet swing phone': () => swing(true),
     'standing fall': fall, 'standing garage laptop': () => garage(false), 'standing garage phone': () => garage(true), 'standing brakes peak': () => brakes('peak', 'ridge'), 'standing brakes amazon': () => brakes('amazon', 's70'), 'standing brakes safari': () => brakes('safari', 'runner'), 'standing brakes redrock': () => brakes('redrock', 's79'),
     'sharpness laptop': () => sharpness(false), 'sharpness phone': () => sharpness(true),
     'realism-settings laptop': settings(false), 'realism-settings phone': settings(true),
+    'settings draft laptop': settingsDraft(false), 'settings draft phone': settingsDraft(true),
     'realism-underbody laptop': underbody(false, 'peak', [ 'ridge', 's70' ]), 'realism-underbody phone': underbody(true, 'redrock', [ 'runner', 's79' ]),
     // Before a release only, see RELEASE in shards.mjs, no job of GitHub asks for these: every car on every map, day and night, on a laptop and on a phone. All lines of the bank. Twenty changes
     ...Object.fromEntries(CARS.flatMap(car => MAPS.flatMap((map, i) => [ false, true ].flatMap(isNight => [ false, true ].map(isPhone => [ `round ${car} ${i + 1} ${isNight ? 'dark' : 'light'} ${isPhone ? 'thumb' : 'mouse'}`, () => offroad(map, isNight, car, isPhone) ]))))),
     ...Object.fromEntries(CARS.map(car => [ `shore ${car}`, () => bank(car) ])), twenty: changes,
+    'friends 50 ms': () => friends({ trip: 50, shake: 10, loss: 0.01 }), 'friends 500 ms': () => friends({ trip: 500, shake: 120, loss: 0.1 }), 'friends outage': outage,
     'friends first': first, 'friends reach': reach, 'friends direct': () => friends({ hasThird: true }), 'friends 100 ms': () => friends({ trip: 100, shake: 30, loss: 0.02 }), 'friends 250 ms': () => friends({ trip: 250, shake: 60, loss: 0.02 }), 'friends relay': () => friends({ isSlow: true })
 }

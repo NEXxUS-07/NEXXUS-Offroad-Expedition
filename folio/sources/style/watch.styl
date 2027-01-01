@@ -223,21 +223,20 @@ html.is-watching
 .stuck
     position fixed
     left 50%
-    bottom 24px
+    bottom unquote("max(16px, env(safe-area-inset-bottom))")
     z-index 100
     display flex
     align-items center
-    gap 12px
+    gap 10px
     width max-content
     max-width calc(100% - 32px)
-    padding 10px 14px
+    padding 12px 14px
     box-sizing border-box
-    border-radius 12px
+    border-radius 6px
     background var(--panel)
-    box-shadow inset 0 0 0 1px #ff95006b
+    box-shadow inset 0 0 0 1px var(--line), inset 3px 0 0 var(--accent)
     color var(--text)
-    font-family "Nunito", sans-serif
-    font-size 14px
+    font 14px / 1.4 "Space Grotesk", sans-serif
     transform translateX(-50%)
 
     &[hidden]
@@ -245,18 +244,25 @@ html.is-watching
 
     p
         margin 0
+        max-width 46ch
 
     small
         display block
-        font-size 11px
-        opacity 0.7
+        color var(--muted)
+        font-size 12px
 
     button
         flex none
-        min-height 40px
-        padding 4px 14px
-        border-radius 9px
-        background #ff8a2c
-        color #1d1108
-        font-weight 700
+        min-height 44px
+        padding 4px 18px
+        border-radius 4px
+        background var(--hover)
+        color var(--text)
+        font 700 17px / 1 "Barlow Condensed", sans-serif
+        letter-spacing .04em
+        text-transform uppercase
         cursor pointer
+
+    .again
+        background var(--accent)
+        color var(--on-accent)

@@ -4,7 +4,7 @@ import { MAPS, MODES } from '../data/offroad.js'
 import { readDrive } from '../data/resume.js'
 
 const KEY = 'ride-resume', FRESH = 60000
-const LATER = 'ride-checkpoint', DAY = 24 * 3600 * 1000
+const LATER = 'ride-checkpoint', TAKEN = 'ride-checkpoint-taken', DAY = 24 * 3600 * 1000
 
 /**
  * When the graphics give up the page is opened again, see Rescue.js. A drive alone goes on at the same place then. Whoever closes the page in
@@ -58,37 +58,61 @@ export class Resume
         trail.travel.show({ map: run.map, stage: run.stage, car: drive.car })
     }
 
-    // The page goes: only a drive that has a checkpoint behind it can be taken up again. An attempt at Extreme is one attempt
+    // At every checkpoint, when the page goes and when the driver leaves: only a drive that has a checkpoint behind it can be taken up again. An attempt at Extreme is one attempt
     keepLater()
     {
         const { world, quality, core } = this.game, { trail } = world ?? {}, run = trail?.run
         if(quality.isTest || !run || run.isTogether || run.drill || run.mode === 'extreme' || run.state !== 'running' || !run.saved.length)
             return
-        try { localStorage.setItem(LATER, JSON.stringify({ date: Date.now(), drive: Resume.pack(trail, Math.round(run.keep)) })) } catch(error) { core.errors.add('resume', error) }
+        try
+        {
+            localStorage.setItem(LATER, JSON.stringify({ date: Date.now(), drive: Resume.pack(trail, Math.round(run.keep)) }))
+            localStorage.removeItem(TAKEN)
+        }
+        catch(error) { core.errors.add('resume', error) }
     }
 
     // What is offered after the landing, or nothing
     getSaved()
     {
-        try
-        {
-            const saved = JSON.parse(localStorage.getItem(LATER)), age = Date.now() - saved.date
-            const drive = age >= 0 && age < DAY && Resume.read(saved.drive)
-            return drive && Number.isFinite(drive.at) ? drive : null
-        }
-        catch(error) { return null }
+        // One that was taken up is only still there when the page died before the next checkpoint
+        for(const key of [ LATER, TAKEN ])
+            try
+            {
+                const saved = JSON.parse(localStorage.getItem(key)), age = Date.now() - saved.date
+                const drive = age >= 0 && age < DAY && Resume.read(saved.drive)
+                if(drive && Number.isFinite(drive.at))
+                    return drive
+            }
+            catch(error) {}
+        return null
     }
 
     // It is taken up once: nobody gets the same checkpoint twice
     start(drive)
     {
         const isOn = this.game.world.trail.start(drive)
-        isOn && this.forget()
+        if(isOn)
+        {
+            let saved = null
+            try { saved = localStorage.getItem(LATER) } catch(error) {}
+            this.forget()
+            if(saved)
+                try { localStorage.setItem(TAKEN, saved) } catch(error) {}
+        }
         return isOn
+    }
+
+    // At the end of a drive there is nothing to go on with. One of another drive stays
+    end({ map, stage, seed })
+    {
+        const saved = this.getSaved()
+        saved && saved.map === map && saved.stage === stage && saved.seed === seed && this.forget()
     }
 
     forget()
     {
-        try { localStorage.removeItem(LATER) } catch(error) {}
+        for(const key of [ LATER, TAKEN ])
+            try { localStorage.removeItem(key) } catch(error) {}
     }
 }

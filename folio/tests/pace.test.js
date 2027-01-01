@@ -240,3 +240,79 @@ test('Details go before images are left out, and a slow minute is no slow ride',
         assert.deepEqual(sizes, [], 'Sharpness picked by hand stays')
     }
 })
+
+test('Every choice of images per second on every screen: the wanted number, in an even rhythm where there is one', () =>
+{
+    const shown = (target, hertz) =>
+    {
+        const { quality } = ride({ hertz, gap: () => 1000 / hertz, seconds: 1, saved: { 'ride-graphics': JSON.stringify({ version: 10, learned: 1, scale: 1, target }) } })
+        // As Rendering.isTooSoon() counts, for ten seconds of this screen
+        const { rhythm, isUneven, period } = quality, early = Math.min(period, 0.016) * 500
+        let drawn = 0, due = null, last = - 1e9
+        for(let i = 0; i < hertz * 10; i++)
+        {
+            const time = i * 1000 / hertz
+            if(!rhythm)
+                drawn++
+            else if(isUneven)
+            {
+                due ??= time
+                if(time < due - early)
+                    continue
+                due = Math.max(due, time - rhythm * 1000) + rhythm * 1000
+                drawn++
+            }
+            else if(time - last >= rhythm * 1000 - early)
+                drawn++, last = time
+        }
+        return [ drawn / 10, quality ]
+    }
+    for(const hertz of [ 60, 75, 90, 120, 144, 165, 240 ])
+        for(const target of [ 30, 45, 60, 75, 90, 120, 144, 1000 ])
+        {
+            const [ fps, quality ] = shown(target, hertz), wanted = Math.min(target, hertz)
+            assert.equal(quality.target, target)
+            assert.ok(Math.abs(fps - wanted) <= wanted * 0.035, `${target} on ${hertz}: ${fps}`)
+            assert.equal(quality.rates.includes(target), target === 1000 || target <= Math.max(60, hertz * 1.05), `${target} on ${hertz}`)
+        }
+})
+
+test('Uncapped and 144: a device that keeps up loses nothing, one that does not gives details first', () =>
+{
+    const at = (target, gap) => ride({ hertz: 144, gap, seconds: 30, saved: { 'ride-graphics': JSON.stringify({ version: 10, learned: 1, scale: 1, target }) } })
+    for(const target of [ 144, 1000 ])
+    {
+        const { sizes, load } = at(target, () => 1000 / 144)
+        assert.deepEqual([ sizes, load.level ], [ [], 0 ])
+    }
+    assert.ok(at(144, () => 1000 / 72).load.level > 0)
+})
+
+test('Each choice of graphics keeps its least sharpness, then details and rhythm give way', () =>
+{
+    for(const [ preset, least ] of [ [ 'high', 0.8 ], [ 'ultra', 0.85 ] ])
+    {
+        const { quality, sizes } = ride({ gap: (i, { scale }) => 34 * scale, seconds: 120, saved: { 'ride-graphics': JSON.stringify({ version: 10, choice: 1, preset, scale: 1 }) } })
+        assert.ok(quality.scale >= least - 0.001 && sizes.every(([ , scale ]) => scale >= least - 0.001), `${preset} ${quality.scale}`)
+    }
+    assert.ok(ride({ gap: () => 34, seconds: 60 }).quality.least === 0.45)
+})
+
+test('the battery saver gives the own choice back, and measuring again forgets only what was learned', () =>
+{
+    const { quality, store } = ride({ hertz: 120, gap: () => 1000 / 120, seconds: 1, saved: { 'ride-graphics': JSON.stringify({ version: 10, choice: 1, preset: 'high', scale: 1, target: 90 }) } })
+    quality.save30(true)
+    assert.deepEqual([ quality.preset, quality.target, quality.isSaving, JSON.parse(store['ride-graphics']).saver ], [ 'low', 30, true, { preset: 'high', target: 90 } ])
+    // After a reload it still knows
+    const later = ride({ hertz: 120, gap: () => 1000 / 120, seconds: 1, saved: { ...store } }).quality
+    assert.equal(later.isSaving, true)
+    later.save30(false)
+    assert.deepEqual([ later.preset, later.target, later.isSaving ], [ 'high', 90, false ])
+    quality.chooseRate(60)
+    assert.equal(quality.isSaving, false)
+    later.places.known = { japan: { scale: 0.5 } }
+    later.measure()
+    assert.deepEqual([ later.preset, later.target, later.places.known.japan ], [ 'high', 90, undefined ])
+    const broken = ride({ gap: () => 16.7, seconds: 1, saved: { 'ride-graphics': JSON.stringify({ version: 10, choice: 0, preset: 'low', target: 30, saver: { preset: 'toString', target: 7 } }) } }).quality
+    assert.equal(broken.isSaving, false)
+})

@@ -94,8 +94,17 @@ export const settings = (isPhone) => async () =>
             await run(() => document.fullscreenElement && document.exitFullscreen())
             await page.setViewportSize({ width, height })
             await page.waitForTimeout(250)
-            const look = await run(LOOK)
-            assert.deepEqual(look.wrong, [], `${width} x ${height}${isBig ? ', big words' : ''}`)
+            // Each group of the page, and all of them together have every button
+            const look = { many: 0, least: 1000, lines: 0 }
+            for(const group of [ 'graphics', 'controls', 'audio', 'hud', 'access', 'help' ])
+            {
+                await run((group) => { game.options.page.show(group) }, group)
+                const part = await run(LOOK)
+                assert.deepEqual(part.wrong, [], `${width} x ${height}, ${group}${isBig ? ', big words' : ''}`)
+                look.many += part.many
+                look.least = Math.min(look.least, part.least)
+                look.lines ||= part.lines
+            }
             assert.ok(look.many > 18, `${look.many} buttons`)
             assert.ok(!isPhone || look.least >= 43.5, `${width} x ${height}: ${look.least} px for a finger`)
             isBig || seen.push(`${width}: keys in ${look.lines}`)
@@ -110,6 +119,7 @@ export const settings = (isPhone) => async () =>
         assert.deepEqual((await run(LOOK)).wrong, [], 'full screen')
         await run(() => document.fullscreenElement && document.exitFullscreen())
     }
+    await run(() => { game.options.page.show('controls') })
     // All six, one that is taken, one that is not wanted after all, and the usual ones again
     const read = () => run(() => ({ keys: [ ...document.querySelectorAll('.js-gear-keys [data-key]:not([data-key=reset]) span') ].map(({ textContent }) => textContent), note: document.querySelector('.js-gear-keys-note').textContent, gear: game.world.trail.gear, sound: document.querySelector('.js-assist-toggle span').textContent, isOpen: game.menu.state === game.menu.constructor.OPEN }))
     await run(() => { document.querySelector('.js-gear-keys [data-key=reset]').click() })
@@ -365,4 +375,70 @@ export const underbody = (isPhone, map, cars) => async () =>
     assert.ok(kept.last <= kept.first && kept.car !== 'underbody' && kept.kept <= 2, JSON.stringify(kept))
     kit.note = `${notes.join(', ')}; the same drive ${below.toExponential(1)} m apart (${alone.toExponential(1)} without the view)`
     return kit
+}
+
+/**
+ * A choice of the settings is seen at once, kept with Apply, taken back with Cancel, and a group goes back to its first day with Reset. What
+ * was tried out when the page died is not there the next time. The search finds a setting of any group
+ */
+export const settingsDraft = (isPhone) => async () =>
+{
+    const kit = await open({ isPhone }), { page, run } = kit
+    await kit.trail('peak', { car: 'ridge' })
+    const show = async () => { await run(() => { game.menu.open('options') }); await page.waitForFunction(() => game.menu.state === game.menu.constructor.OPEN) }
+    const take = () => run(() => JSON.parse(JSON.stringify(game.options.page.take()))), press = (action) => page.locator(`.settings-foot [data-do=${action}]`).click()
+    const settle = () => page.waitForTimeout(400)
+    await show()
+    const first = await take()
+    assert.ok(await page.locator('.settings-foot [data-do=apply]').isDisabled() && await page.locator('.settings-foot [data-do=cancel]').isDisabled(), 'Nothing to keep yet')
+    // One of every kind, with a press on each
+    const change = async () =>
+    {
+        for(const [ group, names ] of Object.entries({ graphics: [ '.js-quality-toggle', '.js-rate-toggle', '.js-weather-toggle', '.js-daylight-toggle' ], controls: [ '.js-sensitivity-toggle', '.js-zone-toggle', '[data-assist=hold]' ], audio: [ '.js-audio-toggle', '[data-personal=volume] button', '[data-personal=music] button' ], hud: [ '[data-assist=guide]', '.js-ghost-toggle' ], access: [ '[data-personal=text] button', '[data-personal=contrast] button', '[data-personal=motion] button' ] }))
+        {
+            await page.locator(`[data-group-of=${group}]`).click()
+            for(const name of names)
+                await page.locator(`.options-content ${name}`).click()
+        }
+        await settle()
+    }
+    await change()
+    const tried = await take()
+    for(const group of [ 'graphics', 'controls', 'audio', 'hud', 'access' ])
+        assert.notDeepEqual(tried[group], first[group], `${group} is tried out`)
+    assert.ok(await run(() => game.audio.mute.active && document.documentElement.classList.contains('has-contrast') && document.documentElement.dataset.text === '1'), 'and seen at once')
+    await press('cancel')
+    await settle()
+    assert.deepEqual(await take(), first, 'Cancel brings all of it back')
+    assert.ok(await page.locator('.settings-foot [data-do=apply]').isDisabled())
+    // Kept, also after the page is loaded again
+    await change()
+    await press('apply')
+    const kept = await take()
+    await press('cancel').catch(() => {})
+    assert.deepEqual(await take(), kept, 'What was applied is not taken back')
+    // Tried out, and the page dies
+    const storage = () => run(() => Object.fromEntries([ 'ride-sensitivity', 'ride-personal', 'ride-weather' ].map(key => [ key, localStorage.getItem(key) ])))
+    const good = await storage()
+    await page.locator('[data-group-of=controls]').click()
+    await page.locator('.js-sensitivity-toggle').click()
+    assert.notDeepEqual(await storage(), good)
+    const died = await run(() => Object.fromEntries(Object.entries(localStorage)))
+    assert.ok(died['ride-settings-draft'], 'There is a way back')
+    // Reset is for the group alone
+    await page.locator('[data-group-of=access]').click()
+    await press('reset')
+    const reset = await take()
+    assert.deepEqual([ reset.access.text, reset.access.contrast, reset.access.motion, reset.audio.volume ], [ 0, 0, 0, kept.audio.volume ])
+    // The search: over all groups, and nothing says so
+    const find = async (text) => { await page.locator('.settings-head input').fill(text); return run(() => [ ...document.querySelectorAll('.options-content tr') ].filter(row => row.offsetHeight).map(row => row.dataset.group)) }
+    assert.deepEqual([ (await find('steering')).includes('controls'), (await find('haptics loud')).length, await page.locator('.options-content .none').isVisible(), (await find('CONTRAST')) ], [ true, 0, true, [ 'access' ] ])
+    await run(() => { game.menu.close() })
+    await page.waitForFunction(() => game.menu.state === game.menu.constructor.CLOSED)
+    assert.equal(await run(() => localStorage.getItem('ride-settings-draft')), null, 'Closed: nothing is left to bring back')
+    await kit.browser.close()
+    const again = await open({ isPhone, memory: died })
+    assert.equal(await again.run(() => localStorage.getItem('ride-sensitivity')), good['ride-sensitivity'], 'The old one is back')
+    assert.equal(await again.run(() => localStorage.getItem('ride-settings-draft')), null)
+    return again
 }

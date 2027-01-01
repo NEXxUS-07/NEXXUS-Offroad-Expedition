@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { getTrackPosts } from '../../sources/data/tracks.js'
 import { open } from './kit.mjs'
 
 const CARS = [ 'ridge', 's70', 'runner', 's79' ]
@@ -53,12 +54,12 @@ export const points = async (map) =>
     for(const car of CARS)
     {
         await kit.trail(map, { car })
-        const o = await kit.run((area) =>
+        const o = await kit.run(([ area, tracks ]) =>
         {
             const { trail } = game.world, { aids } = trail, vehicle = game.physicalVehicle, { terrain } = game, o = { posts: [], pulls: 0 }, tips = []
             const { warn } = trail, { hard } = aids, { items: events, posts: eventPosts } = trail.hazards.sequences
-            // Where each post comes from: of the map, of its winch line, of an event
-            const from = [ ...aids.point.posts.map(place => [ 'map', ...place ]), ...(hard?.posts ?? []).map(place => [ 'line', ...place ]), ...eventPosts.map(place => [ 'event', ...place ]) ]
+            // Where each post comes from: of the map, of its winch line, of an event, of its technical tracks
+            const from = [ ...aids.point.posts.map(place => [ 'map', ...place ]), ...(hard?.posts ?? []).map(place => [ 'line', ...place ]), ...eventPosts.map(place => [ 'event', ...place ]), ...tracks.map(place => [ 'track', ...place ]) ]
             o.isKnown = from.length === aids.anchors.length && aids.anchors.every(([ metres ], i) => metres === from[i][1])
             trail.warn = function(text, kind) { tips.push(text); return warn.call(this, text, kind) }
             // Said once, before it
@@ -84,7 +85,10 @@ export const points = async (map) =>
                 trail.gear = 'L'
                 // On the half of the winch line as soft as its words say and as winchline.mjs drives it: in deep sand 14 lets go or holds by luck
                 post.isDeep = !!hard && side * hard.side > 0 && metres > hard.from && metres < hard.to
-                trail.psi = trail.goal = post.isDeep ? { ice: 12 }[trail.bed.getKind(hard.rows[0].metres)] ?? 8.5 : 14
+                // The ledges of a technical track are climbed at a walk, with soft tyres, all lockers and the engine helping the cable. At twice
+                // that speed the stones behind them rock a tall car onto its side
+                const isClimb = origin === 'track', crawl = () => Math.max(0, Math.min(0.7, (1.2 - vehicle.forwardSpeed) * 0.9 + 0.12))
+                trail.psi = trail.goal = isClimb ? 8.5 : post.isDeep ? { ice: 12 }[trail.bed.getKind(hard.rows[0].metres)] ?? 8.5 : 14
                 test.at(metres - 13, post.begun)
                 // From here: "locate" looks at the trail around the car only. On the outside of a bend the metres of a place are up to half of one apart
                 const near = trail.bed.locate(x, z)
@@ -101,6 +105,7 @@ export const points = async (map) =>
                 post.over = trail.winch.isOver
                 const start = trail.metres, { x: ax, z: az } = vehicle.position
                 // Without gas: the winch alone
+                trail.locks = isClimb ? 3 : 0
                 trail.kit.isParked = false
                 trail.reel(1)
                 let low = 1, load = 0, jump = 0, last = vehicle.position.clone()
@@ -114,6 +119,7 @@ export const points = async (map) =>
                 test.go(14, () =>
                 {
                     note()
+                    if(isClimb) test.pads = { go: crawl(), steer: test.steer(0) }
                     return trail.winch.isOn && Math.hypot(vehicle.position.x - x, vehicle.position.z - z) > 4
                 })
                 Object.assign(post, { pulled: Math.hypot(vehicle.position.x - ax, vehicle.position.z - az), gone: trail.metres - start })
@@ -133,7 +139,19 @@ export const points = async (map) =>
                     post.next.push(trail.winch.isOn)
                     trail.reel(1)
                 }
-                test.go(14, () => { test.pads.steer = test.steer(- Math.sign(trail.side) * 0.3); note(); return trail.metres < metres + 4 })
+                const leave = () => test.go(14, () => { isClimb && (test.pads.go = crawl()); test.pads.steer = test.steer(- Math.sign(trail.side) * 0.3); note(); return trail.metres < metres + 4 })
+                leave()
+                // Two ledges with a post each: who stands before the second one goes on with the cable of that
+                const other = origin === 'track' && trail.metres < metres + 3.9 ? aids.anchors.filter(([ at ]) => at > metres + 4 && at < metres + 26).sort(([ a ], [ b ]) => a - b)[0] : null
+                if(other)
+                {
+                    const spot = look(other[1], other[2])
+                    post.next = [ other[0], !!spot && !spot.isFar ]
+                    trail.pull(spot)
+                    post.next.push(trail.winch.isOn)
+                    trail.reel(1)
+                    leave()
+                }
                 trail.release(true)
                 trail.locks = 0
                 Object.assign(post, { left: trail.metres - metres, low, load, jump, damage: trail.damage, isFine: test.isFine(), isOn: trail.winch.isOn })
@@ -173,7 +191,7 @@ export const points = async (map) =>
             }
             o.isFine = test.isFine()
             return o
-        }, PLACES[map])
+        }, [ PLACES[map], getTrackPosts(map) ])
         const say = `${map} ${car}: ${JSON.stringify(o)}`
         assert.ok(o.isKnown && o.posts.length > 0 && o.tips === 1 && o.again === 1 && o.isFree && o.isFine, say)
         for(const post of o.posts)

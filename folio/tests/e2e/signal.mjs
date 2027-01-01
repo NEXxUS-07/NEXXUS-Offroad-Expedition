@@ -5,9 +5,9 @@ import { open } from './kit.mjs'
  * The Last Signal in the game: the case, the crew in the old railway, how it ends, and what is kept. The car is put beside each place, then it
  * has to stand there like a player's
  */
-const begin = async (options = {}, isPhone = false) =>
+export const begin = async (options = {}, isPhone = false, page = {}) =>
 {
-    const kit = await open({ isPhone }), { run } = kit
+    const kit = await open({ isPhone, ...page }), { run } = kit
     await kit.trail('japan', { mode: 'explore', ...options })
     await run(() =>
     {

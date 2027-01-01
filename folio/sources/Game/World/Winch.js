@@ -4,7 +4,8 @@ import { clamp } from '../utilities/maths.js'
 import { ball, box, part, tube } from './Props.js'
 import { withTint } from '../Worlds/Worlds.js'
 import { CARS } from '../../data/offroad.js'
-import { getFairlead, getSocket } from './Recovery/hooks.js'
+import { getFairlead, getSocket, SOCKETS } from './Recovery/hooks.js'
+import { ENOUGH, getLever, OVER } from '../../data/rollover.js'
 import { SIZE } from './Cars.js'
 import { getHold, getPace, wear } from '../../data/extreme.js'
 import { creakSound, hookSound, snapSound } from './Recovery/sounds.js'
@@ -15,6 +16,8 @@ const REEL = 22, SHORTEST = 1.1                 // Metres of line
 const FAST = 5, SLOW = 1.45                     // Metres a second: what hangs loose, and under load
 const STAKE = 6                                 // Seconds a stake holds against everything the motor has
 const EDGE = 0.86                               // What is left of the pull behind a rock the line lies on
+const LOW = 0.5                                 // The same for the line of a car that lies there: it can't be led over anything
+const SLING = 1.1, SILL = - 0.5                 // Where that line comes back to: metres from the middle to the end of a sill, see Recovery/hooks.js
 const HIGH = 1.7                                // Metres a rock may stand in the line. Higher ones are in the way
 const BACK = - 0.125                            // The drum behind the rollers, as in scripts/winch.py
 const ACROSS = - 0.2, CORNER = 0.8              // A line that leads this far back would lie on its own car. Then it goes around this corner of the bumper
@@ -44,7 +47,7 @@ export class Winch
 
     reset()
     {
-        Object.assign(this, { was: undefined, isOn: false, isRear: false, isIn: false, isOver: false, isHot: false, length: 0, load: 0, tension: 0, reel: 0, speed: 0, distance: 0, strain: 0, out: 1, turned: this.turned ?? 0, vehicle: null, wait: 0, creak: 0, isArmed: false, isAcross: false })
+        Object.assign(this, { was: undefined, isOn: false, isRear: false, isIn: false, isOver: false, isHot: false, length: 0, load: 0, tension: 0, reel: 0, speed: 0, distance: 0, strain: 0, out: 1, sling: null, turned: this.turned ?? 0, vehicle: null, wait: 0, creak: 0, isArmed: false, isAcross: false })
     }
 
     get strength()
@@ -72,12 +75,35 @@ export class Winch
         return (x * forward.x + y * forward.y + z * forward.z) * (this.isRear ? - 1 : 1) / (Math.hypot(x, y, z) || 1)
     }
 
+    /**
+     * A car that lies there: the line is led over a block on the end of a sill, around another one at the anchor, and back to the other end
+     * of the same sill. Both ends pull with what the drum gives, so the car turns around its lower edge and not on the spot, if the anchor is on
+     * the right side of it
+     */
+    getSling(anchor, isRear)
+    {
+        const { physicalVehicle: vehicle } = this.game, { wide } = SOCKETS[this.trail.truck.name] ?? SOCKETS.ridge, places = this.sills ??= [ new THREE.Vector3(), new THREE.Vector3() ]
+        const points = places.map((point, i) => point.set(isRear ? SLING : - SLING, SILL, (i ? 1 : - 1) * wide * SIZE).applyQuaternion(vehicle.quaternion).add(vehicle.position))
+        const { index, lever } = getLever(points, anchor, vehicle.forward, vehicle.sideward, vehicle.upward)
+        return { x: isRear ? SLING : - SLING, z: (index ? 1 : - 1) * wide * SIZE, lever, point: points[index] }
+    }
+
+    // Whether that end of the line would go through the car instead of along it
+    crosses({ z, point }, target)
+    {
+        const { sideward, upward } = this.game.physicalVehicle, x = target.x - point.x, y = target.y - point.y, dz = target.z - point.z
+        const up = x * upward.x + y * upward.y + dz * upward.z, across = (x * sideward.x + y * sideward.y + dz * sideward.z) * Math.sign(z)
+        return up > 0 && across < 0 && up > - across * 0.4
+    }
+
     // False when it can't be: "refusal" says why
     hook(anchor, isRear)
     {
         const { nose, target, game } = this
         this.reset()
         this.isRear = isRear
+        if(!anchor.vehicle && game.physicalVehicle.upward.y < OVER)
+            return this.hookSling(anchor)
         target.set(anchor.x, anchor.y - (anchor.isGround ? 0 : 0.5), anchor.z)
         this.place()
         this.refusal = this.nose.distanceTo(target) > REEL + 1 ? 'The line is too short. Drive closer'
@@ -100,6 +126,63 @@ export class Winch
         return true
     }
 
+    // Before one hooks on there: is something in the way of it?
+    isBlocked(anchor, isRear)
+    {
+        const { target, isOver } = this, was = (this.kept ??= new THREE.Vector3()).copy(target), rear = this.isRear
+        this.isRear = isRear
+        target.set(anchor.x, anchor.y - (anchor.isGround ? 0 : 0.5), anchor.z)
+        this.place()
+        const isBlocked = this.crosses(this.getSling(target, isRear), target) || this.look() > LOW
+        target.copy(was)
+        this.isOver = isOver
+        this.isRear = rear
+        return isBlocked
+    }
+
+    hookSling(anchor)
+    {
+        const { target, game, isRear } = this
+        target.set(anchor.x, anchor.y - (anchor.isGround ? 0 : 0.5), anchor.z)
+        this.place()
+        const sling = this.sling = this.getSling(target, isRear), long = this.getFront(this.front ??= new THREE.Vector3()).distanceTo(target) + sling.point.distanceTo(target)
+        this.refusal = long > REEL + 1 ? `Too far: there and back the line needs ${long.toFixed(0)} m, it has ${REEL}`
+            : this.crosses(sling, target) ? 'The line would go through the car. Pick a point on the other side'
+            : this.look() > LOW ? 'Something is in the way. Pick another point' : null
+        this.isOver = false
+        if(this.refusal)
+        {
+            this.sling = null
+            return false
+        }
+        this.isGround = !!anchor.isGround
+        this.hold = anchor.isGround ? 0.85 : 1
+        this.distance = this.measure()
+        this.length = this.distance + 0.7
+        this.out = 0
+        this.time = Math.min(1.6, 0.7 + this.distance * 0.035)
+        this.tip.copy(this.nose)
+        this.isOn = true
+        game.physicalVehicle.car.pulls.push(this)
+        game.audio.groups.get('click')?.play()
+        sling.lever < ENOUGH && this.trail.warn('Little leverage from there: the car may only slide', 'gust')
+        return true
+    }
+
+    // The block on the sill the line is led over, now
+    getFront(out)
+    {
+        const { physicalVehicle: vehicle } = this.game, { sling } = this
+        return out.set(- sling.x, SILL, sling.z).applyQuaternion(vehicle.quaternion).add(vehicle.position)
+    }
+
+    // The end that is on the sill, now
+    getBack(out)
+    {
+        const { physicalVehicle: vehicle } = this.game, { sling } = this
+        return out.set(sling.x, SILL, sling.z).applyQuaternion(vehicle.quaternion).add(vehicle.position)
+    }
+
     release()
     {
         const { pulls } = this.game.physicalVehicle.car, at = pulls.indexOf(this)
@@ -110,6 +193,8 @@ export class Winch
     measure()
     {
         const { nose, target, over } = this
+        if(this.sling)
+            return this.getFront(this.front ??= new THREE.Vector3()).distanceTo(target) + this.getBack(this.back ??= new THREE.Vector3()).distanceTo(target)
         return this.isOver ? nose.distanceTo(over) + over.distanceTo(target) : nose.distanceTo(target)
     }
 
@@ -178,6 +263,12 @@ export class Winch
     {
         this.arm.copy(this.place()).sub(car.middle)
         this.at = (this.at ??= new THREE.Vector3()).copy(this.nose)
+        if(this.sling)
+        {
+            this.arm.copy(this.getFront(this.at)).sub(car.middle)
+            this.at2 = this.getBack(this.at2 ??= new THREE.Vector3())
+            this.arm2 = (this.arm2 ??= new THREE.Vector3()).copy(this.at2).sub(car.middle)
+        }
         this.sum = this.steps = 0
     }
 
@@ -192,6 +283,8 @@ export class Winch
         at.x += x * h
         at.y += y * h
         at.z += z * h
+        if(this.sling)
+            return this.stepSling(h, car, x * h, y * h, z * h)
         way.copy(this.isOver ? over : target).sub(at)
         const near = way.length() || 0.001
         way.divideScalar(near)
@@ -204,6 +297,28 @@ export class Winch
         this.steps++
         if(pull > 0)
             car.addImpulse(way.x * pull * h, way.y * pull * h, way.z * pull * h, arm)
+    }
+
+    // One line, so the same tension at both ends. "x", "y", "z": how far the rollers went
+    stepSling(h, car, x, y, z)
+    {
+        const { arm, arm2, at, at2, way, target } = this, { speed: v, turning: w } = car, way2 = this.way2 ??= new THREE.Vector3()
+        const x2 = (v.x + w.y * arm2.z - w.z * arm2.y) * h, y2 = (v.y + w.z * arm2.x - w.x * arm2.z) * h, z2 = (v.z + w.x * arm2.y - w.y * arm2.x) * h
+        at2.x += x2
+        at2.y += y2
+        at2.z += z2
+        const near = way.copy(target).sub(at).length() || 0.001, near2 = way2.copy(target).sub(at2).length() || 0.001
+        way.divideScalar(near)
+        way2.divideScalar(near2)
+        const stretch = near + near2 - this.length, closing = (x * way.x + y * way.y + z * way.z + x2 * way2.x + y2 * way2.y + z2 * way2.z) / h
+        const pull = stretch > 0 ? clamp(STIFF * stretch - DAMP * closing * Math.min(1, stretch * 8), 0, this.most) : 0
+        this.sum += pull
+        this.steps++
+        if(pull > 0)
+        {
+            car.addImpulse(way.x * pull * h, way.y * pull * h, way.z * pull * h, arm)
+            car.addImpulse(way2.x * pull * h, way2.y * pull * h, way2.z * pull * h, arm2)
+        }
     }
 
     end()
@@ -248,7 +363,7 @@ export class Winch
             return
         }
         this.wait -= delta
-        if(this.wait < 0 && !this.vehicle)
+        if(this.wait < 0 && !this.vehicle && !this.sling)
         {
             this.wait = 0.22
             this.look()
@@ -259,7 +374,7 @@ export class Winch
         // The accelerator turns it too, but only when it is pressed anew: a foot that was on it already doesn't pull right away
         this.isArmed ||= !drives
         // Driven past the anchor, the line would be pulled over the own car
-        const isAcross = this.distance > 2 && this.getAway(this.isOver ? this.over : this.target) < ACROSS
+        const isAcross = !this.sling && this.distance > 2 && this.getAway(this.isOver ? this.over : this.target) < ACROSS
         this.isAcross !== isAcross && isAcross && trail.warn('The line leads over the car. Turn towards it', 'gust')
         this.isAcross = isAcross
         this.isIn = (this.reel > 0 || this.reel === 0 && drives && this.isArmed) && !this.isHot && !isAcross
@@ -310,7 +425,7 @@ export class Winch
             game.world.effects.burst('dust', this.target, 12, 2.6, 2.4, 0.8)
             return 'The stake came out'
         }
-        if(this.distance > REEL + 4.5)
+        if(this.distance > REEL + 4.5 + (this.sling ? 3 : 0))
             return 'The line ran out'
         // Up at the tree
         if(this.distance < 1.55 && this.length < 1.7)
@@ -455,10 +570,15 @@ export class WinchView
             way.copy(near).sub(from)
             let start = from
             // Around the corner of the bumper, not through the car
-            if(winch.isAcross && gear)
+            if(winch.isAcross && gear && !winch.sling)
             {
                 const side = Math.sign(way.dot(this.game.physicalVehicle.sideward)) || 1
                 start = gear.mount.localToWorld(this.corners[i].set(0.02, 0, (winch.isRear ? - side : side) * CORNER))
+                items.push({ key: `${i}c`, from, to: start, length: from.distanceTo(start) + 0.01, tension: Math.max(load, 0.3) })
+            }
+            if(winch.sling)
+            {
+                start = winch.getFront(this.front ??= new THREE.Vector3())
                 items.push({ key: `${i}c`, from, to: start, length: from.distanceTo(start) + 0.01, tension: Math.max(load, 0.3) })
             }
             way.copy(isOver ? over : start).sub(end).normalize()
@@ -468,6 +588,12 @@ export class WinchView
                 items.push({ key: `${i}a`, from: start, to: over, length: start.distanceTo(over) + loose, tension: load }, { key: `${i}b`, from: over, to: eye, length: over.distanceTo(eye) + 0.02, tension: load })
             else
                 items.push({ key: `${i}a`, from: start, to: eye, length: start.distanceTo(eye) + loose, tension: load })
+            // Around the block and back to the sill
+            if(winch.sling && isDone)
+            {
+                const back = winch.getBack(this.back ??= new THREE.Vector3())
+                items.push({ key: `${i}s`, from: end, to: back, length: end.distanceTo(back) + loose * 0.5, tension: load })
+            }
             if(gear)
             {
                 const { hook, drum, coil } = gear

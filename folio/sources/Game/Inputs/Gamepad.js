@@ -1,11 +1,19 @@
 import { Events } from '../Events.js'
 import { remapClamp } from '../utilities/maths.js'
 
+const ZONE_KEY = 'gamepad-zone'
+
 export class Gamepad
 {
+    // How far a stick moves before it counts. Worn ones need more
+    static ZONES = [ [ 'Small', 0.1 ], [ 'Medium', 0.2 ], [ 'Large', 0.32 ] ]
+
     constructor()
     {
         this.events = new Events()
+        this.zone = 1
+        this.last = null
+        try { const zone = Number.parseInt(localStorage.getItem(ZONE_KEY)); this.zone = Gamepad.ZONES[zone] ? zone : 1 } catch(error) {}
         
         this.setMappings()
         this.setType()
@@ -89,7 +97,6 @@ export class Gamepad
             { name: 'right', type: 'joystick', action: 'axesToCircle', indexes: [ 2, 3 ] },
         ]
 
-        const joystickDeadZone = 0.2
         const buttonPressedZone = 0.2
 
         this.mappings.getNameForGamepad = (gamepad) =>
@@ -107,6 +114,8 @@ export class Gamepad
 
         this.mappings.parseGamepad = (gamepad) =>
         {
+            const joystickDeadZone = Gamepad.ZONES[this.zone][1]
+
             // Find mapping
             const mappingName = this.mappings.getNameForGamepad(gamepad)
             const mapping = this.mappings.list[mappingName]
@@ -230,6 +239,8 @@ export class Gamepad
                     name: map.name,
                     x: 0,
                     y: 0,
+                    safeX: 0,
+                    safeY: 0,
                     radius: 0,
                     angle: 0,
                     active: false
@@ -238,19 +249,50 @@ export class Gamepad
         }
     }
 
+    toggleZone() { this.chooseZone((this.zone + 1) % Gamepad.ZONES.length) }
+
+    chooseZone(zone)
+    {
+        this.zone = zone
+        try { localStorage.setItem(ZONE_KEY, zone) } catch(error) {}
+    }
+
+    // The one in the hands: with two of them, the one that is touched. The other one doesn't let go for it
+    find()
+    {
+        const all = [ ...navigator.getGamepads?.() ?? [] ].filter(pad => pad?.connected !== false && pad), last = all.find(({ index }) => index === this.last)
+        const isUsed = ({ buttons, axes, mapping }) => buttons.some(({ value }) => value > 0.5) || mapping === 'standard' && axes.some(value => Math.abs(value) > 0.5)
+        const gamepad = last && isUsed(last) ? last : all.find(isUsed) ?? last ?? all.at(- 1) ?? null
+        if(gamepad)
+            this.last = gamepad.index
+        return gamepad
+    }
+
+    release()
+    {
+        this.last = null
+        for(const button of Object.values(this.buttons))
+        {
+            const { pressed, value } = button
+            button.pressed = false
+            button.value = 0
+            pressed && this.events.trigger('up', [ button ])
+            value && this.events.trigger('change', [ button ])
+        }
+        for(const joystick of Object.values(this.joysticks))
+            Object.assign(joystick, { x: 0, y: 0, safeX: 0, safeY: 0, angle: 0, radius: 0, safeRadius: 0, active: false })
+    }
+
     update()
     {
-        // Get the last non-null gamepad from navigator.getGamepads
-        let gamepad = null
-        for(const _gamepad of navigator.getGamepads())
-        {
-            if(_gamepad !== null)
-                gamepad = _gamepad
-        }
+        const gamepad = this.find()
 
-        // Didn't find gamepad
+        // Pulled out, or its battery is empty: nothing of it stays pressed
         if(gamepad === null)
+        {
+            this.last !== null && this.release()
             return
+        }
 
         // Parse gamepad data
         const gamepadData = this.mappings.parseGamepad(gamepad)

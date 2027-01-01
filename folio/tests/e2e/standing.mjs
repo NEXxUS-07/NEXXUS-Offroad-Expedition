@@ -19,9 +19,10 @@ export const garage = async (isPhone) =>
     await enter()
     const at = await place(), same = async (where) => assert.deepEqual(await place(), at, where)
 
-    // Nothing but the six buttons, in this order, and the way out
+    // Nothing but the eight buttons, in this order, the one that folds the numbers, and the way out
+    const all = [ 'close', 'bonnet', 'seat', 'tyres', 'under', 'paint', 'horn', 'radio', 'station' ]
     const seen = await run(getSeen)
-    assert.deepEqual(seen, [ 'close', 'horn', 'radio', 'station', 'seat', 'under', 'bonnet' ])
+    assert.deepEqual(seen, [ ...all, 'fold' ])
 
     // Gas, reverse, steering, jump, gears, from the keys
     const gear = await run(() => game.world.trail.gear)
@@ -97,12 +98,12 @@ export const garage = async (isPhone) =>
 
     // In the seat and out, the head within its limits
     await press('seat')
-    await page.waitForFunction(() => game.studio.progress === 0 && game.world.trail.kit.cabin.isShown, null, { timeout: 40000 })
+    await page.waitForFunction(() => game.world.trail.kit.cabin.boarding.share === 1 && game.world.trail.kit.cabin.isShown, null, { timeout: 40000 })
     await run(() => { game.view.chase.look.yaw = 3; game.view.chase.look.pitch = 2 })
     await page.waitForTimeout(200)
     const look = await run(() => ({ yaw: game.view.chase.look.yaw, pitch: game.view.chase.look.pitch, acts: game.world.trail.kit.cabin.item.controls.map(({ act }) => act).filter(act => game.inspection.allows(act)) }))
     assert.ok(look.yaw <= 2.1 && look.pitch <= 0.4 && look.acts.includes('horn') && ![ 'gear', 'winch', 'brake', 'lock', 'tow', 'start', 'lights' ].some(act => look.acts.includes(act)), JSON.stringify(look))
-    assert.deepEqual(await run(getSeen), [ 'close', 'horn', 'radio', 'station', 'seat', 'under', 'bonnet' ], 'Also from the seat')
+    assert.deepEqual((await run(getSeen)).filter(name => name !== 'fold'), all, 'Also from the seat')
     // From the seat below the car, and out with the same button
     await press('under')
     // Out of the seat first, half a second of the game: "front" and "seated" are there from the first image on. Then it stays low, image after image
@@ -154,7 +155,7 @@ export const garage = async (isPhone) =>
         await page.setViewportSize({ width: 640, height: 360 })
         await page.waitForTimeout(300)
         const boxes = await run(() => [ ...document.querySelectorAll('.inspection .row button:not([hidden]), .studio-close') ].map(element => element.getBoundingClientRect()).map(({ left, right, top, bottom }) => [ left, right, top, bottom ]))
-        assert.ok(boxes.every(([ left, right, top, bottom ]) => left >= 0 && right <= 640 && top >= 0 && bottom <= 360), JSON.stringify(boxes))
+        assert.ok(boxes.length === 9 && boxes.every(([ left, right, top, bottom ]) => left >= 0 && right <= 640 && top >= 0 && bottom <= 360), JSON.stringify(boxes))
     }
 
     // In and out again and again: nothing is left behind
@@ -172,7 +173,7 @@ export const garage = async (isPhone) =>
 
     // From the seat below the car once more, by the clock of the test: images of 17, 33 and 125 milliseconds, each time low within 0.6 s of the game, and it stays there
     await press('seat')
-    await page.waitForFunction(() => game.studio.progress === 0 && game.world.trail.kit.cabin.isShown, null, { timeout: 40000 })
+    await page.waitForFunction(() => game.world.trail.kit.cabin.boarding.share === 1 && game.world.trail.kit.cabin.isShown, null, { timeout: 40000 })
     const drops = await run(() =>
     {
         const out = [], getHeight = () => game.view.camera.position.y - game.physicalVehicle.position.y
@@ -274,7 +275,7 @@ export const entry = async (isPhone) =>
     await page.waitForTimeout(2500)
     const stays = await run(([ x, z ]) => ({ metres: Math.hypot(game.player.position.x - x, game.player.position.z - z), theta: game.studio.theta }), settled)
     assert.ok(stays.metres < 0.05 && stays.theta === picker.theta, `Behind the choice nothing drives on, and the car on the stand doesn't turn: ${JSON.stringify([ stays, picker ])}`)
-    const isChoice = (names) => names.filter(name => !/^(close|back|Before|Next|Colour \d|sign|around|go)$/.test(name))
+    const isChoice = (names) => names.filter(name => !/^(close|back|Before|Next|Colour \d|sign|around|go|fold)$/.test(name))
     assert.deepEqual(isChoice(await run(getSeen)), [], 'Nothing of the driving over the choice')
 
     // To the car itself, with files that come when the test lets them. It is held at once, and a step back in the middle leaves everything as it was
@@ -326,7 +327,7 @@ export const entry = async (isPhone) =>
     assert.deepEqual(opened, [ true, false ])
     await page.waitForFunction(() => game.studio.progress === 1)
     await page.waitForTimeout(500)
-    assert.deepEqual(await run(getSeen), [ 'close', 'horn', 'radio', 'station', 'seat', 'under', 'bonnet' ])
+    assert.deepEqual(await run(getSeen), [ 'close', 'bonnet', 'seat', 'tyres', 'under', 'paint', 'horn', 'radio', 'station', 'fold' ])
     await run(() => { watch() })
     // Ten seconds of everything, also from a gamepad and the thumbs
     const { gas } = await run(() => { window.most = 0; game.ticker.events.on('tick', () => { most = Math.max(most, Math.abs(game.player.accelerating), Math.abs(game.player.steering)) }, 5); return { gas: 0 } })

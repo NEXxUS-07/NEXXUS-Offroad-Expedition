@@ -78,10 +78,15 @@ export class Haptics
         return this.isPhone || !!this.pad
     }
 
+    choose(level)
+    {
+        this.level = level
+        try { localStorage.setItem(STORAGE_KEY, [ 0, 'light', 1 ][level]) } catch(error) {}
+    }
+
     toggle()
     {
-        this.level = (this.level + 2) % 3        // Strong, light, off
-        try { localStorage.setItem(STORAGE_KEY, [ 0, 'light', 1 ][this.level]) } catch(error) {}
+        this.choose((this.level + 2) % 3)        // Strong, light, off
         this.until = 0
         this.play('boost')
         if(this.level && this.isPhone)

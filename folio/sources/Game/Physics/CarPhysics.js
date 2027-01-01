@@ -1,3 +1,4 @@
+import { OVER } from '../../data/rollover.js'
 import { reload } from '../../data/cargo.js'
 import { CAR_GROUP } from '../Party/Bumpers.js'
 import { getForce, press, release, warm } from '../../data/brakes.js'
@@ -10,6 +11,8 @@ import { UNIT } from '../../data/clock.js'
 
 const GRAVITY = 9.81
 const SUBSTEP = 1 / 260
+const LAID = 0.1                                    // How far up the roof points, below that no tyre carries
+const DIGS = 0.7                                    // Friction of the body that lies on its side or roof: steel edges in earth
 const INERTIA = { x: 1.45, y: 2.4, z: 2.6 }          // Of a body that is longer than wide
 const MIDDLE = { x: 0, y: - 0.64, z: 0 }
 const WHEEL = 0.05                              // Weight of a turning wheel with its shafts, in parts of the car
@@ -127,6 +130,7 @@ export class CarPhysics
         body.collider(0).setMassProperties(isOn ? mass : 2.5, isOn ? this.balance : { x: 0, y: - 0.5, z: 0 }, isOn ? this.inertia : { x: 1, y: 1, z: 1 }, { x: 0, y: 0, z: 0, w: 1 })
         body.recomputeMassPropertiesFromColliders()
         this.built = { mass, middle: this.balance, inertia: this.inertia }
+        this.setSides(false)
         this.isBuilt = isOn
         isOn || body.setGravityScale(1, true)
         // The world slows everything down a little, whatever it stands on: at 36 km/h that was three times what a tyre loses on firm ground. A
@@ -152,6 +156,25 @@ export class CarPhysics
         this.inertia = inertia
         body.collider(0).setMassProperties(mass, middle, inertia, { x: 0, y: 0, z: 0, w: 1 })
         body.recomputeMassPropertiesFromColliders()
+    }
+
+    /**
+     * The tyres roll on rays, and those only look down. A car that tips over lies on the outside of its tyres and on its roof: these four are
+     * only in the world then, weigh nothing, and are a little smaller than the tyres, so that nothing is pushed when they come. They are made
+     * and taken away: one that is only switched off is still felt by the ground and found by every ray
+     */
+    setSides(isOn)
+    {
+        const { RAPIER, physics } = this.game, { chassis, wheels: { settings: { offset, radius } } } = this.vehicle, { body } = chassis.physical, turn = { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }
+        for(const side of this.sides ?? [])
+            physics.world.removeCollider(side, false)
+        this.isTipped = isOn
+        this.sides = !isOn ? null : this.items.map((wheel, i) =>
+        {
+            const x = (i < 2 ? 1 : - 1) * offset.x, z = (i % 2 ? - 1 : 1) * (offset.z - 0.03)
+            return physics.world.createCollider(RAPIER.ColliderDesc.cylinder(0.1, radius * 0.86).setTranslation(x, - this.getStand() + 0.04, z).setRotation(turn).setMass(0).setFriction(0.7).setRestitution(0.1)
+                .setCollisionGroups(physics.categories?.object ?? 0xffffffff), body)
+        })
     }
 
     /**
@@ -252,6 +275,14 @@ export class CarPhysics
         ray.dir.y = - up.y
         ray.dir.z = - up.z
         const { rest } = wheel, reach = ABOVE + rest + radius + 0.1
+        // On its side or its roof no tyre stands on anything: the rays would start below the ground, find it from underneath, and the springs
+        // pressed the car down with several times its weight. What it lies on then is its body, see setSides()
+        if(up.y < LAID)
+        {
+            Object.assign(wheel, { inContact: false, rut: 0, dug: 0, on: null, body: null })
+            wheel.length += (rest - wheel.length) * (1 - Math.exp(- REACH * this.time))
+            return
+        }
         // The soft ground in front of a tyre is no step: it gives way as far as rolling tyres press it down. What that costs is the resistance of the
         // ground. Only out of a hole that spinning wheels have dug it has to climb
         const isSoft = wheel.base.deep > 0.05, rolled = isSoft ? getBound({ deep: wheel.base.deep, load: 1, psi: this.psi }) : 0, gives = isSoft ? Math.min(rolled, this.getRut(hub.x, hub.z)) : 0
@@ -482,13 +513,16 @@ export class CarPhysics
         const time = this.time = Math.min(0.12, ticker.deltaPhysics), steps = clamp(Math.ceil(time / SUBSTEP), 4, 24), h = time / steps
         if(!time)
             return
-        // On its roof it digs in: a rope rolls it over instead of dragging it along
-        const isDug = this.pulls.length > 0 && vehicle.upward.y < 0.35
+        const isTipped = vehicle.upward.y < (this.isTipped ? 0.68 : 0.62)
+        if(isTipped !== !!this.isTipped)
+            this.setSides(isTipped)
+        // Sills, pillars and mirrors dig in where paint would slide. The same with a rope and without one
+        const isDug = vehicle.upward.y < OVER
         if(isDug !== !!this.isDug)
         {
             this.isDug = isDug
             for(let i = 0; i < body.numColliders(); i++)
-                body.collider(i).setFriction(isDug ? 2 : 0.4)
+                this.sides?.some(({ handle }) => handle === body.collider(i).handle) || body.collider(i).setFriction(isDug ? DIGS : 0.4)
         }
         const mass = this.mass = body.mass(), weight = mass * GRAVITY, radius = settings.radius
         this.isFree = body.isDynamic()
@@ -779,12 +813,10 @@ export class CarPhysics
 
         this.speed.multiplyScalar(1 / (1 + AIR * UNIT * UNIT * 2.5 / mass * this.speed.length() * time))
 
-        // A driver leans on the wheel before it goes over. Too far is too far, and in the air there is nothing to lean on
-        const roll = this.turning.dot(forward), carried = drive.helpsRoll ? clamp(items.reduce((sum, wheel) => sum + (wheel.inContact ? wheel.load : 0), 0) / weight * 4, 0, 1) : 0
-        if(carried > 0 && up.y > 0.25 && up.y < 0.84 && Math.abs(sideward.y) > 0.4)
-            this.turning.addScaledVector(forward, (sideward.y * (0.84 - up.y) * 17 * time - (roll * sideward.y < 0 ? roll : 0) * Math.min(1, time * 4)) * carried)
+        // The tyres damp what the car turns by itself, as far as they carry it. In the air and on its roof nothing holds it back
+        const carried = clamp(items.reduce((sum, wheel) => sum + (wheel.inContact ? wheel.load : 0), 0) / weight * 2, 0, 1)
         if(!held)
-            this.turning.multiplyScalar(Math.exp(- time * 0.8))
+            this.turning.multiplyScalar(Math.exp(- time * 0.8 * carried))
 
         this.pulls.length === 0 && this.rest(held)
 

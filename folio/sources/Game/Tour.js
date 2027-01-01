@@ -68,29 +68,6 @@ export class Tour
         this.game.ticker.events.on('tick', () => { this.update() }, 2)
     }
 
-    // For people in a hurry: a small button on the first screen
-    showIntro(next)
-    {
-        this.introButton = this.game.domElement.querySelector('.js-intro-tour')
-        this.introButton.classList.add('is-visible')
-        this.introButton.addEventListener('click', () =>
-        {
-            this.isWanted = true
-            next()
-        }, { once: true })
-    }
-
-    leaveIntro()
-    {
-        this.introButton?.classList.remove('is-visible')
-    }
-
-    startAfterIntro()
-    {
-        if(this.isWanted)
-            this.game.ticker.wait(2, () => { this.start() })
-    }
-
     setCards()
     {
         const card = (from, to, name, html) => ({ from, to, name, html })
@@ -180,7 +157,7 @@ export class Tour
         this.element.classList.add('is-visible')
         this.pause(false)
         this.from = this.progress
-        this.changed = performance.now()
+        this.past = 0
         this.show()
     }
 
@@ -198,7 +175,7 @@ export class Tour
         const { inputs, dayCycles } = this.game
         this.isActive = false
         this.from = this.progress
-        this.changed = performance.now()
+        this.past = 0
         this.element.classList.remove('is-visible')
         this.show(null)
         for(const item of this.game.interactivePoints.items)
@@ -252,7 +229,9 @@ export class Tour
             return
         const { player, terrain, water, view, ticker } = this.game
         const { chase } = view
-        const k = clamp((performance.now() - this.changed) / 1100, 0, 1)
+        // By images, as in the garage: a page that stood still makes no jump
+        this.past += Math.min(ticker.real, 0.1)
+        const k = clamp(this.past / 1.1, 0, 1)
         this.progress = lerp(this.from ?? 0, this.isActive ? 1 : 0, smooth(k))
         if(this.progress === 0)
             return

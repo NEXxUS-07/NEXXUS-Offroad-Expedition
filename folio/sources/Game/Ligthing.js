@@ -3,6 +3,7 @@ import { Game } from './Game.js'
 import { LIGHTHOUSE } from './World/lighthousePlace.js'
 import { cameraPosition, color, float, Fn, vec4, positionWorld, vec2, vec3, mix, max, If, frontFacing } from 'three/tsl'
 import { uniform } from './utilities/uniform.js'
+import { ShadowGrid } from '../data/shadowgrid.js'
 
 export class Lighting
 {
@@ -26,6 +27,7 @@ export class Lighting
         this.mapSize = Math.max(256, this.game.quality.settings.shadows)
         this.shadowAmplitude = this.game.view.optimalArea.radius
         this.depth = this.game.view.optimalArea.radius * 2
+        this.grid = new ShadowGrid()
         this.shadowBias = -0.001
         this.shadowNormalBias = 0.1
         this.shadowRadius = this.game.quality.level === 0 ? 3 : 2
@@ -256,13 +258,9 @@ export class Lighting
         this.direction.setFromSpherical(this.spherical).normalize()
         
         // Actual lights transform
-        const optimalRoundedPosition = this.game.view.optimalArea.position.clone()
-        // optimalRoundedPosition.x = Math.round(optimalRoundedPosition.x)
-        // optimalRoundedPosition.y = Math.round(optimalRoundedPosition.y)
-        // optimalRoundedPosition.z = Math.round(optimalRoundedPosition.z)
-        
-        this.light.position.setFromSpherical(this.spherical).add(optimalRoundedPosition)
-        this.light.target.position.copy(optimalRoundedPosition)
+        const { optimalArea } = this.game.view, place = this.grid.follow(optimalArea.position, this.direction, this.shadowAmplitude * 2 / this.mapSize, optimalArea.radius)
+        this.light.target.position.copy(place)
+        this.light.position.setFromSpherical(this.spherical).add(this.light.target.position)
 
         // Helper
         this.directionHelper.position.copy(this.direction).multiplyScalar(5).add(this.game.view.focusPoint.position)

@@ -4,6 +4,7 @@ import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { pictures } from '../World/Wild.js'
 import { soaked } from '../World/Wet.js'
+import { loadPicture } from '../utilities/picture.js'
 import { ball, box, part, tube } from '../World/Props.js'
 import { savanna } from './savanna.js'
 
@@ -40,13 +41,17 @@ export const sandstone = ({ p, side, near, far }) =>
     // Pale beds, and the dark joint where one lies on the other
     const pale = high.mul(0.47).add(high.mul(0.13).sin().mul(3)).sin().mul(0.5).add(0.5)
     result.assign(mix(result, color('#ecd2b4'), smoothstep(0.7, 0.94, pale.add(near.r.sub(0.5).mul(0.1))).mul(0.62)))
+    // Old dunes: in each bed the thin lines lean another way, and all are cut off where the next one begins
+    const set = high.mul(0.29).add(far.g.mul(0.7)), lean = set.floor().mul(7.31).sin().mul(0.34), lines = y.add(p.x.add(p.y.mul(0.7)).mul(lean)).add(near.r.mul(0.16)).mul(8.6).sin().mul(0.5).add(0.5)
+    result.mulAssign(smoothstep(0.15, 0.85, lines).mul(0.2).add(0.88))
+    result.mulAssign(smoothstep(0.12, 0, set.fract()).mul(wall).mul(0.42).oneMinus())
     const joint = high.mul(5.3).add(near.b.mul(2.2)).sin().mul(0.5).add(0.5)
     result.mulAssign(smoothstep(0.84, 1, joint).mul(wall.mul(0.3).add(0.14)).oneMinus())
-    // Rain has drawn dark lines down the walls
+    // Here and there rain has drawn dark lines down the walls
     if(!isMobile)
     {
         const along = side.x.abs().greaterThan(side.z.abs()).select(p.y, p.x), streak = texture(map, vec2(along.mul(0.083), y.mul(0.0065))).g
-        result.assign(mix(result, color('#43251d'), smoothstep(0.5, 0.74, streak).mul(wall).mul(0.55)))
+        result.assign(mix(result, color('#43251d'), smoothstep(0.52, 0.76, streak).mul(wall).mul(smoothstep(0.42, 0.62, far.g)).mul(0.42)))
     }
     // Joints: the rock broke along long lines, and sand lies in them
     const line = texture(pictures.surface, p.mul(0.052)).b
@@ -103,7 +108,7 @@ const getPlain = () =>
 let pieces = null, loading = null, material = null
 export const loadRocks = () => loading ??= (async () =>
 {
-    const [ response, image ] = await Promise.all([ fetch('redrock/rocks.bin?cb=1'), new THREE.ImageLoader().loadAsync('redrock/stone.webp?cb=1').catch(getPlain) ])
+    const [ response, image ] = await Promise.all([ fetch('redrock/rocks.bin?cb=1'), loadPicture('redrock/stone.webp?cb=1').catch(getPlain) ])
     picture.image = image
     picture.needsUpdate = true
     if(!response.ok)

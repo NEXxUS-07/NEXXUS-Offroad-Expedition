@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, color, Fn, mix, positionWorld, sin, texture, time, uniform, uv, vec3, vec4 } from 'three/tsl'
+import { attribute, Fn, mix, sin, time, uv, vec3, vec4 } from 'three/tsl'
 import { Land, SEA, smooth } from './Land.js'
 import { RedRockAnimals } from './RedRockAnimals.js'
 import { getRock, loadRocks, props, redGround } from './redrocks.js'
+import { Horizon } from './Horizon.js'
 import { Legend, PLACES } from './Legend.js'
 import { Dares } from './Dares.js'
 import { addTrees } from '../World/WildTrees.js'
@@ -55,7 +56,7 @@ export default class RedRock extends Land
     setAnimals()
     {
         this.animals = new RedRockAnimals(this)
-        this.extras.push(this.sky, this.sun, this.stars, this.sea)
+        this.extras.push(...this.horizon.meshes, this.sun, this.stars, this.sea)
     }
 
     getBeach(x, z, y)
@@ -79,42 +80,11 @@ export default class RedRock extends Land
         this.setSky()
     }
 
-    // Table mountains far away, two rows of them, and the low sun. They go with the eye, so nobody ever gets there
+    // The sky, mountains far away and the low sun. They go with the eye, so nobody ever gets there
     setSky()
     {
-        const { fog } = this.game, count = 220, position = [], fade = [], index = []
-        const chance = (n) => { const v = Math.sin(n * 91.7) * 43758.5453; return v - Math.floor(v) }
-        for(const [ row, far, base, tall ] of [ [ 0, 203, 5, 21 ], [ 1, 200, 2, 13 ] ])
-        {
-            // Flat tops with steep sides, some of them broken into towers
-            const tables = Array.from({ length: 15 }, (_, i) => ({ at: (i + chance(i + row * 40) * 0.7) / 15 * Math.PI * 2, wide: 0.03 + chance(i * 3 + row * 9) ** 2 * 0.13, high: tall * (0.35 + chance(i * 7 + row) * 0.65) }))
-            const from = position.length / 3
-            for(let i = 0; i <= count; i++)
-            {
-                const a = i / count * Math.PI * 2
-                let high = base + Math.sin(a * 5 + row) * 1.2
-                for(const { at, wide, high: top } of tables)
-                {
-                    const off = Math.abs(Math.atan2(Math.sin(a - at), Math.cos(a - at)))
-                    high = Math.max(high, base + top * (1 - smooth(wide, wide + 0.02, off)), base + top * 0.42 * (1 - smooth(wide, wide + 0.12, off)))
-                }
-                for(const y of [ - 26, high ])
-                {
-                    position.push(Math.cos(a) * far, y, Math.sin(a) * far)
-                    fade.push((y > 0 ? 1 : 0) * (row ? 0.62 : 0.4))
-                }
-                if(i < count)
-                    index.push(...[ 0, 1, 2, 2, 1, 3 ].map(k => from + i * 2 + k))
-            }
-        }
-        const geometry = new THREE.BufferGeometry()
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-        geometry.setAttribute('fade', new THREE.Float32BufferAttribute(fade, 1))
-        geometry.setIndex(index)
-        this.shown = uniform(0)
-        const far = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false })
-        far.outputNode = Fn(() => vec4(mix(fog.color, color('#a3584a'), attribute('fade', 'float')), this.shown))()
-        this.sky = new THREE.Mesh(geometry, far)
+        this.horizon = new Horizon('redrock')
+        this.shown = this.horizon.shown
         const light = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
         light.outputNode = Fn(() =>
         {
@@ -123,8 +93,8 @@ export default class RedRock extends Land
         })()
         this.sun = new THREE.Mesh(new THREE.PlaneGeometry(92, 92), light)
         this.setStars()
-        this.addFar(this.sky, this.stars, this.sun, this.sea)
-        for(const mesh of [ this.sky, this.sun, this.stars ])
+        this.addFar(this.horizon.dome, this.stars, this.sun, this.horizon.ridges, this.sea)
+        for(const mesh of [ this.sun, this.stars ])
             mesh.visible = mesh.frustumCulled = false
     }
 
@@ -193,7 +163,7 @@ export default class RedRock extends Land
     {
         super.show(isShown)
         if(!isShown)
-            this.sky.visible = this.sun.visible = this.stars.visible = this.sea.visible = false
+            this.horizon.hide(), this.sun.visible = this.stars.visible = this.sea.visible = false
     }
 
     update(delta)
@@ -206,16 +176,15 @@ export default class RedRock extends Land
         this.sea.position.x = eye.x
         this.sea.position.z = eye.z
         const dark = this.dark.value = this.game.world.trail?.dark ?? 0
-        this.sky.visible = this.mood > 0.05 && !plane.isShown
-        this.sun.visible = this.sky.visible && dark < 0.98
-        this.stars.visible = this.sky.visible && dark > 0.02
-        if(!this.sky.visible)
+        const isIn = this.mood > 0.05 && !plane.isShown, { fronts } = this.game.world.biomes
+        this.sun.visible = isIn && dark < 0.98
+        this.stars.visible = isIn && dark > 0.02
+        this.horizon.update(delta, isIn ? this.mood * (1 - dark) : 0, fronts.sky)
+        if(!isIn)
             return
         const { x, y, z } = camera.position, way = lighting.directionUniform.value, flat = Math.hypot(way.x, way.z) || 1
-        this.shown.value = this.mood * (1 - dark)
-        this.sky.position.set(x, clamp(y, 0, 90) - 5, z)
         this.stars.position.copy(camera.position)
-        this.sun.position.set(x + way.x / flat * 196, this.sky.position.y + 25, z + way.z / flat * 196)
+        this.sun.position.set(x + way.x / flat * 196, this.horizon.ridges.position.y + 25, z + way.z / flat * 196)
         this.sun.lookAt(camera.position)
     }
 }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { GearMouse } from '../sources/Game/Inputs/GearMouse.js'
+import { isMenuOfGame } from '../sources/Game/Inputs/browserMenu.js'
 
 // A window, a page, a clock and a lever that writes down what is done to it
 const getMouse = () =>
@@ -138,4 +139,51 @@ test('the game fills the screen on the first click: the lever stays in the hand,
     assert.deepEqual(log, [ [ 0, 1 ] ])
     send('mouseup', { button: 2, shiftKey: true })
     assert.equal(move({ buttons: 0 }).isHeard, true)
+})
+
+test('the menu stays away in both orders of letting go, however long that takes, and once only', () =>
+{
+    const menu = (all, data = {}) => all.send('contextmenu', { button: 2, pointerType: 'mouse', ...data }).isStopped
+    for(const order of [ 'Shift first', 'button first' ])
+    {
+        const all = getMouse(), { log, send, down, state } = all
+        down()
+        const steps = [ () => send('keyup', { key: 'Shift' }), () => send('mouseup', { button: 2, shiftKey: order === 'button first' }) ]
+        for(const step of order === 'button first' ? steps.reverse() : steps)
+        {
+            step()
+            state.time += 800
+        }
+        assert.deepEqual([ menu(all), log, state.isHeld ], [ true, [ - 1 ], false ], order)
+        assert.equal(menu(all), false, `${order}: the next one is none of ours`)
+    }
+    // The window lost the focus or the full screen in between: the press is over, and no gear changes
+    for(const type of [ 'blur', 'pointercancel' ])
+    {
+        const all = getMouse(), { log, send, down, move, state } = all
+        down()
+        send(type)
+        move()
+        assert.deepEqual([ log, state.isHeld ], [ [], false ], type)
+        send('mouseup', { button: 2 })
+        assert.equal(menu(all), true, type)
+        all.send('mousedown', { button: 2 })
+        assert.equal(menu(all), false, `${type}: another press`)
+    }
+    // The key for the menu, also with Shift, belongs to the browser
+    assert.equal(getMouse().send('contextmenu', { button: 0, shiftKey: true }).isStopped, false)
+})
+
+test('the menu of the browser stays closed on the game, and opens on pages, links, fields and text', () =>
+{
+    // An element with its classes and those it lies in
+    const at = (own, { inside = [], select = 'auto' } = {}) => ({ select, closest: (list) => list.split(', ').some(one => [ own, ...inside ].includes(one)) ? {} : null })
+    const isOurs = (target, event = {}) => isMenuOfGame({ target, button: 2, pointerType: 'mouse', ...event }, (element) => ({ userSelect: element.select }))
+    const long = { button: 0, pointerType: 'touch' }, dash = { inside: [ '.shifter', '.cockpit' ] }
+    for(const target of [ at('small', dash), at('button', dash), at('canvas', { inside: [ '.js-canvas' ] }), at('b', { inside: [ '.trail' ] }) ])
+        assert.deepEqual([ isOurs(target), isOurs(target, long) ], [ true, true ])
+    for(const target of [ at('p', { inside: [ '.menu' ] }), at('a[href]', dash), at('input', dash), at('b', { ...dash, select: 'text' }) ])
+        assert.deepEqual([ isOurs(target), isOurs(target, long) ], [ false, false ])
+    assert.equal(isOurs(at('i', { inside: [ '.menu' ], select: 'none' }), long), true, 'a long press on a button, as before')
+    assert.equal(isOurs(at('small', dash), { button: 0, pointerType: '' }), false, 'the key for the menu')
 })

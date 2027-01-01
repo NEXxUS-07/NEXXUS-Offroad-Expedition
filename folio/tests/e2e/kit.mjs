@@ -69,13 +69,16 @@ export const getFile = (name) =>
     return { body: fs.readFileSync(file), contentType: TYPES[file.split('.').pop()] ?? 'application/octet-stream' }
 }
 
+// GPU=1: WebGPU, as on computers, worked out by the processor too. Slow, but what it refuses a real one refuses as well
+const gpu = process.env.GPU ? [ '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan' ] : null
+
 /**
  * "isDrawn": pictures are really drawn. Without a graphics chip that takes most of the time, so only what is looked at is
  */
 export const open = async ({ isPhone = false, width = 640, height = 360, address = '/', isGame = true, isDrawn = false, hash = '#skip-webgl', block = null, settings = null, memory = null, scale = 1, isStart = false, isUpright = false } = {}) =>
 {
     const { chromium, devices } = await getPlaywright()
-    const browser = await chromium.launch({ args: [ '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc', '--enable-precise-memory-info' ] })
+    const browser = await chromium.launch({ args: [ ...gpu ?? [ '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ], '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc', '--enable-precise-memory-info' ] })
     const context = await browser.newContext({ serviceWorkers: 'block', ...isPhone ? { ...devices[isUpright ? 'Pixel 7' : 'Pixel 7 landscape'], deviceScaleFactor: scale } : { viewport: { width, height }, deviceScaleFactor: scale } })
     await trace(context)
     const page = await context.newPage(), problems = []
@@ -93,13 +96,17 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     settings && await page.addInitScript((value) => { localStorage.setItem('ride-graphics', value) }, settings)
     // What an earlier visit left. Only once: what the page does with it stays
     memory && await page.addInitScript((items) => { if(sessionStorage.getItem('test-memory')) return; sessionStorage.setItem('test-memory', 1); for(const key in items) localStorage.setItem(key, items[key]) }, memory)
-    await page.route('**/*', (route) =>
+    // STALL=500: the page stands still so long, again and again, and LATE=3000: files take up to so long. A shared computer does both
+    process.env.STALL && await page.addInitScript((time) => { setInterval(() => { const end = performance.now() + time; while(performance.now() < end); }, time * 1.4) }, Number(process.env.STALL))
+    await page.route('**/*', async (route) =>
     {
         const url = new URL(route.request().url())
         if(url.hostname !== 'game.test')
             return route.abort()
         if(url.pathname.startsWith('/api'))
             return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"off"}' })
+        if(process.env.LATE && /\.(glb|bin|webp|ktx|js)$/.test(url.pathname))
+            await new Promise(resolve => setTimeout(resolve, Number(process.env.LATE) * (0.3 + Math.random() * 0.7)))
         const file = block?.test(url.pathname) ? null : getFile(decodeURIComponent(url.pathname))
         if(!file && !block)
             problems.push(`missing: ${url.pathname}`)
@@ -107,6 +114,8 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     })
     stage(`open ${address}`)
     const kit = { browser, page, problems, run: (what, value) => page.evaluate(what, value) }
+    // So many images of the game later: what a finger did is told to it with the next one, and a slow computer needs its time for that
+    kit.images = (count = 3) => page.evaluate((count) => new Promise(resolve => { const next = () => count-- > 0 ? requestAnimationFrame(next) : resolve(); next() }), count)
     // The phone in the hand is turned: the size, and the word of the browser for it
     let cdp = null
     kit.turn = async (width, height, isFlipped = false) =>
@@ -115,7 +124,7 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
         const type = `${width > height ? 'landscape' : 'portrait'}${isFlipped ? 'Secondary' : 'Primary'}`
         await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true, screenOrientation: { type, angle: (width > height ? 90 : 0) + (isFlipped ? 180 : 0) } })
     }
-    await page.goto(`https://game.test${address}${isGame ? hash : ''}`)
+    await page.goto(`https://game.test${address}${isGame ? process.env.GPU ? hash.replace('webgl', 'webgpu') : hash : ''}`)
     if(!isGame)
         return kit
     // Without a graphics chip the opening is drawn by the processor: 18 s here in a small window, 49 in a wide one with a trace, and twice that on a shared

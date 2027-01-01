@@ -375,7 +375,7 @@ export class Showroom
             this.game.garage.showFire()
             this.game.quality.isShowroom = true
             this.game.viewport.refresh()
-            studio.start = - Infinity       // Already there
+            studio.past = 1                // Already there
         }
         this.uncover()
     }

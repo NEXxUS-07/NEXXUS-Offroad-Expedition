@@ -1,5 +1,6 @@
 import gsap from 'gsap'
 import { Howler } from 'howler'
+import { personal } from './Personal.js'
 import { Game } from './Game.js'
 import { lerp } from './utilities/maths.js'
 import { LiveRadio } from './LiveRadio.js'
@@ -230,7 +231,12 @@ export class Radio
         if(this.isSwitching)
             return
         const last = Radio.STATIONS.length - 1
-        this.choice = this.choice === AUTO ? 0 : this.choice === - 1 ? AUTO : this.choice === last ? - 1 : this.choice + 1
+        this.choose(this.choice === AUTO ? 0 : this.choice === - 1 ? AUTO : this.choice === last ? - 1 : this.choice + 1)
+    }
+
+    choose(choice)
+    {
+        this.choice = choice
         try { localStorage.setItem(STORAGE_KEY, this.choice) } catch(error) {}
         for(const deck of this.decks)
             deck.element.pause()
@@ -342,7 +348,7 @@ export class Radio
         const now = Howler.ctx.currentTime
         this.filter.frequency.setTargetAtTime(1500 * Math.pow(12, level) * (1 - this.storm * 0.55), now, 0.09)
         this.bass.gain.setTargetAtTime(level > 0.6 ? (level - 0.6) * 15 : 0, now, 0.09)
-        this.gain.gain.setTargetAtTime(lerp(0.2, 0.46, level) * (1 - this.storm * 0.25), now, 0.09)
+        this.gain.gain.setTargetAtTime(lerp(0.2, 0.46, level) * (1 - this.storm * 0.25) * personal.get('music'), now, 0.09)
         // Same loudness all along
         for(const deck of this.decks)
             deck.gain.gain.setTargetAtTime((deck.station?.gain ?? 0) * Math.sin(deck.fade * Math.PI / 2), now, 0.06)

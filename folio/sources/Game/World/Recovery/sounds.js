@@ -1,4 +1,5 @@
 import { Howler } from 'howler'
+import { getOut } from '../../Personal.js'
 import { Game } from '../../Game.js'
 
 // Made here, no recordings: a hook of steel, a rope that creaks, a rope that tears, the motor of the winch
@@ -20,10 +21,10 @@ const ring = (context, { type = 'square', from, to = from, length, volume, filte
     {
         const pan = context.createStereoPanner()
         pan.pan.value = Math.max(- 1, Math.min(1, Game.getInstance().audio.getSide(place, 3).x)) * 0.8
-        gain.connect(pan).connect(Howler.masterGain)
+        gain.connect(pan).connect(getOut())
     }
     else
-        gain.connect(Howler.masterGain)
+        gain.connect(getOut())
     tone.start(start)
     tone.stop(start + length + 0.02)
 }
@@ -76,7 +77,7 @@ export class Motor
             low.type = 'lowpass'
             low.frequency.value = 900
             this.gain.gain.value = 0
-            this.tone.connect(low).connect(this.gain).connect(Howler.masterGain)
+            this.tone.connect(low).connect(this.gain).connect(getOut())
             this.tone.start()
         }
         this.tone.frequency.setTargetAtTime(210 - load * 95, context.currentTime, 0.08)
@@ -104,7 +105,7 @@ const noise = (context, { length, volume, from, to = from, sharp = 1, delay = 0,
     gain.gain.setValueAtTime(0.0005, start)
     gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.012, length * 0.2))
     gain.gain.exponentialRampToValueAtTime(0.0005, start + length)
-    source.connect(filter).connect(gain).connect(Howler.masterGain)
+    source.connect(filter).connect(gain).connect(getOut())
     source.start(start, Math.random())
     source.stop(start + length + 0.02)
 }

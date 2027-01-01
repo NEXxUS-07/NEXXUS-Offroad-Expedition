@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { open } from './kit.mjs'
 
 const SIZES = [ [ 640, 360 ], [ 844, 390 ], [ 932, 430 ], [ 568, 320 ] ]
-const NAMES = { peak: 'NEXX Peak', moto: 'Motocross', redrock: 'Red Rock', crown: 'Crown Chase', amazon: 'Amazon', drag: 'Midnight drag', safari: 'Safari', canyon: 'Endless Canyon' }
+const NAMES = { peak: 'NEXX Peak', moto: 'Motocross', redrock: 'Red Rock', crown: 'Crown Chase', amazon: 'Amazon', drag: 'Midnight Drag', safari: 'Safari', canyon: 'Endless Canyon' }
 
 // The banner "Pick a game": whole cards at each size, all eight reached, a swipe starts nothing, and one press opens the right game once
 export const picker = async (isPhone) =>
@@ -17,7 +17,8 @@ export const picker = async (isPhone) =>
         return { whole, cut, page: picker.page, pages: picker.pages.length, slots: picker.slots, word: picker.word.textContent, chosen: picker.chosen.dataset.pick, off: picker.arrows.map(arrow => arrow.disabled), checked: picker.cards.filter(card => card.getAttribute('aria-checked') === 'true').length,
             stops: picker.cards.filter(card => card.tabIndex === 0).length, isOpen: !!document.querySelector('.games-panel.is-open'), isShown: picker.element.classList.contains('is-visible') }
     })
-    const rest = async () => { let last; for(let i = 0; i < 40; i++) { const now = await run(() => game.climate.hint.picker.strip.scrollLeft); if(now === last) break; last = now; await page.waitForTimeout(120) } await page.waitForTimeout(60) }
+    // It rests when several images show it at the same place: two looks in one image say nothing
+    const rest = async () => { let last, same = 0; for(let i = 0; i < 80 && same < 3; i++) { const now = await run(() => game.climate.hint.picker.strip.scrollLeft); same = now === last ? same + 1 : 0; last = now; await page.waitForTimeout(50); await kit.images(2) } assert.ok(same >= 3, 'it never rests') }
     // The first tap asks for the full screen, and a window that has it can't be resized
     await run(() => { Element.prototype.requestFullscreen = () => Promise.resolve() })
     const press = (selector) => isPhone ? page.tap(selector) : page.click(selector)

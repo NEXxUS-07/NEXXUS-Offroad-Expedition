@@ -7,6 +7,7 @@ import { sandstone } from '../../Worlds/redrocks.js'
 import { box, tube } from '../Props.js'
 import { getLineMaterial } from '../Surfaces.js'
 import { isOnLine, POINTS } from '../../../data/recovery.js'
+import { getClay, getTrackPosts, getTrackRows } from '../../../data/tracks.js'
 import { HALF, isWinchLine, LineCount, WINCH_LINES } from '../../../data/winchlines.js'
 import { MeshDefaultMaterial } from '../../Materials/MeshDefaultMaterial.js'
 import { texture, uv } from 'three/tsl'
@@ -48,13 +49,15 @@ export class Points
         const point = this.point = run && run.mode !== 'extreme' ? POINTS[run.map] ?? null : null
         const hard = this.hard = point && isWinchLine(run) ? WINCH_LINES[run.map] : null
         this.count = hard && new LineCount(hard)
-        this.lines = [ point?.line, hard?.ground && { ...hard.ground, side: hard.side, half: HALF }, hard?.bypass && { ...hard.bypass, side: - hard.side, half: HALF }, ...large.lines ].filter(Boolean)
+        this.clay = run?.mode === 'explore' ? getClay(run.map, 'explore') : []
+        this.lines = [ point?.line, hard?.ground && { ...hard.ground, side: hard.side, half: HALF }, hard?.bypass && { ...hard.bypass, side: - hard.side, half: HALF }, ...large.lines, ...this.clay ].filter(Boolean)
         // One list for one drive: the bed of the trail makes its stones anew for another one
-        this.all = hard ? [ ...point.rows ?? [], ...hard.rows ] : point?.rows ?? null
+        const isTrack = point && run.mode === 'explore', more = isTrack ? getTrackRows(run.map) : []
+        this.all = hard || more.length ? [ ...point.rows ?? [], ...hard?.rows ?? [], ...more ] : point?.rows ?? null
         if(!point)
             return
         const { trail } = this
-        for(const [ metres, side ] of [ ...point.posts, ...hard?.posts ?? [], ...large.posts ])
+        for(const [ metres, side ] of [ ...point.posts, ...hard?.posts ?? [], ...large.posts, ...isTrack ? getTrackPosts(run.map) : [] ])
         {
             const { x, z, angle } = trail.getPlace(metres, side), y = this.game.terrain.getHeight(x, z)
             const mesh = new THREE.Mesh(withTint(mergeGeometries([

@@ -34,7 +34,17 @@ export class Lesson
         const { trail } = this, { run } = trail
         if(this.isDone || run.isTogether || run.vehicle !== 'truck' || run.mode === 'skill' || run.mode === 'extreme' || run.at !== null)
             return
-        this.at = run.from + PLACE
+        this.put(run.from + PLACE)
+        this.step = 0
+        this.show()
+    }
+
+    // The post, at "at" metres
+    put(at)
+    {
+        this.stop()
+        const { trail } = this
+        this.at = at
         // On the side that is higher: a post stands on a bank, not in a creek
         const { terrain } = this.game, places = [ - 1, 1 ].map(side => trail.getPlace(this.at, side * (trail.edge + 1.3))), [ a, b ] = places.map(({ x, z }) => terrain.getHeight(x, z))
         const { x, z } = places[a > b ? 0 : 1], y = Math.max(a, b)
@@ -50,8 +60,6 @@ export class Lesson
         this.anchor = [ this.at, x, z ]
         this.anchors = trail.map.anchors
         this.anchors.push(this.anchor)
-        this.step = 0
-        this.show()
     }
 
     // Words for the keys, or for the buttons of a phone

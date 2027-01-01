@@ -52,9 +52,13 @@ export const cabin = async (car) =>
             test.hold()
             trail.kit.isParked = false
             Object.assign(trail, { fuel: 1, damage: 0 })
-            test.pads = { go: 0.8, steer: 0.5 }; test.go(2.5); look('left')
-            test.pads = { go: 0.6, steer: - 0.5 }; test.go(1.5); look('right')
+            // Each from the middle of the trail, and on it: a tall car that goes up the bank beside it with half a turn of the wheel really falls on its
+            // side, which is for rollover.mjs. Here the needles are read
+            const middle = () => { trail.put(trail.getPlace(trail.metres, 0)); test.pads = {}; test.go(1) }
+            middle(); test.pads = { go: 0.8 }; test.go(1.2); test.pads.steer = 0.5; test.go(1); look('left')
+            middle(); test.pads = { go: 0.6 }; test.go(1.2); test.pads.steer = - 0.5; test.go(1); look('right')
             test.pads = { brake: 1 }; test.go(3); look('stands')
+            middle()
             trail.setGear('R'); test.pads = { go: 0.7 }; test.go(2.5); look('back')
             test.pads = { brake: 1 }; test.go(2); trail.setGear('N'); test.pads = { go: 1 }; test.go(1.2); look('neutral')
             for(const gear of [ 'L-', 'L', 'L+', 'A' ]) { test.pads = { brake: 1 }; test.go(0.6); trail.setGear(gear); test.pads = { go: 0.7 }; test.go(1); look(gear) }

@@ -470,7 +470,13 @@ export class Whispers
         }
 
         if(instanceMatrixNeedsUpdate)
+        {
             this.flames.instanceMatrix.needsUpdate = true
+            // Out of sight on other maps
+            this.flames.computeBoundingSphere()
+            this.flames.boundingSphere.radius += 2
+            this.flames.frustumCulled = true
+        }
 
         // Bubble
         let closestWhisper = null

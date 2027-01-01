@@ -156,7 +156,7 @@ export const names = async (isPhone) =>
     await input.press('Escape')
     assert.deepEqual((await look()).door, '<i>Jäger</i> 和')
     await press('.ride-garage .sign')
-    const box = await run(() => { const a = document.querySelector('.ride-sign').getBoundingClientRect(), b = document.querySelector('.ride-garage').getBoundingClientRect(); return { isIn: a.left >= 0 && a.right <= innerWidth && a.top >= 0, isApart: a.bottom <= b.top } })
+    const box = await run(() => { const a = document.querySelector('.ride-sign').getBoundingClientRect(), others = [ ...document.querySelectorAll('.ride-garage button, .ride-garage .sheet') ].filter(one => one.checkVisibility()).map(one => one.getBoundingClientRect()); return { isIn: a.left >= 0 && a.right <= innerWidth && a.top >= 0, isApart: others.length > 8 && others.every(b => a.bottom <= b.top + 1 || a.top >= b.bottom - 1 || a.right <= b.left + 1 || a.left >= b.right - 1) } })
     assert.deepEqual(box, { isIn: true, isApart: true })
     await press('.ride-sign .wipe')
     assert.deepEqual(await look(), { door: '', isShown: [ false, false ], kept: {}, isOpen: false, button: 'Door name' })

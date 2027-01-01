@@ -70,7 +70,7 @@ export const makeCar = async ({ car = 'ridge', fuel = 0.6, damage = 0 } = {}) =>
     const core = await makeCore(game), wheels = vehicle.car = new CarPhysics(vehicle)
     wheels.set(true)
     const ground = { grip: 0.9, resist: 0.02, deep: 0, drag: 0, fade: 0.2, bite: 0.9, kind: 'dirt' }
-    const drive = { rain: 0, psi: 24, turn: 1, pull: 0, locks: 0, lsd: 0.03, hold: 0, most: 0.8, goal: 0, gain: 0.5, band: 0.6, ease: 4, engineBrake: 0.1, brake: 0, handbrake: false, isDriven: true, helpsRoll: true, getBase: (wheel) => Object.assign(wheel.route ??= {}, ground), getGround: (wheel) => Object.assign(wheel.out ??= {}, wheel.base) }
+    const drive = { rain: 0, psi: 24, turn: 1, pull: 0, locks: 0, lsd: 0.03, hold: 0, most: 0.8, goal: 0, gain: 0.5, band: 0.6, ease: 4, engineBrake: 0.1, brake: 0, handbrake: false, isDriven: true, getBase: (wheel) => Object.assign(wheel.route ??= {}, ground), getGround: (wheel) => Object.assign(wheel.out ??= {}, wheel.base) }
     // As the steps of the game do it: the forces, the world, and where the car is now
     let handed = 0
     const { setLinvel } = body

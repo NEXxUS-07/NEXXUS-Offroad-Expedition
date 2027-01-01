@@ -42,7 +42,9 @@ export class Quality
     ]
 
     // Images per second to pick from. 0 is Auto: an even 60, which nearly every device can hold
-    static RATES = [ 0, 30, 60, 90, 120 ]
+    // ALL: every image the screen asks for, nothing is left out by the game
+    static ALL = 1000
+    static RATES = [ 0, 30, 45, 60, 75, 90, 120, 144, Quality.ALL ]
     static AUTO = 60
 
     constructor()
@@ -114,9 +116,12 @@ export class Quality
             this.date = saved.date
         // Picked by the visitor: held, and sharpness gives way instead
         // 70 is from an earlier version
-        this.target = [ 30, 60, 70, 90, 120 ].includes(saved.target) ? saved.target : 0
+        this.target = saved.target === 70 || Quality.RATES.includes(saved.target) ? saved.target : 0
         // More was picked, but this phone calculates too long for it: an even 60 until the next try
         this.isHeavy = this.isMobile && isRecent && saved.isHeavy === true
+        // What was chosen before the battery saver, while it is on
+        const { saver } = saved
+        this.saver = saver && Object.hasOwn(GRAPHICS, saver.preset) && (saver.target === 70 || Quality.RATES.includes(saver.target)) ? { preset: saver.preset, target: saver.target } : null
         this.isLimited = false
         this.canRise = true
         this.rest = 20                              // Seconds before trying all the images again, longer each time
@@ -358,9 +363,39 @@ export class Quality
         this.events.trigger('change')
     }
 
+    // Few and light pictures, until it is turned off again: then it is as before. Another choice of these two ends it as well
+    get isSaving() { return !!this.saver && this.preset === 'low' && this.target === 30 }
+
+    save30(isOn)
+    {
+        if(isOn === this.isSaving)
+            return
+        const { preset, target, saver } = this
+        this.saver = isOn ? { preset, target } : null
+        this.chooseRate(isOn ? 30 : saver.target)
+        const wanted = isOn ? 'low' : saver.preset
+        this.choose(wanted, wanted === 'custom' ? { ...this.custom } : null)
+    }
+
+    // Everything that was learned about this device is forgotten, here and on the other maps, and it looks again while the ride goes on. What was
+    // chosen by hand stays
+    measure()
+    {
+        this.showScale = 1
+        this.isHeavy = this.isShy = false
+        this.again = AGAIN.soon
+        this.rest = 20
+        this.period = undefined
+        this.gaps = []
+        try { localStorage.removeItem('ride-show'); localStorage.removeItem('ride-load') } catch(error) {}
+        this.chip = undefined
+        this.choose(this.preset, this.preset === 'custom' ? { ...this.custom } : null)
+    }
+
     // As on the first visit
     reset()
     {
+        this.saver = null
         this.custom = getParts()
         this.sharp = null
         this.target = 0
@@ -370,10 +405,22 @@ export class Quality
         this.choose('auto')
     }
 
+    // The least sharpness the choice of graphics allows. The automatic one goes as far down as it has to
+    get least()
+    {
+        return Math.max(0.45, this.most * this.graphics.keep)
+    }
+
     // Is there sharpness that may be taken away? Not where it was picked by hand
     get canBlur()
     {
-        return this.sharp === null && this.scale > 0.45
+        return this.sharp === null && this.scale > this.least + 0.005
+    }
+
+    // What the screen can show of the choices, and "as fast as the screen"
+    get rates()
+    {
+        return Quality.RATES.filter(rate => rate <= Math.max(60, this.hertz * 1.05) || rate === Quality.ALL)
     }
 
     /**
@@ -414,7 +461,7 @@ export class Quality
     {
         if(this.isTest)
             return
-        try { localStorage.setItem(Quality.STORAGE_KEY, JSON.stringify({ [this.isAuto ? 'learned' : 'choice']: this.next?.tier ?? this.tier, scale: this.next?.scale ?? (this.places.name ? this.places.home : this.scale), divider: this.divider, light: this.light, date: this.date ?? (this.isHeavy ? Date.now() : null), target: this.target, sharp: this.sharp, preset: this.preset, custom: this.custom, isHeavy: this.isHeavy, version: 10 })); localStorage.setItem(Quality.PLACES_KEY, JSON.stringify(this.places.known)) } catch(error) {}
+        try { localStorage.setItem(Quality.STORAGE_KEY, JSON.stringify({ [this.isAuto ? 'learned' : 'choice']: this.next?.tier ?? this.tier, scale: this.next?.scale ?? (this.places.name ? this.places.home : this.scale), divider: this.divider, light: this.light, date: this.date ?? (this.isHeavy ? Date.now() : null), target: this.target, sharp: this.sharp, preset: this.preset, custom: this.custom, isHeavy: this.isHeavy, ...this.isSaving && { saver: this.saver }, version: 10 })); localStorage.setItem(Quality.PLACES_KEY, JSON.stringify(this.places.known)) } catch(error) {}
     }
 
     // What is really held of the wish
@@ -721,8 +768,8 @@ export class Quality
             state.isVain = true
             return change(this.tier, state.sharp)
         }
-        if(this.canBlur && this.scale > 0.49)
-            change(this.tier, Math.max(0.45, this.scale - 0.15))
+        if(this.canBlur && this.scale > this.least + 0.04)
+            change(this.tier, Math.max(this.least, this.scale - 0.15))
     }
 
     // A new sharpness builds the picture anew, and on phones that stops the ride for a moment.
@@ -951,7 +998,7 @@ export class Quality
             {
                 // One step, and then a look at what it was good for
                 state.probe = { sharp: this.scale, frame, late: share, count: 0, sum: 0, lates: 0 }
-                change(this.tier, Math.max(0.45, this.scale - (isStrong ? 0.25 : 0.15)))
+                change(this.tier, Math.max(this.least, this.scale - (isStrong ? 0.25 : 0.15)))
             }
             else if(state.slow >= 3)
                 this.setSteady(frame, state)

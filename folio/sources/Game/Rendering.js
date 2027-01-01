@@ -76,19 +76,19 @@ export class Rendering
         })
         this.renderer.setSize(this.game.viewport.width, this.game.viewport.height)
         this.renderer.setPixelRatio(this.game.viewport.pixelRatio)
-        this.renderer.sortObjects = false
 
         this.renderer.domElement.classList.add('experience')
         this.renderer.shadowMap.enabled = true
         // this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+        // In the order they were added, but the ground after all that stands on it, and the closest piece of it first: it is the dearest thing
+        // in the picture, and is only worked out where nothing hides it. "isGround" is set by who makes it
+        const getTurn = ({ object, material }) => material.depthWrite === false || material.depthTest === false ? 2 : object.isGround ? 1 : 0
         this.renderer.setOpaqueSort((a, b) =>
         {
-            return a.renderOrder - b.renderOrder
+            const turn = getTurn(a), other = getTurn(b)
+            return turn - other || (turn === 1 ? a.z - b.z : 0)
         })
-        this.renderer.setTransparentSort((a, b) =>
-        {
-            return a.renderOrder - b.renderOrder
-        })
+        this.renderer.setTransparentSort(() => 0)
 
         if(location.hash.match(/inspector/i))
         {
@@ -107,7 +107,11 @@ export class Rendering
             if(this.isTooSoon(elapsedTime))
                 draws.skipped++
             else if(this.isResting())
+            {
                 draws.rest()
+                // A gamepad says nothing by itself, and the menus in front are for it too
+                this.game.inputs.gamepad.update()
+            }
             else
                 this.game.ticker.update(elapsedTime)
         })
@@ -117,6 +121,7 @@ export class Rendering
             .then(() =>
             {
                 Rescue.watch(this.renderer, () => { Resume.keep() })
+                this.game.core.monitor.sendings.watch(this.renderer.backend)
                 this.setUploads()
                 this.refresh = new Refresh(this.renderer)
                 this.shaders = new Shaders(this.renderer)
@@ -241,6 +246,8 @@ export class Rendering
         const { menu, reveal, quality, worlds, world } = this.game
         // Every device rests while a picture covers all of it: what is loaded behind it gets the whole machine
         // The rest of the island is made ready behind it, see Warmup.js
+        // Nothing ticks behind the main menu, so it would never hear of a drive or a room that began without it, and both stood still for good
+        worlds?.isCovered && this.game.welcome?.yield()
         const isResting = reveal?.step === 2 && this.game.warmup.isReady && (worlds?.isCovered || world?.trail?.travel.isOn || quality.isMobile && (menu?.state === Menu.OPEN || this.game.isPanelOpen))
         if(!isResting || this.isResized)
             this.awake = 8

@@ -421,12 +421,19 @@ export class Snow
         this.game.scene.add(this.mesh)
     }
 
+    // Whether any of it can be seen: 130 000 triangles that lie nowhere cost as many as those that do
+    isNear()
+    {
+        const { view: { optimalArea: { position } }, terrain: { center, size } } = this.game
+        return Math.max(Math.abs(position.x - center.x), Math.abs(position.z - center.z)) < (size + this.size) / 2
+    }
+
     update()
     {
         this.elevationBinding.update()
 
-        // Snow only falls on the first island, in cold weather. Too heavy for phones
-        if(this.game.quality.level === 0 && this.elevation.value > -0.9 && this.game.weather.biomes.desert.strength < 0.5)
+        // Snow only lies on the first island, not in the worlds far beside it. In cold weather, and too heavy for phones
+        if(this.isNear() && this.game.quality.level === 0 && this.elevation.value > -0.9 && this.game.weather.biomes.desert.strength < 0.5)
         {
             // Apply weather
             this.mesh.visible = true

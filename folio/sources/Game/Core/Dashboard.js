@@ -53,6 +53,7 @@ export class Dashboard
                 core.monitor.frames.clear()
                 core.monitor.draws.clear()
                 core.monitor.clearLong()
+                core.monitor.sendings.clear()
                 core.monitor.recording = null
             }
             target.blur?.()
@@ -126,7 +127,7 @@ export class Dashboard
         const groups = [
             [ capture.isValid ? 'Drive · valid' : 'Drive · not valid yet', [
                 ...capture.reasons.map(reason => [ 'Because', reason ]),
-                [ 'Pictures', drive_.intervals ? `${drive_.intervals.fps} a second · ${drive_.intervals.low1} lowest 1 % · ${ms(drive_.intervals)}` : 'nothing yet' ],
+                [ 'Pictures', drive_.intervals ? `${drive_.intervals.fps} a second · ${drive_.intervals.low1} lowest 1 % · ${drive_.intervals.low01 ?? 'too few pictures for the'} lowest 0.1 % · ${ms(drive_.intervals)}` : 'nothing yet' ],
                 [ 'Processor (50, 95, 99 %)', ms(drive_.cpu) ],
                 [ 'Long images', `${drive_.stutters.count} while driving · ${phases.startup.stutters.count} at the start` ],
                 [ `Slowest now (${capture.phaseNow})`, part.callbacks.slice(0, 4).map(({ name, perImage }) => `${name} ${perImage}`).join(' · ') || 'not timed' ]
@@ -148,6 +149,9 @@ export class Dashboard
                 [ 'Drawn', `${picture.draws} calls · ${(picture.triangles / 1000).toFixed(0)}k triangles` ],
                 [ 'Picture', `${picture.width} × ${picture.height} · ${picture.backend}` ],
                 [ 'Graphics', `${graphics.preset} · sharpness ${graphics.sharpness} · details ${graphics.details} of 4` ],
+                [ 'Left out', state.seen ? `${state.seen.groups - state.seen.groupsShown} of ${state.seen.groups} groups · ${state.seen.things - state.seen.thingsShown} of ${state.seen.things} things · ${state.seen.behind} behind mountains` : 'not counted' ],
+                [ 'Built', `${state.sent.programs.count} programs · ${state.sent.programs.phases.driving ?? 0} while driving · worst ${state.sent.programs.worst} ms` ],
+                [ 'Sent', `${state.sent.pictures.count} pictures · ${state.sent.pictures.phases.driving ?? 0} while driving · shapes ${state.sent.shapes.megabytes} MB` ],
                 [ 'Warmth', device.isMobile ? `step ${graphics.heatStep} of 3 · ${graphics.heat} s` : 'only on phones' ]
             ] ],
             [ 'Physics', [
@@ -157,7 +161,7 @@ export class Dashboard
             ] ],
             [ 'Memory and worker', [
                 [ 'Page', memory ? `${memory.used} of ${memory.limit} MB` : 'not available' ],
-                [ 'Graphics', `${picture.geometries} shapes · ${picture.textures} pictures` ],
+                [ 'Graphics', `${picture.geometries} shapes · ${picture.textures} pictures · about ${state.estimated.total} MB` ],
                 [ 'Worker', `${worker.state} · ${worker.done} done · last ${worker.last} ms · ${worker.failed} failed` ]
             ] ],
             [ 'Place', [

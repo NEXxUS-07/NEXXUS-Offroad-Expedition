@@ -243,6 +243,8 @@ export class TowPanel
     {
         const { tow, tab } = this, { convoy, kit: { trail } } = tow, other = this.getChosen()
         const button = (act, value, text, more = '') => `<button data-do="${act}" data-value="${clean(value)}" ${more}>${text}</button>`
+        // An empty car to practise with stands only in Japan
+        const training = trail.run?.map === 'japan' ? `<div class="switch">${button('train', 'stuck', 'Stuck in mud')}${button('train', 'over', 'On its side')}</div>` : ''
         if(tab === 'talk')
             return `<div class="grid">${PHRASES.map((text, i) => button('say', i, text)).join('')}</div>${tow.party ? '' : '<p>Nobody hears it yet. Ride together first.</p>'}`
         if(tab === 'mark')
@@ -254,7 +256,7 @@ export class TowPanel
             const members = convoy.getMembers()
             return `${members.length ? members.map(({ id, name, away, state, carName, rider }) => `<div class="row"><i style="background:${rider.tint}"></i><b>${clean(name)}</b><small>${carName} · ${away < 1000 ? `${Math.round(away / 5) * 5} m` : `${(away / 1000).toFixed(1)} km`} · ${state}</small>${button('block', id, BLOCK, `title="Block: no ropes, no voice" aria-label="Block ${clean(name)}"`)}</div>`).join('') : '<p>Nobody else is in a car here.</p>'}${button('invite', '', 'Invite with a code', 'class="wide"')}
                 <p>Who may ask for a rope</p><div class="switch">${Object.entries(ALLOWED).map(([ name, title ]) => button('allow', name, title, `class="${tow.allowed === name ? 'is-on' : ''}"`)).join('')}</div>
-                <p>Training car</p><div class="switch">${button('train', 'stuck', 'Stuck in mud')}${button('train', 'over', 'On its side')}</div>
+                ${training && `<p>Training car</p>${training}`}
                 <ul>${Object.entries(DEEDS).map(([ name, { title } ]) => `<li>${title}<b>${convoy.deeds[name]}</b></li>`).join('')}</ul>`
         }
         // Tow
@@ -265,7 +267,7 @@ export class TowPanel
         if(other)
             this.chosen ??= other.id
         if(!other)
-            return `<p>No car within 24 m. Drive closer, or train with an empty car.</p><div class="switch">${button('train', 'stuck', 'Stuck in mud')}${button('train', 'over', 'On its side')}</div>`
+            return `<p class="is-none">No nearby vehicles</p>${training}`
         const problem = (mine, theirs) => tow.getProblem({ who: tow.me, hook: mine }, { who: other.id, hook: theirs }, this.type)
         const car = (act, chosen, test) => `<div class="hooks" role="group" aria-label="${act === 'mine' ? 'My hook' : 'Their hook'}" style="background-image:url(ui/cars/${act === 'mine' ? tow.car : other.car}.webp)">${HOOKS.map(({ name }, i) => button(act, i, '', `style="${this.getSpot(act === 'mine' ? tow.car : other.car, i)}" class="${chosen === i ? 'is-on ' : ''}${test(i) ? 'is-bad' : ''}" title="${name}" aria-label="${name}"`)).join('')}<small>${act === 'mine' ? 'Mine' : 'Theirs'}: ${HOOKS[chosen].name}</small></div>`
         const wrong = problem(this.mine, this.theirs)

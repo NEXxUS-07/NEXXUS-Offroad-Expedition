@@ -5,27 +5,33 @@ import { COURSES, getRules, isExtreme } from '../../data/extreme.js'
 import { getTime } from './Trail.js'
 import { loadLightCar, loadStudioCar, PAINTS } from './Cars.js'
 import { getName, SCAN } from '../Party/names.js'
+import { getBoard } from '../../data/board.js'
 import { cleanName, getLetters, MOST } from '../../data/carname.js'
 import atlas from '../../data/atlas.json'
+import heights from '../../data/heights.json'
+import { getRise } from '../../data/rise.js'
+import { getSpecs, setFold } from './CarSheet.js'
+import { Convoy } from './Convoy.js'
+import { personal } from '../Personal.js'
 
 const STAR = (count) => `<em aria-label="${count} of 3 stars">${'★'.repeat(count)}${'☆'.repeat(3 - count)}</em>`
 const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg>'
 const RIDES = Object.keys(CARS)
 const icon = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`
-const STATS = [ 'Power', 'Speed', 'Climbing', 'Strength', 'Fuel' ]
 
 /**
- * Where an off-road race begins, one question after the other: alone or together, which car, which trail. Who waits in the same
- * room with this panel open comes along as soon as one of them says go
+ * Where an off-road drive begins. One page tells all about the chosen map: how far, how high, what ground, which car, which stages are open. From
+ * there it starts, or goes to the garage and back, or to a room with friends. Who waits in the same room with this panel open comes along as
+ * soon as one of them says go
  */
 export class OffroadPanel
 {
-    // "isTogether" is said already in the panel of all games: then nobody is asked again
+    // "isTogether": first to the room, as from the panel of all games
     static show(map = null, isTogether = null)
     {
         const panel = OffroadPanel.instance ??= new OffroadPanel()
         panel.show(map)
-        panel.wants = isTogether
+        isTogether && panel.gather()
     }
 
     // The garage of the headquarters, or its key in a car: first which car, then around it. No questions about a trail
@@ -34,7 +40,7 @@ export class OffroadPanel
         const panel = OffroadPanel.instance ??= new OffroadPanel(), { game, trail } = panel
         if(game.isPanelOpen || game.studio.mode || trail.run || !game.worlds.canMove || game.worlds.current || game.party?.race)
             return
-        Object.assign(panel, { isWaiting: false, wants: null, choice: { ...trail.records.choice }, isTogether: !!game.party?.isOn, hasCar: false, call: null, step: 'visit' })
+        Object.assign(panel, { isWaiting: false, choice: { ...trail.records.choice }, isTogether: !!game.party?.isOn, hasCar: false, call: null, step: 'visit' })
         panel.watch()
         panel.openGarage()
     }
@@ -69,48 +75,62 @@ export class OffroadPanel
     {
         this.game = Game.getInstance()
         const element = this.element = document.createElement('div')
-        element.className = 'wall-panel offroad-panel'
+        element.className = 'wall-panel offroad-panel nexxus-menu-43'
         element.innerHTML = /* html */`
             <div class="sheet" role="dialog" aria-label="Off-road">
                 <button class="close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
-                <div class="intro" role="button" tabindex="0" aria-label="Skip the preview">
-                    <img alt=""><video muted playsinline preload="auto"></video>
-                    <div class="words"><strong></strong><span></span><ol></ol></div>
-                    <i class="bar"></i><em>Skip</em>
-                </div>
-                <div class="who">
-                    <button data-who="solo">${icon('<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c0-4.500 3-7 7.500-7s7.500 2.500 7.500 7"/>')}<strong>Solo</strong><span>Against three rivals</span></button>
-                    <button data-who="together">${icon('<circle cx="8.500" cy="8.500" r="3.500"/><circle cx="16.500" cy="8.500" r="3"/><path d="M2 20c0-4 2.500-6.500 6.500-6.500S15 16 15 20M16 13.700c3.500-.3 6 2 6 6.300"/>')}<strong>Together</strong><span>Up to 8 friends, with voice and tow ropes</span></button>
-                </div>
+                <div class="scene" aria-hidden="true"><img alt=""><video muted playsinline loop preload="none"></video></div>
                 <div class="lobby">
-                    <form class="enter"><label>Your name<input name="name" maxlength="14" autocomplete="nickname" autocapitalize="words" required></label><label>Room number<input name="room" inputmode="numeric" pattern="[1-9][0-9]{4}" maxlength="5" placeholder="Empty: a new room"></label><button class="go" type="submit">Enter</button><button class="scan" type="button" data-scan>${icon(SCAN)}<span>Scan a friend's code</span></button></form>
-                    <div class="room"><canvas class="qr" role="img" aria-label="Code of this room, for the camera of a friend"></canvas><div class="code"><small>Room</small><strong></strong></div><button data-share>Share the link</button><button data-other>Other room</button></div>
-                    <div class="where" role="group" aria-label="Where to">${Object.entries(MAPS).map(([ name, { title } ]) => `<button data-map="${name}">${title}</button>`).join('')}</div>
-                    <p class="plan" role="status"></p>
-                    <ul class="people"></ul>
-                    <p class="error" role="alert"></p>
-                    <button class="go" data-garage>Choose the car</button>
+                    <header><button class="all" data-brief aria-label="Back to the trail">${ARROW}</button><div><h2>Convoy</h2><p class="plan" role="status"></p></div></header>
+                    <div class="folk">
+                        <div class="tabs" role="tablist" aria-label="Who"><button role="tab" data-tab="friends">Friends</button><button role="tab" data-tab="invitations">Invitations</button><button role="tab" data-tab="nearby">Nearby</button></div>
+                        <div class="lists"><ul class="people"></ul><ul class="others"></ul><p class="empty"><span></span><button data-retry>Try again</button></p></div>
+                    </div>
+                    <div class="meet">
+                        <form class="enter"><label>Your name<input name="name" maxlength="14" autocomplete="nickname" autocapitalize="words" required></label><button class="go" type="submit" value="create">Create a room</button><label>Room number<input name="room" inputmode="numeric" pattern="[1-9][0-9]{4}" maxlength="5" placeholder="12345"></label><button class="join" type="submit" value="join">Join</button><button class="scan" type="button" data-scan>${icon(SCAN)}<span>Scan a friend's code</span></button></form>
+                        <div class="room"><canvas class="qr" role="img" aria-label="Code of this room, for the camera of a friend"></canvas><div class="code"><small>Room</small><strong></strong></div><button data-share>Share the link</button><button data-other>Leave</button></div>
+                        <p class="error" role="alert"></p>
+                    </div>
+                    <div class="ends"><div class="where" role="group" aria-label="Where to">${Object.entries(MAPS).map(([ name, { title } ]) => `<button data-map="${name}">${title}</button>`).join('')}</div><button data-garage>Choose the car</button><button class="go" data-brief>Choose the trail</button></div>
                 </div>
                 <section class="atlas" aria-label="Map of the trail">
-                    <button class="fold" aria-expanded="true">${ARROW}<span>Map</span></button>
+                    <button class="fold" aria-expanded="true">${icon('<path d="M3 6l6-2.500 6 2.500 6-2.500v14.500L15 20.500 9 18l-6 2.500zM9 3.500V18M15 6v14.500"/>')}<span>Map</span></button>
                     <div class="page"><div class="paper"><img alt="" decoding="async"><svg viewBox="0 0 1000 1000" aria-hidden="true"></svg></div><p><strong></strong><span></span></p></div>
                 </section>
                 <div class="choice">
-                    <div class="maps" role="group" aria-label="Where to">${Object.entries(MAPS).map(([ name, { title, thumb } ]) => `<button data-map="${name}"><img src="${thumb}" alt="" loading="lazy" decoding="async"><strong>${title}</strong></button>`).join('')}</div>
-                    <div class="modes" role="group" aria-label="How to drive">${Object.entries(MODES).map(([ name, { title, text } ]) => `<button data-mode="${name}"><strong>${title}</strong><span>${text}</span></button>`).join('')}</div>
+                    <header><button class="all" data-all aria-label="All maps">${ARROW}</button><div><h2></h2><p class="under"></p></div></header>
+                    <ul class="facts"></ul>
+                    <div class="modes" role="group" aria-label="How to drive">${Object.entries(MODES).map(([ name, { title, text } ]) => `<button data-mode="${name}" title="${text}"><strong>${title}</strong></button>`).join('')}</div>
                     <div class="scroll">
                         <div class="stages"></div>
                         <p class="route"></p>
                         <p class="note" role="status"></p>
                     </div>
-                    <div class="row"><button class="night" data-night aria-pressed="false" aria-label="Night">${icon('<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>')}<span>Night</span></button><button class="night" data-practice aria-pressed="false" aria-label="Practice">${icon('<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4.500h4.500"/>')}<span>Practice</span></button><button class="night" data-drills aria-label="Obstacles">${icon('<path d="M3 18h18M6 18l4-9 3 5 2-3 3 7"/>')}<span>Obstacles</span></button><button class="night" data-garage aria-label="Garage">${icon('<path d="M3 20V9l9-5 9 5v11M7 20v-8h10v8M7 16h10"/>')}<span>Garage</span></button><button class="go" data-start>Start</button></div>
+                    <div class="row"><button class="night" data-night aria-pressed="false" aria-label="Night">${icon('<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>')}<span>Night</span></button><button class="night" data-practice aria-pressed="false" aria-label="Practice">${icon('<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4.500h4.500"/>')}<span>Practice</span></button><button class="night" data-drills aria-label="Obstacles">${icon('<path d="M3 18h18M6 18l4-9 3 5 2-3 3 7"/>')}<span>Obstacles</span></button></div>
+                    <div class="starts"><button class="go" data-start><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3.800v16.400L20 12z"/></svg><span></span></button><button data-garage>${icon('<path d="M3 20V9l9-5 9 5v11M7 20v-8h10v8M7 16h10"/>')}<span>Garage<small></small></span></button><button data-invite-all>${icon('<circle cx="9" cy="8.500" r="3.500"/><path d="M2.500 20c0-4 2.500-6.500 6.500-6.500S15.500 16 15.500 20M18.500 8v6M15.500 11h6"/>')}<span>Invite</span></button></div>
+                    <figure class="rise"><figcaption></figcaption><svg viewBox="0 0 400 60" preserveAspectRatio="none" role="img"></svg></figure>
                 </div>
             </div>`
         this.game.domElement.append(element)
-        this.ui = { maps: [ ...element.querySelectorAll('[data-map]') ], modes: [ ...element.querySelectorAll('[data-mode]') ], stages: element.querySelector('.stages'), note: element.querySelector('.note'), route: element.querySelector('.route'), night: element.querySelector('[data-night]'), practice: element.querySelector('[data-practice]'), form: element.querySelector('.enter'), number: element.querySelector('.code strong'), people: element.querySelector('.people'), error: element.querySelector('.error'), share: element.querySelector('[data-share]'), start: element.querySelector('[data-start]'), atlas: element.querySelector('.atlas'), qr: element.querySelector('.qr'), plan: element.querySelector('.plan') }
-        this.ui.form.addEventListener('submit', (event) => { event.preventDefault(); this.enter() })
+        this.ui = { maps: [ ...element.querySelectorAll('[data-map]') ], title: element.querySelector('.choice h2'), under: element.querySelector('.under'), facts: element.querySelector('.facts'), car: element.querySelector('.choice [data-garage] small'), startText: element.querySelector('[data-start] span'), rise: element.querySelector('.rise'), modes: [ ...element.querySelectorAll('[data-mode]') ], stages: element.querySelector('.stages'), note: element.querySelector('.note'), route: element.querySelector('.route'), night: element.querySelector('[data-night]'), practice: element.querySelector('[data-practice]'), form: element.querySelector('.enter'), number: element.querySelector('.code strong'), people: element.querySelector('.people'), error: element.querySelector('.error'), share: element.querySelector('[data-share]'), start: element.querySelector('[data-start]'), atlas: element.querySelector('.atlas'), qr: element.querySelector('.qr'), plan: element.querySelector('.plan') }
+        this.ui.form.addEventListener('submit', (event) => { event.preventDefault(); this.enter(event.submitter?.value === 'create' || !this.ui.form.elements.room.value ? null : this.ui.form.elements.room.value) })
+        // Enter presses the first button of a form, and that one makes a room of one's own
+        this.ui.form.elements.room.addEventListener('keydown', (event) =>
+        {
+            if(event.key !== 'Enter' || event.isComposing || !event.target.value)
+                return
+            event.preventDefault()
+            this.ui.form.reportValidity() && this.enter(event.target.value)
+        })
+        this.convoy = new Convoy(element.querySelector('.lobby'))
+        this.convoy.onLeave = () => { this.hide() }
+        this.convoy.onJoin = (room) => this.enter(room)
+        this.convoy.onError = (words) => { this.ui.error.textContent = words }
 
         const fold = element.querySelector('.fold')
+        // On a phone the picture of the trail is seen first
+        if(innerHeight < 520)
+            this.ui.atlas.classList.add('is-folded'), fold.setAttribute('aria-expanded', false)
         fold.addEventListener('click', () =>
         {
             const isOpen = !this.ui.atlas.classList.toggle('is-folded')
@@ -119,16 +139,25 @@ export class OffroadPanel
         for(const type of [ 'pointerdown', 'touchstart', 'wheel' ])
             element.addEventListener(type, (event) => { event.stopPropagation() }, { passive: true })
         for(const type of [ 'keydown', 'keyup' ])
-            element.addEventListener(type, (event) => { event.stopPropagation(); if(event.code === 'Escape') this.hide(); else if(type === 'keydown' && this.step === 'intro' && [ 'Enter', 'Space' ].includes(event.code)) { event.preventDefault(); this.endIntro() } })
+            element.addEventListener(type, (event) => { event.stopPropagation(); if(event.code === 'Escape' && type === 'keydown') this.hide() })
         element.addEventListener('click', (event) =>
         {
             if(event.target === element || event.target.closest('.close'))
                 return this.hide()
-            if(event.target.closest('.intro'))
-                return this.endIntro()
-            const { map, stage, who, invite, along, mode, ...rest } = event.target.closest('button')?.dataset ?? {}
-            if(who)
-                return this.choose(who === 'together')
+            const { map, stage, invite, along, mode, tab, ...rest } = event.target.closest('button')?.dataset ?? {}
+            if('all' in rest)
+            {
+                this.hide()
+                return import('../GamesPanel.js').then(({ GamesPanel }) => { GamesPanel.show() })
+            }
+            if('inviteAll' in rest)
+                return this.gather()
+            if('brief' in rest)
+                return this.back('map')
+            if(tab)
+                return this.convoy.set(tab)
+            if('retry' in rest)
+                return this.convoy.retry()
             if(invite)
                 return this.invite(invite)
             if(along)
@@ -196,73 +225,51 @@ export class OffroadPanel
     show(map)
     {
         this.isWaiting = false
-        this.wants = null
         this.choice = { ...this.trail.records.choice }
         const { party } = this.game
         this.isTogether = !!party?.isOn
-        this.hasCar = false
+        // The one that is named on the page. Another one is chosen in the garage
+        this.hasCar = true
         this.call = null
         this.watch()
         this.setMap(map)
         if(!this.trail.isOpen(this.choice.map, this.choice.stage, this.choice.mode))
             this.choice.stage = this.getNext(this.choice.map)
+        this.step = 'map'
         this.element.classList.add('is-open')
         this.game.isPanelOpen = this.game.worlds.isCovered = true
-        this.startIntro()
+        this.fill()
+        this.trail.prepare(this.choice.map, this.choice.car)
         // The room and its car are there before the garage opens
         const { showroom } = this.game.studio
         showroom.wantedCar = [ this.ride, this.choice.paint, this.getSign(this.ride) ]
         showroom.isReady ? loadStudioCar(this.ride).catch(() => {}) : showroom.preload().catch(() => {}).then(() => { this.element.classList.contains('is-open') && this.trail.prepare(this.choice.map, this.choice.car) })
     }
 
-    // Five seconds of the trail that was chosen, before the first question. A tap goes on
-    startIntro()
+    // Behind the page: the picture of the trail, and a silent film of it where that costs nothing the drive needs
+    setScene(map)
     {
-        const { map } = this.choice, { title, text, image, stages } = MAPS[map], intro = this.element.querySelector('.intro'), video = intro.querySelector('video')
-        this.step = 'intro'
-        this.fill()
-        intro.querySelector('img').src = image
-        intro.querySelector('strong').textContent = title
-        intro.querySelector('span').textContent = text
-        intro.querySelector('ol').innerHTML = stages.map(({ name }, i) => `<li style="--n:${i}">${name}</li>`).join('')
-        // From the beginning, also the second time
-        intro.classList.remove('is-playing', 'is-moving')
-        void intro.offsetWidth
-        intro.classList.add('is-playing')
-        const src = `/world/ui/map/intro-${map}.mp4?cb=1`
-        if(video.dataset.src !== src)
-        {
-            video.dataset.src = src
-            video.src = src
-        }
-        video.currentTime = 0
-        video.onplaying = () => { intro.classList.add('is-moving') }
+        const scene = this.element.querySelector('.scene'), [ image, video ] = scene.children
+        if(this.scene === map)
+            return video.paused && scene.classList.contains('is-moving') && video.play().catch(() => {})
+        this.scene = map
+        scene.classList.remove('is-moving')
+        image.src = `/world/ui/map/intro-${map}.webp`
+        const { quality } = this.game, isCalm = personal.isCalm || quality.light > 1 || quality.preset === 'low' || quality.preset === 'ultralow' || navigator.connection?.saveData
+        video.removeAttribute('src')
+        if(isCalm)
+            return video.load()
+        video.src = `/world/ui/map/intro-${map}.mp4?cb=1`
+        video.onplaying = () => { scene.classList.add('is-moving') }
         video.play().catch(() => {})
-        clearTimeout(this.introTimer)
-        this.introTimer = setTimeout(() => { this.endIntro() }, 5200)
     }
 
-    endIntro()
-    {
-        clearTimeout(this.introTimer)
-        this.element.querySelector('.intro video').pause()
-        if(this.step !== 'intro')
-            return
-        this.step = 'who'
-        this.fill()
-        this.trail.prepare(this.choice.map, this.choice.car)
-        if(this.wants !== null)
-            this.choose(this.wants)
-    }
-
-    // Alone, or in a room
-    async choose(isTogether)
+    // A room for friends, with the map that is chosen here
+    async gather()
     {
         this.game.audio.groups.get('click')?.play()
-        this.isTogether = isTogether
+        this.isTogether = true
         this.game.turnPhone.play()
-        if(!isTogether)
-            return this.openGarage()
         this.step = 'lobby'
         const { Party } = await import('../Party/Party.js')
         Party.get()
@@ -314,7 +321,7 @@ export class OffroadPanel
                 this.fillLobby()
         }
         party.onPlan = refresh
-        party.isAlong = () => this.isOpen && this.isTogether && this.step !== 'who' && this.step !== 'intro'
+        party.isAlong = () => this.isOpen && this.isTogether
         friends.events.on('change', refresh)
         setInterval(refresh, 1000)
     }
@@ -330,7 +337,7 @@ export class OffroadPanel
         const { party } = this.game
         if(!party?.isOn)
             return this.told = null
-        const { map, stage } = this.choice, isOn = this.isOpen && this.isTogether && this.step !== 'intro' && this.step !== 'who' && !this.trail.run
+        const { map, stage } = this.choice, isOn = this.isOpen && this.isTogether && !this.trail.run
         const plan = isOn ? { e: 'trail-plan', m: map, s: stage, h: this.isWaiting ? 0 : 1, k: this.hasCar ? 1 : 0 } : { e: 'trail-plan' }
         const key = JSON.stringify([ plan, isOn && [ ...party.link.peers.values() ].filter(({ isOpen }) => isOpen).map(({ id }) => id) ])
         if(key === this.told || !isOn && !this.told)
@@ -409,12 +416,16 @@ export class OffroadPanel
         this.hide()
     }
 
-    async enter()
+    // Into a room by its number, or into a new one
+    async enter(room = null)
     {
-        const { party } = this.game, { name, room } = this.ui.form.elements
+        const { party } = this.game, { name } = this.ui.form.elements
         party.ui.name.value = name.value
+        this.isEntering = true
         this.element.classList.add('is-busy')
-        await party.join(room.value ? { room: room.value } : { isPrivate: true })
+        this.fillLobby()
+        await party.join(room ? { room } : { isPrivate: true })
+        this.isEntering = false
         this.element.classList.remove('is-busy')
         this.ui.error.textContent = party.isOn ? '' : party.ui.error.textContent
         this.fill()
@@ -428,12 +439,17 @@ export class OffroadPanel
             return
         this.ui.form.elements.room.value = room
         this.ui.form.elements.name.value ||= getName()
-        await this.enter()
+        await this.enter(room)
     }
 
     async invite(id)
     {
-        const { friends } = this.game
+        const { friends, party } = this.game
+        // A friend needs a room to come to
+        if(!party.isOn)
+            await this.enter()
+        if(!party.isOn)
+            return
         ;(this.invited ??= new Map()).set(id, performance.now())
         this.fillLobby()
         try { await friends.call(id, `trail-${this.choice.map}`) }
@@ -457,10 +473,9 @@ export class OffroadPanel
     {
         const { party, friends } = this.game, { ui } = this
         this.element.classList.toggle('is-in-room', party.isOn)
-        if(!party.isOn)
-            return ui.people.replaceChildren()
-        const { room } = party.link.me
-        if(this.drawn !== room)
+        this.convoy.fill()
+        const room = party.isOn ? party.link.me.room : null
+        if(room && this.drawn !== room)
         {
             this.drawn = room
             ui.number.textContent = room
@@ -469,7 +484,7 @@ export class OffroadPanel
         this.element.querySelector('.lobby [data-garage]').textContent = this.hasCar ? 'Change the car' : 'Choose the car'
         const host = this.isWaiting ? this.getHost() : null, { map, stage } = this.choice
         const where = `${MAPS[map].title} · ${MAPS[map].stages[stage]?.name ?? 'Whole trail'}`
-        ui.plan.textContent = !this.isWaiting ? 'Friends see at once where you go, and come straight here.' : host ? `${where}. ${this.hasCar ? `Waiting for ${host.name} to start` : `${host.name} picks the trail`}` : 'Waiting for your friend…'
+        ui.plan.textContent = this.convoy.isOffline ? party.isOn ? 'Connection lost. Reconnecting…' : 'You are offline' : this.isEntering ? 'Connecting…' : !party.isOn ? 'Create a room, or join the one of a friend.' : !this.isWaiting ? 'Friends see at once where you go, and come straight here.' : host ? `${where}. ${this.hasCar ? `Waiting for ${host.name} to start` : `${host.name} picks the trail`}` : 'Waiting for your friend…'
         const row = (name, text, id = null, along = null) =>
         {
             const item = document.createElement('li'), strong = document.createElement('strong'), span = document.createElement('span')
@@ -499,7 +514,7 @@ export class OffroadPanel
             const { plan } = party.riders.get(id) ?? {}
             return !isOpen && !link.isSlow(id) ? 'Connecting' : plan?.isHost && !this.isWaiting ? `Picks ${MAPS[plan.map].title}` : plan?.isReady ? 'Ready' : plan ? 'Choosing the car' : 'In the room'
         }
-        const list = [ [ 'You', this.hasCar ? 'Ready' : 'Choose your car' ], ...peers.map((peer) => [ peer.name, getState(peer), null, !this.isWaiting && party.riders.get(peer.id)?.plan?.isHost ? peer.id : null ]), ...party.getMissing().map(([ name ]) => [ name, 'Disconnected, can come back' ]), ...friends.list.filter(({ player }) => !here.has(player)).map(({ n, isOnline, id }) => [ n, isOnline ? 'Online' : 'Away', id ]) ]
+        const list = [ ...!party.isOn ? [] : [ [ 'You', this.hasCar ? 'Ready' : 'Choose your car' ], ...peers.map((peer) => [ peer.name, getState(peer), null, !this.isWaiting && party.riders.get(peer.id)?.plan?.isHost ? peer.id : null ]), ...party.getMissing().map(([ name ]) => [ name, 'Disconnected, can come back' ]) ], ...friends.list.filter(({ player }) => !here.has(player)).map(({ n, isOnline, id }) => [ n, isOnline ? 'Online' : 'Away', id ]) ]
         const key = JSON.stringify([ list, [ ...this.invited ?? [] ].map(([ id, time ]) => [ id, performance.now() - time < 20000 ]) ])
         if(key !== this.lobbyKey)
         {
@@ -512,11 +527,7 @@ export class OffroadPanel
     hide(isGarage = false)
     {
         const wasOpen = this.element.classList.contains('is-open')
-        if(this.step === 'intro')
-        {
-            clearTimeout(this.introTimer)
-            this.element.querySelector('.intro video').pause()
-        }
+        this.element.querySelector('.scene video').pause()
         this.element.classList.remove('is-open')
         if(wasOpen)
             this.game.isPanelOpen = this.game.worlds.isCovered = false
@@ -535,14 +546,14 @@ export class OffroadPanel
         if(choice.mode === 'extreme')
             isExtreme(choice.map) ? choice.stage = getWhole(choice.map) : choice.mode = 'race'
         const { map, stage, mode } = choice, isHardest = mode === 'extreme', isRace = mode === 'race'
-        this.element.style.setProperty('--place', `url(/world/ui/map/intro-${map}.webp)`)
+        this.element.classList.contains('is-open') && this.setScene(map)
         this.element.classList.toggle('is-waiting', !!this.isWaiting)
         this.isWatching && this.tellPlan()
         this.element.dataset.step = this.step
         if(this.step === 'lobby')
             this.fillLobby()
         const friends = this.isTogether && this.game.party?.isOn ? this.game.party.link.peers.size : 0
-        ui.start.textContent = friends ? `Start with ${friends} ${friends === 1 ? 'friend' : 'friends'}` : 'Start'
+        ui.startText.textContent = friends ? `Start with ${friends} ${friends === 1 ? 'friend' : 'friends'}` : 'Start expedition'
         ui.night.setAttribute('aria-pressed', !!choice.isNight)
         const { stages } = MAPS[map], { stars, times, skill } = trail.records[map], old = trail.records.before[map].times
         for(const button of ui.modes)
@@ -554,6 +565,7 @@ export class OffroadPanel
         for(const button of ui.maps)
             button.setAttribute('aria-pressed', button.dataset.map === map)
         this.drawAtlas(map, stage)
+        this.fillFacts()
         ui.practice.hidden = !isHardest
         ui.practice.setAttribute('aria-pressed', !!choice.isPractice)
         this.element.classList.toggle('is-extreme', isHardest)
@@ -563,6 +575,23 @@ export class OffroadPanel
         ui.route.textContent = isHardest ? `${COURSES[map].name}: ${COURSES[map].words} · ${trail.extreme.getRecord(map)}` : `${grounds.join(' · ')} · about ${minutes} min`
         ui.note.textContent = this.isLate ? 'Finish the other race first.' : isHardest ? getRules(map, choice.isPractice) : mode === 'explore' ? 'From here to the end of the trail. Recover to the last checkpoint as often as you like.' : mode === 'skill' ? 'Each hard part: no damage, no wheelspin, one go. After 2 tows from the last checkpoint.' : `${stage === stages.length ? '3 tows' : '1 tow'}, then again from the last checkpoint. Third star below ${getTime(trail.getPar(map, stage)).replace(/\.\d$/, '')}.`
         this.isLate = false
+    }
+
+    // What is known about it, from the same numbers the drive uses
+    fillFacts()
+    {
+        const { ui, choice: { map, stage, car } } = this, { title, text, stages, grounds } = MAPS[map], { count, most } = getBoard(this.trail.records, MAPS).find(({ name }) => name === map)
+        ui.title.textContent = title
+        ui.under.textContent = text
+        const fact = (path, words) => `<li>${icon(path)}<span>${words}</span></li>`
+        ui.facts.innerHTML = fact('<circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6"/>', `${(stages.at(- 1).to / 1000).toFixed(1)} km`) + fact('<path d="M12 3.500l9 4.500-9 4.500L3 8zM3.500 12l8.500 4.300 8.500-4.300M3.500 16l8.500 4.300 8.500-4.300"/>', `${stages.length} stages`)
+            + fact('<path d="M3 8c3-3 5 3 9 0s6 3 9 0M3 13c3-3 5 3 9 0s6 3 9 0M3 18c3-3 5 3 9 0s6 3 9 0"/>', [ ...new Set(grounds.flat()) ].slice(0, 3).join(' · ')) + fact('<path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/>', `${count} of ${most} stars`)
+        ui.car.textContent = CARS[car].title
+        const { path, low, high, from, to } = getRise(heights[map], heights.step, stages, stage)
+        ui.rise.querySelector('figcaption').innerHTML = `<span>${high} m</span><span>${low} m</span>`
+        const drawing = ui.rise.querySelector('svg')
+        drawing.setAttribute('aria-label', `The way goes from ${low} to ${high} metres`)
+        drawing.innerHTML = `<rect x="${from}" y="0" width="${to - from}" height="60"/><path class="land" d="${path} V60 H0 Z"/><path class="line" d="${path}"/>`
     }
 
     // The drawn map of the land with the real way on it, the chosen part in orange. scripts/atlas.py says where it runs
@@ -599,19 +628,22 @@ export class OffroadPanel
     {
         const { studio } = this.game
         this.hide(true)
+        this.before = { car: this.choice.car, paint: this.choice.paint, hasCar: this.hasCar, step: this.step }
         if(!this.garage)
         {
             const element = this.garage = document.createElement('div')
-            element.className = 'ride-garage'
+            element.className = 'ride-garage nexxus-menu-43'
             element.innerHTML = /* html */`
                 <button class="back">${ARROW}<span>Back</span></button>
-                <div class="ride"><button class="step" data-step="-1" aria-label="Before">${ARROW}</button><div><strong role="status"></strong><span class="dots" aria-hidden="true">${RIDES.map(() => '<i></i>').join('')}</span></div><button class="step" data-step="1" aria-label="Next">${ARROW}</button></div>
+                <aside class="sheet" aria-label="The car"><div class="ride"><button class="step" data-step="-1" aria-label="Before">${ARROW}</button><div><strong role="status"></strong><span class="dots" aria-hidden="true">${RIDES.map(() => '<i></i>').join('')}</span></div><button class="step" data-step="1" aria-label="Next">${ARROW}</button></div>
+                    <button class="fold">${icon('<path d="M4 6h16M4 12h16M4 18h10"/>')}<span>Details</span></button>
+                    <div class="more"><p role="status"></p><ul class="specs"></ul></div></aside>
+                <div class="rail">
                 <div class="paints" role="group" aria-label="Colour">${PAINTS.map((colour, i) => `<button data-paint="${i}" style="--paint:${colour}" aria-label="Colour ${i + 1}"></button>`).join('')}</div>
                 <button class="sign" data-sign aria-expanded="false">Door name</button>
-                <div class="stats">${STATS.map(name => `<span>${name}<i></i></span>`).join('')}<em class="facts"></em></div>
                 <button class="around" data-around>Inspect</button>
-                <button class="go"></button>
-                <p role="status"></p>`
+                <button class="go"></button></div>`
+            setFold(element.querySelector('.sheet'))
             studio.element.append(element)
             this.setSign()
             element.addEventListener('click', (event) =>
@@ -633,21 +665,23 @@ export class OffroadPanel
                 {
                     if(this.call)
                         return this.leave(button.classList.contains('go'))
-                    this.hasCar = button.classList.contains('go')
-                    if(this.step === 'visit' && !this.hasCar)
+                    const isChosen = button.classList.contains('go'), { step: from } = this.before
+                    if(from === 'visit' && !isChosen)
                     {
                         this.keep()
                         return this.hide()
                     }
-                    this.hasCar && this.trail.prepare(this.choice.map, this.choice.car)
-                    return this.back(this.isTogether && (this.isWaiting || !this.hasCar) ? 'lobby' : this.hasCar ? 'map' : 'who')
+                    // Back is back: with the car that was named before
+                    isChosen ? this.hasCar = true : Object.assign(choice, { car: this.before.car, paint: this.before.paint })
+                    isChosen && this.trail.prepare(choice.map, choice.car)
+                    return this.back(from === 'lobby' ? 'lobby' : 'map')
                 }
                 this.game.audio.groups.get('click')?.play()
                 this.fillGarage()
             })
         }
         studio.onSwipe = (step) => { this.change(step) }
-        this.garage.querySelector('.go').textContent = this.isWaiting ? 'Ready' : 'Map'
+        this.garage.querySelector('.go').textContent = this.isWaiting ? 'Ready' : this.step === 'visit' ? 'Expeditions' : 'Take this car'
         // Chosen before the room opens, so that only this one is loaded
         studio.showroom.wantedCar = [ this.ride, this.choice.paint, this.getSign(this.ride) ]
         studio.mode !== 'offroad' && studio.open('offroad')
@@ -747,11 +781,11 @@ export class OffroadPanel
         const { garage, ride, choice } = this, car = CARS[ride]
         garage.querySelector('strong').textContent = car.title
         garage.querySelector('.around').hidden = !this.canLookAround
+        this.game.inspection?.foresee(this.canLookAround && this.game.studio.mode === 'offroad' ? ride : null)
         garage.querySelector('p[role]').textContent = car.feature
-        garage.querySelector('.facts').textContent = `Approach ${car.approach}° · Clearance ${car.clearance} cm · Tank ${car.tank} l`
+        garage.querySelector('.specs').innerHTML = getSpecs(ride)
         for(const button of garage.querySelectorAll('[data-paint]'))
             button.setAttribute('aria-pressed', Number(button.dataset.paint) === choice.paint)
-        garage.querySelectorAll('.stats i').forEach((bar, i) => { bar.style.setProperty('--amount', car.stats[i]) })
         garage.querySelectorAll('.dots i').forEach((dot, i) => { dot.classList.toggle('is-on', RIDES[i] === ride) })
         const { showroom } = this.game.studio, shown = [ ride, choice.paint, this.getSign(ride) ]
         garage.querySelector('.sign').textContent = this.trail.records.choice.names[ride] ? 'Edit name' : 'Door name'
@@ -759,7 +793,7 @@ export class OffroadPanel
         step ? showroom.change(step, ...shown) : showroom.showCar(...shown)
     }
 
-    // From the garage to the maps or to the first questions, with the same choice
+    // From the garage to the page or to the room, with the same choice
     back(step = 'map')
     {
         this.step = step
@@ -780,6 +814,18 @@ export class OffroadPanel
         // Two fingers, or twice at once: one start
         if(this.step !== 'map' || !this.element.classList.contains('is-open'))
             return
+        // The checkpoint of another drive goes with the first one of this: only for who says so twice
+        const now = performance.now()
+        if(!this.isTogether && this.game.resume.getSaved() && now - (this.sure ?? - Infinity) > 5000)
+        {
+            this.sure = now
+            this.ui.startText.textContent = 'Press again'
+            return void (this.ui.note.textContent = 'Your saved checkpoint is replaced by this drive. Press again to start.')
+        }
+        this.sure = null
+        // Somebody new is asked for the Academy first. Friends don't wait for that
+        if(this.trail.academy.ask(this.choice, party && this.isTogether))
+            return this.hide()
         this.game.turnPhone.play()
         this.keep()
         // First the picture of the trail, then the panel goes: nothing is seen in between

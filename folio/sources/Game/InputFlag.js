@@ -1,3 +1,4 @@
+import { Saves } from './Saves.js'
 import countriesData from '../data/countries.js'
 import { Events } from './Events.js'
 
@@ -198,7 +199,7 @@ export class InputFlag
             this.country = country
             this.currentElement.src = country.imageUrl
             this.buttonElement.classList.add('has-flag')
-            localStorage.setItem('countryCode', country.code)
+            Saves.keep('countryCode', country.code)
         }
 
         // Selected no flag

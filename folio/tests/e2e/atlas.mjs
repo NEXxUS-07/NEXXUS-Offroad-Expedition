@@ -43,13 +43,9 @@ export const atlas = async (isPhone) =>
     await run(() => game.world.headquarters.act('peak'))
     await page.waitForSelector('.offroad-panel.is-open')
     const tap = (selector) => isPhone ? page.tap(selector) : page.click(selector)
-    // The opening can be tapped away. On a slow computer it may be over by itself before the finger is there
-    const isOver = () => document.querySelector('.offroad-panel').dataset.step !== 'intro'
-    if(!await run(isOver))
-        await Promise.any([ tap('.offroad-panel .intro'), page.waitForFunction(isOver) ])
-    await page.waitForFunction(isOver)
-    // Alone, in the car that stands there
-    await tap('.offroad-panel [data-who="solo"]')
+    await page.waitForFunction(() => document.querySelector('.offroad-panel').dataset.step === 'map')
+    // To the garage and back, with the car that stands there
+    await tap('.offroad-panel .choice [data-garage]')
     await page.waitForSelector('.ride-garage .go')
     await page.waitForFunction(() => game.studio.mode === 'offroad' && game.studio.progress === 1)
     // The bar below the car, whole on every screen
@@ -68,7 +64,7 @@ export const atlas = async (isPhone) =>
         await resize(kit, size)
         for(const map of [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ])
         {
-            await tap(`.offroad-panel .maps [data-map="${map}"]`)
+            await run((map) => game.world.headquarters.act(map), map)
             await page.waitForFunction((map) => document.querySelector('.atlas img').src.includes(`atlas-${map}`) && document.querySelector('.atlas img').complete, map)
             // A pressed button is drawn a little smaller for a moment: measured once it is back
             await page.waitForFunction(() => document.querySelector('.offroad-panel').getAnimations({ subtree: true }).every(({ playState, effect }) => playState !== 'running' || effect.getComputedTiming().iterations === Infinity))
@@ -77,11 +73,11 @@ export const atlas = async (isPhone) =>
             assert.deepEqual(out, [], `${what}: outside of the screen`)
             assert.deepEqual(list.filter(({ isHit }) => !isHit).map(({ name }) => name), [], `${what}: covered in the middle`)
             assert.deepEqual(list.filter(({ width, height, isScrolled }) => !isScrolled && (width < 43.5 || height < 43.5)).map(({ name, width, height }) => `${name} ${width} x ${height}`), [], `${what}: smaller than a finger`)
-            for(const name of [ 'Night', 'Obstacles', 'Garage', 'Start' ])
-                assert.ok(list.some(item => item.name === name && !item.isScrolled), `${what}: ${name} is there`)
+            for(const name of [ 'Night', 'Obstacles', 'Garage', 'Start expedition', 'Invite' ])
+                assert.ok(list.some(item => item.name.startsWith(name) && !item.isScrolled), `${what}: ${name} is there`)
             assert.equal(await run(() => document.querySelector('.game').scrollLeft), 0, `${what}: nothing slid aside`)
             // No name is cut off
-            assert.deepEqual(await run(() => [ ...document.querySelectorAll('.offroad-panel .maps strong, .offroad-panel .modes strong, .offroad-panel .row button') ].filter(({ scrollWidth, clientWidth, offsetWidth }) => offsetWidth && scrollWidth > clientWidth + 1 && clientWidth > 1).map(({ textContent }) => textContent)), [], `${what}: whole names`)
+            assert.deepEqual(await run(() => [ ...document.querySelectorAll('.offroad-panel .choice h2, .offroad-panel .modes strong, .offroad-panel .starts button, .offroad-panel .row button') ].filter(({ scrollWidth, clientWidth, offsetWidth }) => offsetWidth && scrollWidth > clientWidth + 1 && clientWidth > 1).map(({ textContent }) => textContent)), [], `${what}: whole names`)
         }
         // The last one of the list can be reached with the keys, and is seen then
         const seen = await run(() => { const last = [ ...document.querySelectorAll('.offroad-panel .stages button:not(:disabled)') ].at(- 1), around = document.querySelector('.offroad-panel .scroll'); last.focus(); const a = last.getBoundingClientRect(), b = around.getBoundingClientRect(); return [ a.top - b.top, b.bottom - a.bottom ] })
@@ -90,22 +86,25 @@ export const atlas = async (isPhone) =>
     }
     if(!isPhone)
     {
-        // In a high, narrow window the picture can be folded away, and the list gets its place. Phones are played sideways only
+        // In a high, narrow window the words have all of it, and every button is there
         await resize(kit, [ 600, 900 ])
-        // The picture slides to its new height: measured once it is there
-        await page.waitForFunction(() => document.querySelector('.offroad-panel').getAnimations({ subtree: true }).every(({ playState, effect }) => playState !== 'running' || effect.getComputedTiming().iterations === Infinity))
-        const high = () => run(() => document.querySelector('.offroad-panel .scroll').clientHeight), before = await high()
-        await tap('.offroad-panel .fold')
-        await page.waitForFunction((before) => document.querySelector('.offroad-panel .scroll').clientHeight > before, before)
-        assert.equal(await page.getAttribute('.offroad-panel .fold', 'aria-expanded'), 'false')
-        await tap('.offroad-panel .fold')
+        const { over, out, list } = await run(measure, '.offroad-panel button')
+        assert.deepEqual([ over, out, list.filter(({ isHit }) => !isHit).map(({ name }) => name) ], [ [], [], [] ], 'A high window')
+        assert.ok(await run(() => document.querySelector('.offroad-panel .scroll').clientHeight > 250), 'A high window: room for the stages')
+        // The picture folds away and comes back
         await resize(kit, [ 1366, 768 ])
+        const isSeen = () => run(() => document.querySelector('.offroad-panel .atlas .page').checkVisibility())
+        for(const isThere of [ false, true ])
+        {
+            await tap('.offroad-panel .fold')
+            assert.deepEqual([ await page.getAttribute('.offroad-panel .fold', 'aria-expanded'), await isSeen() ], [ String(isThere), isThere ])
+        }
     }
 
     // What the picture shows is what is chosen
     for(const map of [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ])
     {
-        await tap(`.offroad-panel .maps [data-map="${map}"]`)
+        await run((map) => game.world.headquarters.act(map), map)
         const { parts, names, on, picked } = await run(() =>
         {
             const ways = [ ...document.querySelectorAll('.atlas .way') ], stages = [ ...document.querySelectorAll('.offroad-panel .stages button') ]
@@ -121,6 +120,8 @@ export const atlas = async (isPhone) =>
     const starts = await run(async () =>
     {
         const { trail } = game.world, was = trail.start
+        // Who was asked about the Driving Academy before. Somebody new gets that question here, see academy.mjs
+        trail.academy.store.isOffered = true
         let count = 0
         trail.start = () => { count++; return true }
         const button = document.querySelector('.offroad-panel [data-start]')

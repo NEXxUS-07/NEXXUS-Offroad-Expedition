@@ -1,3 +1,4 @@
+import { ENOUGH } from '../../data/rollover.js'
 import { GearMouse } from '../Inputs/GearMouse.js'
 import * as THREE from 'three/webgpu'
 import { KN } from './Recovery/Line.js'
@@ -83,13 +84,18 @@ export class Cockpit
 
     setPicker()
     {
-        const { dots, rear, front, stop } = this.ui
+        const { dots, rear, front, stop, step, take, turn } = this.ui
         this.dots = Array.from({ length: DOTS }, (_, i) =>
         {
             const dot = document.createElement('button')
             dot.setAttribute('aria-label', 'Hook on here')
             dot.hidden = true
-            dot.addEventListener('click', () => { this.hook(i) })
+            dot.addEventListener('click', ({ clientX, clientY }) =>
+            {
+                // Points that are close to each other lie on each other: the one whose middle is closest to the finger is meant
+                const far = (other) => { const { left, top, width, height } = other.getBoundingClientRect(); return Math.hypot(left + width / 2 - clientX, top + height / 2 - clientY) }
+                this.hook(clientX || clientY ? this.dots.reduce((best, other, k) => !other.hidden && far(other) < far(this.dots[best]) ? k : best, i) : i)
+            })
             dot.addEventListener('pointerenter', () => { this.at = i })
             dots.append(dot)
             return dot
@@ -97,6 +103,10 @@ export class Cockpit
         front.addEventListener('click', () => { this.setSide(false) })
         rear.addEventListener('click', () => { this.setSide(true) })
         stop.addEventListener('click', () => { stop.blur(); this.stop() })
+        // For the thumb: a point can lie behind a pedal
+        step.addEventListener('click', () => { step.blur(); this.next() })
+        turn.addEventListener('click', () => { turn.blur(); this.setSide(!this.isRear); turn.textContent = this.isRear ? 'Front' : 'Rear' })
+        take.addEventListener('click', () => { take.blur(); this.hook(this.at) })
         // Before the keys of the game: C is the camera otherwise, and G the garage
         addEventListener('keydown', (event) =>
         {
@@ -270,7 +280,7 @@ export class Cockpit
             return trail.warn('The winch is hot. Let it rest', 'gust')
         this.isPicking = true
         this.isRear = isRear
-        isRear && this.turnHead(true)
+        isRear && !kit.rollover.isOn && this.turnHead(true)
         this.moved = null
         this.element.classList.add('is-picking')
         document.documentElement.classList.add('is-picking-winch')
@@ -309,6 +319,9 @@ export class Cockpit
     // The camera looks where the rope goes
     turnHead(isBack)
     {
+        // Around a car that lies there the camera stands as its driver has turned it
+        if(this.kit.rollover.isOn)
+            return
         const { chase } = this.game.view, { look } = chase
         look.rest = isBack ? 4 : 0.6
         gsap.to(look, { yaw: isBack ? Math.PI * 0.94 : 0, pitch: 0, duration: chase.reduced ? 0 : 0.7, ease: 'power2.inOut', overwrite: true })
@@ -318,27 +331,33 @@ export class Cockpit
     look()
     {
         const { ui, trail } = this
-        const { position } = this.game.player, { forward } = this.game.physicalVehicle
-        if(this.moved && this.moved.distanceTo(position) < 1.5)
+        const { position } = this.game.player, { forward, upward } = this.game.physicalVehicle
+        // A car that lies there is turned over on the spot: then other points are the good ones
+        if(this.moved && this.moved.distanceTo(position) < 1.5 && this.turned.distanceTo(upward) < 0.25)
             return
         this.moved = (this.moved ?? new THREE.Vector3()).copy(position)
-        const side = this.isRear ? - 1 : 1, length = Math.hypot(forward.x, forward.z) || 1
+        this.turned = (this.turned ?? new THREE.Vector3()).copy(upward)
+        const isLying = this.kit.rollover.isOn, side = this.isRear ? - 1 : 1, length = Math.hypot(forward.x, forward.z) || 1
         const way = trail.run ? trail.getPlace(clamp(trail.metres + 9 * side, 0, trail.length)) : { x: position.x + forward.x * side, z: position.z + forward.z * side }
         const wayX = way.x - position.x, wayZ = way.z - position.z, wayLength = Math.hypot(wayX, wayZ) || 1
         const list = trail.getSpots(this.isRear).filter(({ x, z }) =>
         {
             const dx = x - position.x, dz = z - position.z
-            return (dx * forward.x + dz * forward.z) * side / length / (Math.hypot(dx, dz) || 1) > - 0.15
+            // A car on its side pulls across: whatever isn't behind the rollers
+            return isLying ? (dx * forward.x + dz * forward.z) * side / (Math.hypot(dx, dz) || 1) > - 0.35 : (dx * forward.x + dz * forward.z) * side / length / (Math.hypot(dx, dz) || 1) > - 0.15
         })
         for(const spot of list)
         {
             const dx = spot.x - position.x, dz = spot.z - position.z, away = Math.hypot(dx, dz) || 1
             spot.score = (dx * wayX + dz * wayZ) / away / wayLength * 12 + away * 0.3 + (spot.vehicle ? 3 : 0) - (spot.isGround ? 5 : 0) - (spot.isFar ? 100 : 0)
+            // What turns it over counts, then what holds best
+            if(isLying && spot.lever !== undefined)
+                spot.score = spot.lever * 20 - (spot.isGround ? 4 : 0) - (spot.isFar ? 100 : trail.winch.isOn || !trail.winch.isBlocked(spot, this.isRear) ? 0 : 40)
         }
         this.spots = list.sort((a, b) => b.score - a.score).slice(0, DOTS)
         this.at = 0
         this.count = this.spots.filter(({ isFar }) => !isFar).length
-        this.set('ask', this.count ? `Pick a tree, rock or car within ${trail.reach} m` : 'Nothing in reach. Drive a bit further')
+        this.set('ask', this.count ? isLying ? 'Pick a point on the side of the wheels' : `Pick a tree, rock or car within ${trail.reach} m` : 'Nothing in reach. Drive a bit further')
         ui.front.classList.toggle('is-on', !this.isRear)
         ui.rear.classList.toggle('is-on', this.isRear)
     }
@@ -383,8 +402,10 @@ export class Cockpit
         const isSeen = point.z < 1 && Math.abs(point.x) < 1 && Math.abs(point.y) < 1
         if(element.hidden === isSeen)
             element.hidden = !isSeen
+        // One at the edge is still whole
+        const lay = (part, size) => Math.min(size - 23, Math.max(23, part * size)).toFixed(1)
         if(isSeen)
-            element.style.transform = `translate(${((point.x + 1) / 2 * viewport.width).toFixed(1)}px,${((1 - point.y) / 2 * viewport.height).toFixed(1)}px)`
+            element.style.transform = `translate(${lay((point.x + 1) / 2, viewport.width)}px,${lay((1 - point.y) / 2, viewport.height)}px)`
     }
 
     updatePicker()
@@ -427,7 +448,7 @@ export class Cockpit
         const away = position.distanceTo(to)
         this.pin(tag, x, y + 1.1, z)
         tag.classList.toggle('is-far', !!spot.isFar)
-        this.set('tag', spot.isFar ? `${Math.max(0.1, away - trail.reach).toFixed(1)} m too far` : `${away.toFixed(1)} m`)
+        this.set('tag', spot.isFar ? `${Math.max(0.1, away - trail.reach).toFixed(1)} m too far` : `${away.toFixed(1)} m${spot.lever === undefined ? '' : spot.lever < ENOUGH ? ' · little leverage' : ' · turns it over'}`)
         if(spot.isFar)
             trail.rope.visible = false
         else

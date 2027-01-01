@@ -1,8 +1,8 @@
-import * as THREE from 'three/webgpu'
 import { color, vec2 } from 'three/tsl'
 import { uniform } from './utilities/uniform.js'
 import { Game } from './Game.js'
 import gsap from 'gsap'
+import { personal } from './Personal.js'
 
 export class Reveal
 {
@@ -112,80 +112,29 @@ export class Reveal
                     }
                 )
 
-                if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+                if(!personal.isCalm)
                     gsap.to(this.game.view, { drift: 1, duration: 3, ease: 'power1.inOut' })
-                if(!this.game.respawns.isReturning)
-                    this.game.domElement.querySelector('.js-start-title').classList.add('is-visible')
-
-                // Intro loader => Show label and sound button
-                this.game.world.intro.setText()
-                this.game.world.intro.setSoundButton()
-                this.game.ticker.wait(1, () =>
-                {
-                    this.game.world.intro.showLabel()
-                })
-
                 // Cherry trees
                 if(this.game.world.cherryTrees)
                     this.game.world.cherryTrees.leaves.seeThroughMultiplier = 0.5
 
-                // Click
-                if(isQuick)
-                {
-                    this.updateStep(1)
-                }
-                else
-                {
-                    // Next function
-                    const next = this.skip = () =>
-                    {
-                        this.skip = null
-                        this.updateStep(1)
-                        this.game.inputs.events.off('introStart', inputCallback)
-                        this.game.rayCursor.removeIntersect(intersect)
-                    }
-
-                    // Input callback
-                    const inputCallback = () =>
-                    {
-                        next()
-                    }
-
-                    // Intsect
-                    const position = this.position.clone()
-                    position.y = 0
-                    
-                    const intersect = this.game.rayCursor.addIntersect({
-                        active: true,
-                        shape: new THREE.Sphere(position, 3.5),
-                        onClick: next,
-                        onEnter: () =>
-                        {
-                            gsap.to(this, { intensityMultiplier: 1.22, duration: 0.2, overwrite: true })
-                        },
-                        onLeave: () =>
-                        {
-                            gsap.to(this, { intensityMultiplier: 1, duration: 0.2, overwrite: true })
-                        }
-                    })
-                    
-                    // Inputs (for gamepad and keyboard)
-                    this.game.inputs.addActions([
-                        { name: 'introStart', categories: [ 'intro' ], keys: [ 'Gamepad.cross', 'Keyboard.Enter', 'Keyboard.ArrowUp', 'Keyboard.ArrowDown', 'Keyboard.KeyW', 'Keyboard.KeyD' ] },
-                    ])
-
-            // { name: 'forward',               categories: [ 'wandering', 'racing', 'cinematic' ], keys: [ 'Keyboard.ArrowUp', 'Keyboard.KeyW', 'Gamepad.up', 'Gamepad.r2' ] },
-            // { name: 'right',                 categories: [ 'wandering', 'racing', 'cinematic' ], keys: [ 'Keyboard.ArrowRight', 'Keyboard.KeyD', 'Gamepad.right' ] },
-                    this.game.inputs.events.on('introStart', inputCallback)
-                    this.game.tour.showIntro(next)
-                }
+                this.updateStep(1)
             })
         }
         else if(step === 1)
         {
-            // Audio
-            this.game.audio.init()
-            this.sound.play()
+            // Audio: a page may only play after a press, and what would come late stays silent
+            const { userActivation } = navigator
+            if(!userActivation || userActivation.hasBeenActive)
+            {
+                this.game.audio.init()
+                this.sound.play()
+            }
+            else
+            {
+                const types = [ 'pointerup', 'keydown' ], begin = () => { types.forEach(type => { removeEventListener(type, begin, true) }); this.game.audio.init() }
+                types.forEach(type => { addEventListener(type, begin, true) })
+            }
 
             // Reveal
             gsap.to(
@@ -202,15 +151,9 @@ export class Reveal
                 }
             )
 
-            this.game.tour.leaveIntro()
-            isQuick || this.game.welcome?.film() || this.game.view.flight.start()
             gsap.to(this.game.view, { drift: 0, duration: 1.4 / speedMultiplier, ease: 'power2.inOut', overwrite: true })
-            const title = this.game.domElement.querySelector('.js-start-title')
-            title.classList.add('is-leaving')
-            setTimeout(() => { title.remove() }, 1200)
-
-            // Intro loader => Hide label
-            this.game.world.intro.hideLabel()
+            // It stays where the main menu comes
+            this.game.welcome?.willMeet || this.game.welcome?.poster.hide(isQuick)
 
             // Inputs
             this.game.inputs.filters.clear()
@@ -227,7 +170,7 @@ export class Reveal
                     baseRatio: 0,
                     // smoothedRatio: 0,
                     ease: 'power2.inOut',
-                    duration: 3.2 / speedMultiplier,
+                    duration: 1.6 / speedMultiplier,
                     overwrite: true,
                     onComplete: () =>
                     {
@@ -264,7 +207,6 @@ export class Reveal
             this.game.server.start()
 
             this.game.menu.preopen()
-            this.game.tour.startAfterIntro()
 
             this.game.ticker.events.off('tick', this.update)
         }

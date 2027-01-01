@@ -3,6 +3,7 @@ import { attribute, cameraPosition, Fn, float, If, mix, positionLocal, positionW
 import { Game } from '../Game.js'
 import { getRiverMaterial } from '../World/River.js'
 import { cover, dim, getMist, tone } from './japanPaint.js'
+import { personal } from '../Personal.js'
 
 /**
  * The river of Japan is that of World/River.js. What falls is painted over it: long strands of white, pale blue and blue, torn at their
@@ -38,7 +39,7 @@ export const buildLeaves = (count) =>
     geometry.setAttribute('position', plane.attributes.position)
     geometry.setAttribute('uv', plane.attributes.uv)
     geometry.setAttribute('own', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, (_, i) => Math.abs(Math.sin(i * 127.1 + 3.7) * 43758.5453) % 1), 4))
-    geometry.instanceCount = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : count
+    geometry.instanceCount = personal.isCalm ? 0 : count
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), own = attribute('own', 'vec4'), box = vec3(26, 11, 26), turn = own.w.mul(6.28).add(time.mul(own.x.add(0.8))), light = varying(turn.sin().mul(0.25).add(0.85))
     const sway = vec3(time.mul(own.z.add(0.7)).add(own.x.mul(20)).sin(), 0, time.mul(own.x.add(0.6)).add(own.y.mul(20)).cos()).mul(0.5)
     // The box goes with the eye, the leaves in it stay where they are in the world

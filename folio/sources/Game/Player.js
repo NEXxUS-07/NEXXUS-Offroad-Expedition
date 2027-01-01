@@ -1,3 +1,4 @@
+import { Saves } from './Saves.js'
 import { Engine } from './Engine.js'
 import { Game } from './Game.js'
 import gsap from 'gsap'
@@ -361,14 +362,9 @@ export class Player
                 if(this.state !== Player.STATE_DEFAULT)
                     return
 
-                // A friend with a rope is near: that one's turn first, see Recovery/Convoy.js
-                const { convoy, physicalVehicle: vehicle } = this.game
-                if(vehicle.upsideDown.active && vehicle.isTruck && convoy?.isHelped(this.game.world.trail.run?.over ?? Infinity))
-                    return waitAndTest()
-
-                // In an attempt nobody turns it over but a winch
-                if(vehicle.upsideDown.active && this.game.world.trail?.extreme?.isStrict)
-                    return waitAndTest()
+                // A car lies there until its own winch or a friend turns it over, see World/Recovery/Rollover.js. Only a rider picks up a bike
+                if(this.game.physicalVehicle.isTruck)
+                    return
 
                 // Still upside down => Flip back
                 if(this.game.physicalVehicle.upsideDown.active)
@@ -468,10 +464,10 @@ export class Player
 
         setInterval(() =>
         {
-            localStorage.setItem('timePlayed', this.timePlayed.all)
+            Saves.keep('timePlayed', this.timePlayed.all)
             // Not while riding every metre: writing makes the browser wait
             if(this.distanceDriven)
-                localStorage.setItem('distanceDriven', this.distanceDriven.floored)
+                Saves.keep('distanceDriven', this.distanceDriven.floored)
         }, 2000)
     }
 
@@ -605,7 +601,7 @@ export class Player
 
         // Gamepad joystick
         if(this.steering === 0 && this.game.inputs.gamepad.joysticks.left.active)
-            this.steering = - this.game.inputs.gamepad.joysticks.left.safeX
+            this.steering = - Math.max(- 1, Math.min(1, this.game.inputs.gamepad.joysticks.left.safeX * this.game.controls.sensitivity))
 
         /**
          * Nipple

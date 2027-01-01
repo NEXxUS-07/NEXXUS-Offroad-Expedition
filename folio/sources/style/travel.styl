@@ -81,47 +81,6 @@
         font-size 12px
         font-weight 600
 
-// Nothing of the game is drawn behind the questions: the place that was chosen instead
-.wall-panel.offroad-panel
-    background linear-gradient(#181818b3, #181818d9), var(--place) center / cover #181818
-
-    .where
-        display grid
-        grid-template-columns repeat(3, 1fr)
-        gap 6px
-
-        button
-            min-height 38px
-            padding 0 8px
-            font-size 14px
-            font-weight 800
-
-    .plan
-        margin 0
-        color #ffceca
-        font-size 13px
-        font-weight 700
-
-    &:not(.is-in-room) .where,
-    &:not(.is-in-room) .plan,
-    &.is-waiting .where
-        display none
-
-    .room
-        flex-wrap wrap
-        padding-right 44px
-
-    @media (max-height: 470px)
-        .lobby
-            gap 6px
-
-        .room .qr
-            width 64px
-            height 64px
-
-        .people li
-            min-height 34px
-
 // Asked over any panel
 .party:has(.invite)
     z-index 16

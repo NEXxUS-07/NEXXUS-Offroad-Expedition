@@ -42,7 +42,8 @@
 .ride-buttons
     display none
     position absolute
-    right calc(78px + env(safe-area-inset-right))
+    right calc(12px + 66px * var(--touch, 1) + env(safe-area-inset-right))
+    transform scale(var(--touch, 1))
     bottom calc(max(120px, 20vh) + 70px + env(safe-area-inset-bottom))
     width 0
     height 0
@@ -58,11 +59,7 @@
         display none
 
     @media (max-height: 500px)
-        bottom calc(76px + env(safe-area-inset-bottom))
-
-    // Small phones
-    @media (max-height: 350px), (max-width: 380px)
-        transform scale(0.8)
+        bottom calc(10px + 66px * var(--touch, 1) + env(safe-area-inset-bottom))
 
     // Dark and red discs with a thin line inside, like the panels
     button

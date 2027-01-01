@@ -26,7 +26,7 @@ export const again = async () =>
     // An expedition begins at its stage and goes on to the end of the trail
     assert.ok(left.from > 0 && left.to === left.whole, JSON.stringify(left))
     await come(kit)
-    await until(page, 'welcome back', isShown, 'Welcome back')
+    await until(page, 'welcome back', () => document.querySelector('.info-card.is-visible')?.dataset.kind === 'saved')
     await page.waitForTimeout(320)
     await page.locator('.info-card .acts button', { hasText: 'Continue' }).first().click()
     await until(page, 'continued', () => game.world.trail.run?.state === 'running')
@@ -98,7 +98,11 @@ export const invited = async () =>
 export const look = async () =>
 {
     const kit = await open({ hash: '' }), { run, problems } = kit
+    // Started while the main menu covers everything and the game rests behind it, as a room does it: the menu has to go by itself
+    await kit.page.waitForFunction(() => document.querySelector('.info-card.is-visible.is-menu') && game.worlds.isCovered)
+    await kit.images(30)
     await kit.trail('japan', { stage: 6, seed: 7 })
+    assert.deepEqual(await run(() => [ game.welcome.card.isOpen, game.worlds.isCovered ]), [ false, false ], 'The menu is gone')
     const state = () => run(() =>
     {
         const land = game.worlds.getLand('japan'), { landmarks } = game.world

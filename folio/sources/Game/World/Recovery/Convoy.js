@@ -344,7 +344,12 @@ export class Convoy
                 name === 'offer' ? this.answer(false) : this[name] = null
         this.stuck = Math.abs(trail.box?.raw ?? player.accelerating) > 0.4 && kit.isRunning && !vehicle.handbrake && vehicle.xzSpeed < 0.35 ? this.stuck + delta : 0
         if(!party)
+        {
+            // Nobody to tell: kept, it grew by ninety marks a second for as long as somebody drove alone
+            vehicle.car.pressed.clear()
+            vehicle.car.soil.changed.clear()
             return
+        }
         this.time += delta
         this.sent -= delta
         if(this.sent < 0)

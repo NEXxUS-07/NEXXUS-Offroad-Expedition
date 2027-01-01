@@ -98,9 +98,9 @@ export class Draws
     {
         const { filled, calls, drawn, skipped, rested, covered } = this, counts = { calls, drawn, skipped, rested, covered }
         if(!filled)
-            return { ...counts, fps: 0, seconds: 0, p50: 0, p95: 0, p99: 0, slowest: 0, worst: 0, over33: 0, over50: 0, over100: 0, missed: 0 }
-        const list = this.gaps.slice(0, filled).sort(), at = (part) => list[Math.min(filled - 1, Math.floor(filled * part))], slow = Math.max(1, Math.ceil(filled / 100))
-        let sum = 0, tail = 0, missed = 0
+            return { ...counts, fps: 0, seconds: 0, p50: 0, p95: 0, p99: 0, slowest: 0, rarest: 0, worst: 0, over33: 0, over50: 0, over100: 0, missed: 0 }
+        const list = this.gaps.slice(0, filled).sort(), at = (part) => list[Math.min(filled - 1, Math.floor(filled * part))], slow = Math.max(1, Math.ceil(filled / 100)), rare = Math.max(1, Math.ceil(filled / 1000))
+        let sum = 0, tail = 0, end = 0, missed = 0
         const over = [ 0, 0, 0 ]
         for(let i = 0; i < filled; i++)
         {
@@ -108,6 +108,8 @@ export class Draws
             sum += gap
             if(i >= filled - slow)
                 tail += gap
+            if(i >= filled - rare)
+                end += gap
             // One of 33.4 ms is an even 30, not a slow one
             gap > 34 && over[0]++
             gap > 50.5 && over[1]++
@@ -115,6 +117,6 @@ export class Draws
             if(gap > wanted * 1.5)
                 missed += Math.round(gap / wanted) - 1
         }
-        return { ...counts, fps: filled * 1000 / sum, seconds: sum / 1000, p50: at(0.5), p95: at(0.95), p99: at(0.99), slowest: tail / slow, worst: list[filled - 1], over33: over[0], over50: over[1], over100: over[2], missed }
+        return { ...counts, fps: filled * 1000 / sum, seconds: sum / 1000, p50: at(0.5), p95: at(0.95), p99: at(0.99), slowest: tail / slow, rarest: end / rare, worst: list[filled - 1], over33: over[0], over50: over[1], over100: over[2], missed }
     }
 }

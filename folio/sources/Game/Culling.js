@@ -105,6 +105,20 @@ export class Culling
         }
     }
 
+    // For the page behind F3
+    getNumbers()
+    {
+        const numbers = { groups: this.items.size, groupsShown: 0, things: 0, thingsShown: 0, behind: this.horizon?.behind ?? 0 }
+        for(const { count, meshes, isAway } of this.items)
+        {
+            const isShown = !isAway && meshes.some(({ mesh }) => mesh.visible)
+            numbers.things += count
+            numbers.groupsShown += isShown
+            numbers.thingsShown += isShown ? meshes[0].mesh.count : 0
+        }
+        return numbers
+    }
+
     // Places and sizes side by side: thousands are looked at for each image, and most of them are too far away
     setPlaces(item)
     {

@@ -40,7 +40,8 @@ export const setLimbs = (geometry, x, z = 9) =>
     for(let i = 0; i < count; i++)
     {
         parent[i] = i
-        const key = `${Math.round(position.getX(i) * 1000)},${Math.round(position.getY(i) * 1000)},${Math.round(position.getZ(i) * 1000)}`, first = places.get(key)
+// Millimetres, up to eight metres each way, as one number: a text for each point took most of the time
+        const key = ((Math.round(position.getX(i) * 1000) + 8192) * 16384 + Math.round(position.getY(i) * 1000) + 8192) * 16384 + Math.round(position.getZ(i) * 1000) + 8192, first = places.get(key)
         first === undefined ? places.set(key, i) : join(i, first)
     }
     for(let i = 0; i < index.count; i += 3)
@@ -52,8 +53,9 @@ export const setLimbs = (geometry, x, z = 9) =>
     for(let i = 0; i < count; i++)
     {
         const id = find(i), box = boxes.get(id) ?? boxes.set(id, [ 9, 9, 9, - 9, - 9, - 9 ]).get(id)
-        for(const [ k, v ] of [ position.getX(i), position.getY(i), position.getZ(i) ].entries())
+        for(let k = 0; k < 3; k++)
         {
+            const v = position.getComponent(i, k)
             box[k] = Math.min(box[k], v)
             box[k + 3] = Math.max(box[k + 3], v)
         }

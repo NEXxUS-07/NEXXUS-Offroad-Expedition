@@ -3,6 +3,7 @@ import { Game } from './Game.js'
 import { Events } from './Events.js'
 import { Player } from './Player.js'
 import { clamp } from './utilities/maths.js'
+import { personal } from './Personal.js'
 
 const STORAGE_KEY = 'ride-stunts'
 const TRICKS = {
@@ -146,7 +147,7 @@ export class Stunts
             return
         }
         flight.isSlow = true
-        this.isCalm ??= matchMedia('(prefers-reduced-motion: reduce)').matches
+        this.isCalm ??= personal.isCalm
         if(this.isCalm || !this.isUsable || view.chase.isRacing || game.worlds.current || game.party?.isOn || game.plane.isActive || game.world.arena?.mode || game.daily?.run || this.getFlightLeft().height < 5.5)
             return
         time.bulletTime.activate(0.7)

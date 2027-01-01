@@ -1,6 +1,7 @@
 import { sortTimes, UNIT } from '../../data/clock.js'
 import { getEntry, isOnStrait, JAPAN } from '../../data/lands.js'
 import { getAcross, getHeldBack } from './edge.js'
+import { TrailAssist } from './TrailAssist.js'
 import { Points } from './Recovery/Points.js'
 import { getRefusal } from '../../data/screen.js'
 import { getThickness, makeRope, RopeView } from './Recovery/RopeView.js'
@@ -20,6 +21,7 @@ import { SummitStation } from './SummitStation.js'
 import peakDetail from '../../data/peakDetail.json'
 import peakData from '../../data/trail.json'
 import { WHEELS } from '../../data/damage.js'
+import { getBlow, getClosing, getShare, getZone, OVER, ZONES } from '../../data/rollover.js'
 import { DamageBadge } from './DamageBadge.js'
 import { getExtras, withExtras } from './Obstacles.js'
 import { getPlaces, isCleared } from './Landmarks.js'
@@ -48,6 +50,8 @@ import { Pedals } from './Pedals.js'
 import { Slope } from './Slope.js'
 import { Leave } from './Leave.js'
 import { Lesson } from './Lesson.js'
+import { Academy } from './Academy.js'
+import { Help } from './Help.js'
 import { Practice } from './Practice.js'
 import { addTest, findTest, getScore, getTests, getTowed } from '../../data/skill.js'
 import { RUN_OUT, RUN_UP } from '../../data/practice.js'
@@ -86,6 +90,7 @@ const WEAR = { steer: [ [ 0.3, 'Steering bent: it pulls to one side' ], [ 0.65, 
 const ROUGH = { axle: 0.75, steer: 0.25 }, HIT = { steer: 0.5, engine: 0.3, axle: 0.2 }
 const SAME = 0.35                       // Seconds in which the springs and the body tell of the same blow
 const REACH = 22                        // Metres of rope
+const STRAPS = [ 3, 1.8 ]               // Metres above the ground, where a strap goes around a post or a wall: thrown over, else by hand
 const { low: LOW, high: HIGH } = PSI      // Tyre pressure
 const DIRECTIONS = [ 'E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE' ]
 const LOCKS = [ 'Open differentials', 'Centre lock', 'Centre and rear lock', 'All locked. It turns wider' ]
@@ -148,12 +153,13 @@ export class Trail
         this.records.clock ?? sortTimes(this.records, Object.keys(MAPS), null)
 
         // Help while driving a car, picked in the options: the brake that holds it on a slope, and leaning against a roll
-        this.assists = { hold: true, roll: true }
+        // "guide" draws where the tyres go, and is only there for who asks for it
+        this.assists = { hold: true, guide: false }
         try
         {
             const saved = JSON.parse(localStorage.getItem(ASSISTS_KEY)) ?? {}
             for(const name in this.assists)
-                this.assists[name] = saved[name] !== false
+                this.assists[name] = typeof saved[name] === 'boolean' ? saved[name] : this.assists[name]
         }
         catch(error) {}
 
@@ -171,6 +177,7 @@ export class Trail
         this.kit = new CarKit(this)
         this.gates = new TrailGates(this)
         this.aids = new Points(this)
+        this.assist = new TrailAssist(this)
         this.extreme = new Extreme(this)
         this.home = new Homecoming(this)
         this.hazards = new Hazards(this)
@@ -185,6 +192,8 @@ export class Trail
         this.entrance = new Entrance()
         this.travel = new Travel(this.game)
         this.lesson = new Lesson(this)
+        this.academy = new Academy(this)
+        this.help = new Help(this)
         this.practice = new Practice(this)
         this.setInputs()
         // Before the bike moves, then after it has moved
@@ -770,7 +779,7 @@ export class Trail
         const metres = this.metres + (hub.x - position.x) * along.x + (hub.z - position.z) * along.z
         const part = isOn ? this.getPart(metres) : null
         // A ford has dry banks: only a wheel in the water stands on the bed of the river
-        const isIn = wheel.wet > 0.02, line = run ? this.extreme.course ? this.extreme.getLine(metres) : this.aids.getLine(metres, wheel.hub) : null, own = (run && this.extreme.course ? this.extreme.getKind(metres, wheel.hub) : null) ?? (line ? line.kind : null), name = own ?? (part ? KINDS[part[0]] : isOn && this.map.isRound && metres > this.length * 0.94 ? 'snow' : this.map.ground ?? 'dirt'), kind = name === 'water' && !isIn ? 'gravel' : name
+        const isIn = wheel.wet > 0.02, line = run ? this.extreme.course ? this.extreme.getLine(metres, wheel.hub) : this.aids.getLine(metres, wheel.hub) : null, own = (run && this.extreme.course ? this.extreme.getKind(metres, wheel.hub) : null) ?? (line ? line.kind : null), name = own ?? (part ? KINDS[part[0]] : isOn && this.map.isRound && metres > this.length * 0.94 ? 'snow' : this.map.ground ?? 'dirt'), kind = name === 'water' && !isIn ? 'gravel' : name
         const surface = GROUNDS[kind], match = 1 - Math.min(1, Math.abs(this.psi - surface.psi) / 13)
         const wet = 1 - rain * (surface.deep ? 0.12 : 0.06)
         // Mud fills the tread and is thrown out again by a wheel that turns fast. After a ford the rubber is wet for some seconds
@@ -875,7 +884,7 @@ export class Trail
             hold: isPulled ? 0 : box.grasp,
             // At the end of its turns the engine pushes no more, but it still holds back
             isDriven: box.isCoupled && !(isIdle && (isPulled || isLet)) && !vehicle.handbrake,
-            helpsRoll: assists.roll, most: box.most, goal: box.goal, gain: box.gain, engineBrake: box.back, band: this.isLow ? 0.9 : 1.3, ease: this.isLow ? 9 : run ? 6 : 3
+            most: box.most, goal: box.goal, gain: box.gain, engineBrake: box.back, band: this.isLow ? 0.9 : 1.3, ease: this.isLow ? 9 : run ? 6 : 3
         })
         box.settle(delta, vehicle.xzSpeed * 2)
         train && this.feelHeat(train)
@@ -1125,22 +1134,22 @@ export class Trail
         const next = this.getPlace(Math.min(this.length, this.metres + 9))
         const wayX = next.x - position.x, wayZ = next.z - position.z, wayLength = Math.hypot(wayX, wayZ) || 1
         let best = null, most = 5
-        const test = (x, y, z, isFriend, vehicle) =>
+        const test = (x, y, z, isFriend, vehicle, isPost) =>
         {
             const dx = x - position.x, dz = z - position.z, away = Math.hypot(dx, dz)
             if(away > REACH || away < 5 || Math.abs(y - position.y) > 6)
                 return
             const ahead = (dx * forward.x + dz * forward.z) / away
-            const score = ahead * (isFriend ? 40 : 10) + away * 0.5
+            const score = ahead * (isFriend ? 40 : 10) + away * 0.5 + (isPost && away < 16 ? 8 : 0)
             if(ahead > 0.55 && (dx * wayX + dz * wayZ) / away / wayLength > 0.72 && score > most)
             {
                 most = score
                 best = { x, y, z, isFriend, ...vehicle && { vehicle } }
             }
         }
-        for(const [ metres, x, z ] of this.anchors)
+        for(const [ metres, x, z, isPost ] of this.anchors)
             if(metres > this.metres + 3 && metres < this.metres + 34)
-                test(x, this.game.terrain.getHeight(x, z) + 1.2, z, false)
+                test(x, this.game.terrain.getHeight(x, z) + 1.2, z, false, undefined, isPost)
         for(const { position: place } of this.getVehicles())
             test(place.x, place.y + 0.6, place.z, true)
         for(const { tip, isOpen } of this.extreme.fallen)
@@ -1158,11 +1167,18 @@ export class Trail
     // Everything to hook on to around the car, for the dots of the cockpit
     getSpots(isRear = false)
     {
+        const isLying = this.game.physicalVehicle.upward.y < OVER
         const { player, physicalVehicle: vehicle, terrain } = this.game
         const { position } = player, { forward } = vehicle, list = []
         const add = (spot) =>
         {
             const away = Math.hypot(spot.x - position.x, spot.y - position.y, spot.z - position.z)
+            if(isLying && !spot.vehicle)
+            {
+                // There and back again
+                const { lever, point } = this.winch.getSling(spot, isRear), long = this.winch.place().distanceTo(spot) + point.distanceTo(spot)
+                return away > 2.6 && long < REACH * 1.6 && !list.some(({ x, z }) => Math.hypot(x - spot.x, z - spot.z) < 1.2) && list.push({ ...spot, away, lever, isFar: long > REACH })
+            }
             if(away > 4 && away < REACH + 8 && !list.some(({ x, z }) => Math.hypot(x - spot.x, z - spot.z) < 1.2))
                 list.push({ ...spot, away, isFar: away > REACH })
         }
@@ -1174,6 +1190,32 @@ export class Trail
             add({ x: vehicle.position.x, y: vehicle.position.y + 0.6, z: vehicle.position.z, vehicle })
         for(const { tip, isOpen } of this.extreme.fallen)
             isOpen || add({ x: tip.position.x, y: tip.position.y, z: tip.position.z, vehicle: tip })
+        // A stake in the ground to both sides of it, nearer and further away
+        if(isLying)
+        {
+            const { sideward, upward } = vehicle, x = Math.abs(upward.x) + Math.abs(upward.z) > 0.5 ? upward.x : sideward.x, z = x === upward.x ? upward.z : sideward.z, length = Math.hypot(x, z) || 1
+            // What stands there comes first. The higher the strap, the more it lifts: on paving a line to the ground only drags the car along
+            const middle = Math.atan2(z, x), ground = terrain.getHeight(position.x, position.z)
+            for(const turn of [ 0, Math.PI, 0.4, - 0.4, Math.PI + 0.4, Math.PI - 0.4 ])
+            {
+                const way = { x: Math.cos(middle + turn), y: 0, z: Math.sin(middle + turn) }
+                for(const high of STRAPS)
+                {
+                    const spot = this.getSurface({ x: position.x + way.x * 2.5, y: ground + high, z: position.z + way.z * 2.5 }, way, 3)
+                    if(!spot || spot.isGround || spot.y - terrain.getHeight(spot.x, spot.z) > high + 1)
+                        continue
+                    add({ ...spot, y: spot.y + 0.35 })
+                    break
+                }
+            }
+            for(const side of [ - 1, 1 ])
+                for(const far of [ 6, 8.5 ])
+                {
+                    const at = { x: position.x + x / length * side * far, z: position.z + z / length * side * far }, y = terrain.getHeight(at.x, at.z)
+                    Math.abs(y - position.y) < 4.5 && add({ ...at, y: y + 0.15, isGround: true })
+                }
+            return list
+        }
         // Walls, logs and the slope itself
         const start = Math.atan2(forward.z, forward.x) + (isRear ? Math.PI : 0)
         for(let i = - 2; i <= 2; i++)
@@ -1188,7 +1230,7 @@ export class Trail
     }
 
     // The ground ahead of the car, or what the finger points at: rocks, logs, trees, walls, the slope itself
-    getSurface(origin = null, way = null)
+    getSurface(origin = null, way = null, least = 5)
     {
         const { RAPIER, physics, terrain, player, physicalVehicle: vehicle } = this.game
         const { x, y, z } = player.position
@@ -1216,7 +1258,7 @@ export class Trail
         const away = Math.hypot(place.x - x, place.y - y, place.z - z)
         if(!isGround)
             isGround = Math.abs(place.y - terrain.getHeight(place.x, place.z)) < 0.35
-        return far < 70 && away > 5 && away < REACH ? { ...place, isGround } : null
+        return far < 70 && away > least && away < REACH ? { ...place, isGround } : null
     }
 
     pull(place = null, isRear = false)
@@ -1417,6 +1459,56 @@ export class Trail
         return Math.max(this.velocity.length(), Math.hypot(x, y, z))
     }
 
+    /**
+     * Where the body met something in the last moment, with what speed at that very place, the turning of the car included, and how much of
+     * the car stood behind it. Only asked for when something changed: a car that rolls along or lies still costs nothing here
+     */
+    getContact(change)
+    {
+        const { physicalVehicle: vehicle, physics: { world } } = this.game, { body, colliders } = vehicle.chassis.physical, now = body.angvel()
+        const { velocity } = this, spin = this.spin ??= new THREE.Vector3(), was = (this.wasSpin ??= new THREE.Vector3()).copy(spin)
+        spin.set(now.x, now.y, now.z)
+        if(change + was.distanceTo(spin) * UNIT * 1.5 < 1 || colliders === undefined)
+            return null
+        const middle = body.worldCom(), mass = body.mass(), arm = this.contactArm ??= new THREE.Vector3(), normal = this.contactNormal ??= new THREE.Vector3(), turn = this.contactTurn ??= new THREE.Quaternion()
+        let best = null, inverse = null
+        for(const collider of vehicle.car.isTipped && vehicle.car.sides ? [ ...colliders, ...vehicle.car.sides ] : colliders)
+            world.contactPairsWith(collider, (other) =>
+            {
+                other.isSensor() || world.contactPair(collider, other, (manifold, isFlipped) =>
+                {
+                    // From what it met into the car
+                    const n = manifold.normal(), side = isFlipped ? 1 : - 1
+                    normal.set(n.x * side, n.y * side, n.z * side)
+                    for(let i = 0; i < manifold.numContacts(); i++)
+                    {
+                        const place = isFlipped ? manifold.localContactPoint2(i) : manifold.localContactPoint1(i)
+                        if(!place || manifold.contactDist(i) > 0.03)
+                            continue
+                        arm.set(place.x, place.y, place.z).applyQuaternion(turn.copy(collider.rotation()))
+                        const at = collider.translation()
+                        arm.set(arm.x + at.x - middle.x, arm.y + at.y - middle.y, arm.z + at.z - middle.z)
+                        const own = other.parent()?.isDynamic() ? other.parent().linvel() : null
+                        const speed = getClosing(own ? { x: velocity.x - own.x, y: velocity.y - own.y, z: velocity.z - own.z } : velocity, was, arm, normal) * UNIT
+                        if(speed <= 1)
+                            continue
+                        inverse ??= body.effectiveWorldInvInertia()
+                        // What it met may give way itself
+                        const share = getShare(mass, inverse, arm, normal), rest = own ? other.parent().mass() / (other.parent().mass() + mass * share) : 1
+                        // On its wheels: what the car loses. Going over, a corner takes it all: the speed at which the whole car would bring the same energy
+                        const hard = speed * (vehicle.car.isTipped ? Math.sqrt(share * rest) : share * rest)
+                        if(!best || hard > best.change)
+                        {
+                            const back = turn.copy(vehicle.quaternion).invert(), local = arm.clone().applyQuaternion(back), body = vehicle.position
+                            local.add(new THREE.Vector3(middle.x - body.x, middle.y - body.y, middle.z - body.z).applyQuaternion(back))
+                            best = { change: hard, speed, blow: getBlow(hard, speed), normal: normal.clone(), zone: getZone(local, normal.clone().applyQuaternion(back)) }
+                        }
+                    }
+                })
+            })
+        return best
+    }
+
     // What the last moment did to the frame
     checkHits(delta)
     {
@@ -1428,19 +1520,24 @@ export class Trail
         // Where it came from, and how fast the car went that way before: only that speed does harm. To lean on a rock costs nothing
         const way = (this.blow ??= new THREE.Vector3()).set(velocity.x - x, velocity.y - y, velocity.z - z).normalize()
         const speed = way.dot(velocity) * UNIT, touch = run.touch
+        const met = this.getContact(change)
         velocity.set(x, y, z)
         run.calm = Math.max(0, run.calm - delta)
         // The same stone again only after the car has left it
         if(touch && (touch.at.distanceTo(player.position) > 1.6 || touch.at.clone().sub(player.position).dot(touch.way) > 0.35))
             run.touch = null
-        if(run.calm === 0 && change > 2.1 && speed > 1 && !run.touch && this.hazards.rest <= 0 && !this.isSameBlow('spring'))
+        // The whole car stopped, or a corner of it met something while it turned. One blow, whichever is the worse
+        const blow = Math.max(getBlow(change, speed), met ? getBlow(met.change, met.speed) : 0)
+        met && blow > 0 && met.blow > getBlow(change, speed) && way.copy(met.normal).negate()
+        if(run.calm === 0 && blow > 0 && (!run.touch || met && run.touch.zone && run.touch.zone !== met.zone) && this.hazards.rest <= 0 && !this.isSameBlow('spring'))
         {
             run.blow = { from: 'body', time: this.game.ticker.elapsed }
             run.calm = 0.5
-            run.touch = { at: player.position.clone(), way: way.clone() }
+            run.touch = { at: player.position.clone(), way: way.clone(), zone: met?.zone ?? null }
             const { items } = vehicle.car, corner = items.reduce((best, wheel, i) => (wheel.hub.x - vehicle.position.x) * way.x + (wheel.hub.z - vehicle.position.z) * way.z > (items[best].hub.x - vehicle.position.x) * way.x + (items[best].hub.z - vehicle.position.z) * way.z ? i : best, 0)
-            const blow = Math.min(0.22, (Math.min(change, speed + 1) - 1.7) * 0.04)
-            this.hurt(blow, `Hard hit, ${WHEELS[corner]}`, HIT, corner)
+            const zone = met && ZONES[met.zone], isWheels = !zone || vehicle.upward.y > 0.7 && met.zone !== 'roof'
+            run.met = { zone: met?.zone ?? null, change: met?.change ?? change, speed: met?.speed ?? speed, blow }
+            this.hurt(blow, isWheels ? `Hard hit, ${WHEELS[corner]}` : zone.text, zone?.into ?? HIT, corner)
             this.truck.hit(way, Math.min(1, blow * run.settings.hurt * 5))
             haptics?.play('crash', Math.min(1, change / 6))
             world.effects.burst('spark', { x: player.position.x + vehicle.forward.x, y: player.position.y - 0.6, z: player.position.z + vehicle.forward.z }, 8, 4, 3)
@@ -1454,7 +1551,10 @@ export class Trail
             world.effects.burst('smoke', { x: player.position.x + forward.x * 1.9, y: player.position.y + 0.5, z: player.position.z + forward.z * 1.9 }, 2, 0.8, 1.1, 0.5)
         }
         // On the roof or on the side
-        run.over = vehicle.upward.y < 0.35 ? run.over + delta : 0
+        run.over = vehicle.upward.y < OVER ? run.over + delta : 0
+        // It stands on its head: the engine dies. The winch turns with what the battery has
+        if(run.over > 2.6 && this.kit.isRunning)
+            this.kit.stall()
         const isDry = this.fuel <= 0 && vehicle.xzSpeed < 0.3
         run.dry = isDry ? run.dry + delta : 0
         if(player.state !== Player.STATE_DEFAULT || this.isTowing)
@@ -1464,19 +1564,17 @@ export class Trail
         else if(this.extreme.isStrict)
         {
             // Nobody comes: as long as there is something to try, the attempt goes on
-            if(run.over > PATIENCE.over && !this.waitsFor(run.over, 'On the roof. Friends can pull you over (O)'))
-                this.tow('Rolled over!')
-            else if(run.over > 2.6)
-                this.waitsFor(0, 'On the roof: hook the winch to something beside you, or ask a friend', true)
-            else if(run.dry > PATIENCE.dry && !(run.cans > 0) && !(run.pour > 0) && !this.waitsFor(run.dry, 'Tank empty. Ask a friend for a can (O)'))
+            if(run.dry > PATIENCE.dry && !(run.cans > 0) && !(run.pour > 0) && !this.waitsFor(run.dry, 'Tank empty. Ask a friend for a can (O)'))
                 this.tow('Out of fuel!')
             else if(run.dry > 2.5)
                 this.waitsFor(0, run.cans > 0 ? 'Tank empty: pour in the spare can' : 'Tank empty, no can left', true)
         }
-        else if(run.over > 2.6 && this.waitsFor(run.over, 'On the roof. Friends can pull you over (O). R: tow truck'))
+        // Practice is not about that: it starts the same exercise again
+        else if(run.over > 2.6 && run.drill && !run.drill.isRolled)
+            this.tow('Rolled over!')
+        // It lies there for as long as its driver wants, see Recovery/Rollover.js
+        else if(run.over > 0)
             return
-        else if(run.over > 2.6)
-            this.tow('Rolled over!', 0.25)
         else if(run.dry > 2.5 && this.waitsFor(run.dry, 'Tank empty. Ask a friend for a can (O). R: tow truck'))
             return
         else if(run.dry > 2.5)
@@ -1489,9 +1587,6 @@ export class Trail
         const { rope, convoy = rope.convoy } = this.kit
         if(!isAlone && !convoy.isHelped(seconds))
             return false
-        // It stands on its head: the engine dies, gas starts it again
-        if(this.run.over > 2.6 && this.kit.isRunning)
-            this.kit.stall()
         if(performance.now() > (this.nextCall ?? 0))
         {
             this.nextCall = performance.now() + 9000
@@ -1517,8 +1612,11 @@ export class Trail
                 this.lastAsk = now
                 return this.warn('A reset ends the attempt. Press again to give up', 'hit')
             }
-            return this.extreme.fail({ 'Wrecked!': 'wrecked', 'Rolled over!': 'rolled', 'Out of fuel!': 'fuel', 'Off the trail!': 'lost' }[reason] ?? 'reset')
+            return this.extreme.fail(this.kit.rollover.isOn && reason === null ? 'rolled' : { 'Wrecked!': 'wrecked', 'Rolled over!': 'rolled', 'Out of fuel!': 'fuel', 'Off the trail!': 'lost' }[reason] ?? 'reset')
         }
+        // Asked for by hand while it lies there: is that really what is wanted?
+        if(reason === null && this.kit.rollover.isOn && !this.kit.rollover.confirm())
+            return
         this.release(true)
         // Nobody is dragged along
         for(const line of this.kit.rope.own)
@@ -1698,7 +1796,7 @@ export class Trail
             this.gates.build(map)
             this.truck.set(vehicle === 'truck')
             // Small things that come up somewhere on the way: their shaders are built now, not in the middle of the drive
-            const small = [ this.pockets.prepare(), this.data.river && getFlotsam() ].filter(mesh => mesh && !this.early.has(mesh))
+            const small = [ this.pockets.prepare(), this.data.river && getFlotsam(), ...this.game.world.biomes.getFar(map) ].filter(mesh => mesh && !this.early.has(mesh))
             for(const mesh of small)
                 this.early.add(mesh)
             small.length && new Warmup().draw(small)
@@ -1889,12 +1987,15 @@ export class Trail
         this.leave.close()
         if(!run)
             return
+        // What is behind the last checkpoint can be taken up again
+        this.game.resume?.keepLater()
         // Whoever leaves in the middle has given up
         this.extreme.note('left')
         this.aids.build(null)
         this.extreme.build(null)
         this.data = this.map.data
         this.lesson.stop()
+        this.academy.stop()
         this.practice.end()
         if(this.game.player.state === Player.STATE_LOCKED && run.state !== 'running')
             this.game.player.state = Player.STATE_DEFAULT
@@ -1903,7 +2004,8 @@ export class Trail
             rider.mesh.visible = false
             rider.car?.setVisible(false)
         }
-        this.save()
+        // An exercise leaves nothing
+        run.drill || this.save()
         this.run = null
         this.game.quality.goTo(null)
         this.isWild && this.game.world.floor.setWild(false)
@@ -1953,7 +2055,11 @@ export class Trail
             }
             return
         }
+        // A lesson ends with what was learned, not with metres
+        if(run.drill?.lesson)
+            return
         run.state = 'done'
+        this.game.resume?.end(run)
         this.release(true)
         if(run.drill)
             return this.practice.finish()
@@ -2329,6 +2435,8 @@ export class Trail
         this.warn(course ? `Fuel +${Math.round(course.ration * 100)}%, winch charged` : repair > 0.01 ? `Repair +${Math.round(repair * 100)}, half a tank` : 'Half a tank of fuel', 'good')
         this.told = 3
         this.save()
+        // A page that dies later comes back to here
+        this.game.resume?.keepLater()
     }
 
     updateBots(delta)
@@ -2417,6 +2525,7 @@ export class Trail
         this.dark = this.dusk ?? (this.isDark ? Math.min(1, this.dark + delta) : Math.max(this.hazards.sky?.dark ?? 0, this.dark - delta * 0.6))       // "dusk": a film decides, see Worlds/Dawn.js
         this.kit.update(delta)
         this.driver.update(delta)
+        this.assist.update(delta)
         this.gates.update(delta)
         this.game.world.landmarks?.update(delta)
         this.find()
@@ -2500,6 +2609,8 @@ export class Trail
             return
         this.tick = 0.1
         this.lesson.update()
+        this.academy.update(0.1)
+        this.help.update(0.1)
         this.set('roll', `${Math.abs(Math.round(roll))}°`)
         this.set('pitch', `${Math.abs(Math.round(pitch))}°`)
         hud.rollDial.parentElement.classList.toggle('is-danger', Math.abs(roll) > 32)

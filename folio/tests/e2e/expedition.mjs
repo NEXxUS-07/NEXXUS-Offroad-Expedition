@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { open } from './kit.mjs'
+import { NEWS } from '../../sources/data/news.js'
 
 const state = (run) => run(() =>
 {
     const card = document.querySelector('.info-card'), { welcome, view, world } = game
-    return { isOpen: card.classList.contains('is-visible'), title: card.querySelector('h2').textContent, text: card.querySelector('p').textContent, acts: [ ...card.querySelectorAll('.acts button') ].map(button => button.textContent), state: welcome.state, film: !!view.flight.reel, step: welcome.school.isOn ? welcome.school.index : null, run: world.trail.run && { map: world.trail.run.map, state: world.trail.run.state } }
+    return { isOpen: card.classList.contains('is-visible'), title: card.querySelector('h2').textContent, text: card.querySelector('p').textContent, acts: [ ...card.querySelectorAll('.acts button') ].map(button => button.textContent), state: welcome.state, film: !!view.flight.reel, nav: [ ...card.querySelectorAll('nav button') ].map(button => button.textContent), poster: document.querySelector('.js-poster').classList.contains('is-visible') && !document.querySelector('.js-poster').classList.contains('is-leaving'), step: welcome.school.isOn ? welcome.school.index : null, run: world.trail.run && { map: world.trail.run.map, state: world.trail.run.state } }
 })
 export const until = (page, name, what, value, timeout = 45000) => page.waitForFunction(what, value, { timeout, polling: 50 }).catch(async () => { throw new Error(`${name}: ${JSON.stringify(await state((what) => page.evaluate(what)))}`) })
 export const isShown = (title) => document.querySelector('.info-card.is-visible h2')?.textContent === title
@@ -19,7 +20,7 @@ export const come = async ({ page, run }) =>
 
 const getPress = (page, isPhone) => async (words) =>
 {
-    const button = page.locator('.info-card .acts button', { hasText: words }).first()
+    const button = page.locator('.info-card button', { hasText: words }).first()
     // Nobody can press it in the first quarter of a second
     await page.waitForTimeout(320)
     isPhone ? await button.tap() : await button.click()
@@ -31,22 +32,50 @@ const getPress = (page, isPhone) => async (words) =>
 export const visit = async (isPhone) =>
 {
     const kit = await open({ isPhone, hash: '' }), { page, run } = kit, press = getPress(page, isPhone)
-    const film = await state(run)
-    assert.deepEqual([ film.film, film.isOpen ], [ true, false ], 'First the flight, alone')
-    // Any key or a tap ends it
-    isPhone ? await page.touchscreen.tap(400, 200) : await page.keyboard.press('Escape')
-    assert.equal((await state(run)).film, false, 'It can be left at once')
-    await until(page, 'welcome', isShown, 'Welcome to the expedition')
-    assert.deepEqual((await state(run)).acts, [ 'Driving school', 'First drive', 'Look around' ])
+    // The poster is there from the first moment, and the menu on it as soon as the game answers
+    await until(page, 'welcome', isShown, 'Welcome')
+    const first = await state(run)
+    assert.deepEqual([ first.acts, first.nav, first.poster, first.film ], [ [ 'Start Driving Academy', 'Skip training', 'Explore HQ' ], [], true, false ])
     assert.equal(await run(() => document.querySelector('.info-card').contains(document.activeElement)), false, 'Nothing takes the focus')
-    for(const { width, height, x, y } of [ await page.locator('.info-card').boundingBox() ])
-        assert.ok(x >= 0 && y >= 0 && x + width <= page.viewportSize().width && y + height <= page.viewportSize().height, 'The card is on the screen')
+    const cut = () => run(() => [ ...document.querySelectorAll('.info-card button, .info-card h2, .info-card p') ].filter(one => one.offsetWidth).filter(one => { const { left, top, right, bottom } = one.getBoundingClientRect(); return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight }).map(one => one.textContent))
+    assert.deepEqual(await cut(), [], 'All of it is on the screen')
+    // Without the training: the main menu, with everything in it. Who gives gas is at the headquarters
+    await press('Skip training')
+    await press('Sure? Press again')
+    await until(page, 'main menu', () => document.querySelector('.info-card').dataset.kind === 'new')
+    const menu = await state(run)
+    assert.deepEqual([ menu.acts, menu.nav, menu.poster ], [ [ 'First drive' ], [ 'Games', 'Garage', 'Multiplayer', 'Academy', 'Settings' ], true ])
+    assert.deepEqual(await cut(), [], 'All of the menu is on the screen')
+    // Each of them opens its page, and the menu is there again after it
+    for(const [ name, isThere, close ] of [ [ 'Games', () => game.gamesPanel?.isOpen, () => { game.gamesPanel.hide() } ], [ 'Multiplayer', () => document.querySelector('.offroad-panel.is-open')?.dataset.step === 'lobby', () => { document.querySelector('.offroad-panel .close').click() } ], [ 'Settings', () => game.menu.state === game.menu.constructor.OPEN && game.menu.element.classList.contains('is-settings'), () => { game.menu.close() } ] ])
+    {
+        await press(name)
+        await until(page, name, isThere)
+        assert.equal((await state(run)).isOpen, false, `${name}: one page at a time`)
+        await run(close)
+        await until(page, `back from ${name}`, () => document.querySelector('.info-card').classList.contains('is-visible') && !!document.querySelector('.info-card nav button'))
+    }
+    if(!isPhone)
+    {
+        await page.waitForTimeout(320)
+        await page.keyboard.down('KeyW')
+        await until(page, 'gas leaves the menu', () => !game.welcome.card.isOpen)
+        await page.keyboard.up('KeyW')
+        await run(() => { game.welcome.open() })
+    }
+    await run(() => { game.welcome.leave(); game.welcome.greet() })
+    await until(page, 'welcome again', isShown, 'Welcome')
 
-    // The school: gas, both sides, brake, one zone
+    // The Academy: the first lesson, in the truck. Left again, everything is as before
     if(isPhone)
-        await press('Driving school')
+        await press('Start Driving Academy')
     else
         await page.waitForTimeout(320), await page.keyboard.press('Enter')
+    await kit.until('() => game.world.trail.academy.lesson?.id === "engine" && game.world.trail.run?.state === "running"')
+    await run(() => { game.world.trail.academy.leave() })
+    await page.waitForFunction(() => !game.world.trail.run && game.worlds.canMove && game.player.state === game.player.constructor.STATE_DEFAULT, null, { timeout: 60000 })
+    // The course of the motorcycle at the headquarters: gas, both sides, brake, one zone
+    await run(() => { game.world.headquarters.act('school') })
     await until(page, 'school', () => game.welcome.school.index === 0 && !game.welcome.school.isWaiting)
     const steps = await run(() =>
     {
@@ -72,8 +101,11 @@ export const visit = async (isPhone) =>
 export const news = async (isPhone) =>
 {
     const kit = await open({ isPhone, hash: '', memory: { 'ride-welcome': '1' } }), { page, run } = kit, press = getPress(page, isPhone)
-    assert.equal((await state(run)).film, false, 'The flight is for the first visit')
-    await until(page, 'news', isShown, 'Expedition headquarters')
+    // Only a mark in the menu: nobody has to read it before a drive
+    await until(page, 'main menu', () => document.querySelector('.info-card').dataset.kind === 'new')
+    assert.equal(await run(() => document.querySelector('.info-card .foot .is-new')?.textContent), 'What’s new')
+    await press('What’s new')
+    await until(page, 'news', isShown, NEWS[0].title)
     // The camera glides from the ride to the sign, also with few images a second: never by way of the middle of the map
     const off = await run(() =>
     {
@@ -90,11 +122,11 @@ export const news = async (isPhone) =>
         flight.mark.copy(was.mark)
         return out
     })
-    assert.ok(off.every(value => value < 0.01), `The camera looks ${off} metres beside the headquarters`)
+    assert.ok(off.every(value => value < 0.01), `The camera looks ${off} metres beside the garage`)
     // The picture moves a few seconds and then stands still, and not at all for who wants it calm
     const moves = () => run(() => document.querySelector('.info-card .preview').getAnimations({ subtree: true }).map(one => one.effect.getTiming().iterations))
     const titles = []
-    for(let i = 0; i < 4; i++)
+    for(let i = 0; i < NEWS.length; i++)
     {
         if(i === 1)
             await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -112,10 +144,14 @@ export const news = async (isPhone) =>
             assert.notEqual((await state(run)).text, text)
         }
         assert.ok(await page.waitForFunction(() => document.querySelector('.info-card img').naturalWidth > 0, null, { timeout: 5000 }), 'It has its picture')
-        await press(i < 3 ? 'Next' : 'Done')
+        await press(i < NEWS.length - 1 ? 'Next' : 'Done')
     }
-    assert.equal(new Set(titles).size, 4)
-    assert.equal((await state(run)).isOpen, false)
+    assert.deepEqual(titles, NEWS.map(({ title }) => title))
+    // Read: the menu is there again, without the mark
+    await until(page, 'menu after the news', () => document.querySelector('.info-card').dataset.kind === 'new')
+    assert.equal(await run(() => document.querySelector('.info-card .foot .is-new')), null)
+    await press('Explore HQ')
+    assert.deepEqual([ (await state(run)).isOpen, (await state(run)).poster ], [ false, false ])
 
     // The diamonds nobody is at are one drawing, and the one somebody comes to moves by itself
     const marks = () => run(() => { const { items, resting } = game.interactivePoints, near = items.filter(item => item.group.visible && item.isShown); return { near: near.length, resting: resting.count, own: near.filter(item => item.diamond.visible).length, isDrawn: resting.visible } })
@@ -138,11 +174,11 @@ export const news = async (isPhone) =>
         done.push(headquarters.press('news'), headquarters.press('news'))
         return done
     }), [ false, true, false ])
-    await until(page, 'news from the board', isShown, 'Expedition headquarters')
+    await until(page, 'news from the board', isShown, NEWS[0].title)
     await press('Skip')
     await come(kit)
-    await page.waitForTimeout(3500)
-    assert.equal((await state(run)).isOpen, false, 'Not a second time, and nothing is asked for nothing')
+    await until(page, 'the next visit', () => document.querySelector('.info-card').dataset.kind === 'new')
+    assert.equal(await run(() => document.querySelector('.info-card .foot .is-new')), null, 'Not new a second time')
     kit.note = titles.join(', ')
     return kit
 }
@@ -176,8 +212,23 @@ export const back = async (isPhone) =>
         return { at: Math.round(trail.run.keep), choice: { ...trail.records.choice } }
     })
     await come(kit)
-    await until(page, 'welcome back', isShown, 'Welcome back')
-    assert.deepEqual((await state(run)).acts, [ 'Continue', 'From the start', 'Change setup' ])
+    const isSaved = () => document.querySelector('.info-card.is-visible')?.dataset.kind === 'saved'
+    await until(page, 'welcome back', isSaved)
+    const offer = await state(run)
+    assert.deepEqual([ offer.title, offer.acts ], [ 'NEXX Peak', [ 'Continue', 'Start over' ] ])
+    assert.ok(offer.text.includes('Ridge') && offer.text.includes('checkpoint at'), offer.text)
+    // Closing the card is no answer: the checkpoint is offered again
+    const kept = () => run(() => localStorage.getItem('ride-checkpoint')), before = await kept()
+    // Nobody can press it in the first quarter of a second
+    await page.waitForTimeout(320)
+    isPhone ? await press('Explore HQ') : await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('.info-card.is-visible'))
+    assert.equal(await kept(), before, 'Closed, and still there')
+    await come(kit)
+    await until(page, 'welcome back again', isSaved)
+    // One press on the other one asks first
+    await press('Start over')
+    assert.deepEqual([ (await state(run)).acts[1], await kept() ], [ 'Checkpoint goes. Again?', before ])
     await press('Continue')
     await until(page, 'continued', () => game.world.trail.run?.state === 'running')
     const now = await run(() => { const { trail } = game.world; return { keep: trail.run.keep, fuel: trail.fuel, damage: trail.damage, tyres: [ trail.psi, trail.goal, trail.corners, trail.repair.flats ], train: [ trail.gear, trail.locks ], saved: localStorage.getItem('ride-checkpoint') } })
@@ -187,6 +238,18 @@ export const back = async (isPhone) =>
     assert.deepEqual(now.tyres, [ 14, 14, [ 0.2, 0, 0.4, 0 ], [ 2 ] ], 'So are the tyres')
     assert.deepEqual(now.train, [ 'L-', 2 ], 'So are the gear and the locks')
     assert.equal(now.saved, null, 'It is taken up once')
+    // Should the page die now it is not lost, and a drive that has ended is offered no more
+    const [ alive, next, ended ] = await run(() =>
+    {
+        const { resume, world: { trail } } = game, { run } = trail, list = [ resume.getSaved()?.at ]
+        resume.keepLater()
+        list.push(resume.getSaved()?.at)
+        resume.end({ ...run, seed: run.seed + 1 })
+        list[1] = resume.getSaved() ? list[1] : 'the end of another drive took it'
+        resume.end(run)
+        return [ ...list, resume.getSaved() ]
+    })
+    assert.deepEqual([ alive, next, ended ], [ left.at, left.at, null ])
     kit.note = `back at ${left.at} m with ${Math.round(now.fuel * 100)} % fuel`
     return kit
 }

@@ -11,7 +11,7 @@ export class GearMouse
 {
     constructor({ isFree, change, move, hold, getShifted = () => this.at, setShifted = () => {}, target = globalThis, page = globalThis.document, now = () => performance.now() })
     {
-        Object.assign(this, { isFree, change, move, hold, now, hand: null, at: - Infinity, rolled: 0, last: - Infinity, isRolling: false, menu: - Infinity, isRightDown: false })
+        Object.assign(this, { isFree, change, move, hold, now, hand: null, at: - Infinity, rolled: 0, last: - Infinity, isRolling: false, isRightDown: false, isMenuOwed: false })
         const on = (type, callback, options = true) => { target.addEventListener(type, callback, options) }
         const isShifting = (event) => event.shiftKey && isFree()
 
@@ -40,7 +40,7 @@ export class GearMouse
         on('mousedown', (event) =>
         {
             if(event.button === 2)
-                this.isRightDown = false
+                this.isRightDown = this.isMenuOwed = false
             if(!isShifting(event) || event.button === 1 || event.target?.closest?.('button, a, input, [role=slider]'))
                 return
             event.preventDefault()
@@ -77,8 +77,8 @@ export class GearMouse
             if(event.button !== 2)
                 return
             this.drop(true)
+            this.isMenuOwed = this.isRightDown
             this.isRightDown = false
-            this.menu = now()
         })
         // Of a mouse it comes with the last button that goes up
         on('pointerup', (event) => { event.pointerType === 'touch' || this.drop(true) })
@@ -90,9 +90,13 @@ export class GearMouse
             page?.addEventListener(type, () => { this.drop() })
         // The first click fills the screen with the game: both are still held, but the way the picture jumped is none of the hand
         page?.addEventListener('fullscreenchange', () => { if(this.hand) this.hand.x = this.hand.y = 0 })
-        // The menu of the browser belongs to the press that held the lever, also when Shift is up already
-        on('contextmenu', (event) => { (isShifting(event) || this.isRightDown || now() - this.menu < 300 && this.menu - this.ended < 300) && event.preventDefault() })
-        this.ended = - Infinity
+        // The menu of the browser belongs to the press that held the lever, also when Shift is up long since. Of the mouse only: the key for it is the browser's
+        on('contextmenu', (event) =>
+        {
+            const isOurs = this.isRightDown || event.button === 2 && (isShifting(event) || this.isMenuOwed)
+            isOurs && event.preventDefault()
+            this.isMenuOwed = false
+        })
     }
 
     // "isClick": let go by hand. Without a movement that is the gear before, once
@@ -102,7 +106,6 @@ export class GearMouse
         if(!hand)
             return
         this.hand = null
-        this.ended = this.now()
         this.hold(false)
         isClick && !hand.hasMoved && this.isFree() && this.change(- 1)
     }

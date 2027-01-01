@@ -1,3 +1,4 @@
+import { personal } from './Personal.js'
 const LEAST = 92, GAP = 8, MOST = 3                 // Pixels a card needs, between two, and cards beside each other
 const RESTS = 6                                     // Seconds after the last touch in which the banner stays
 
@@ -110,7 +111,7 @@ export class GamePicker
     turn(page, isNow = false)
     {
         const first = this.cards[this.pages[Math.max(0, Math.min(this.pages.length - 1, page))]]
-        const isCalm = isNow || matchMedia('(prefers-reduced-motion: reduce)').matches
+        const isCalm = isNow || personal.isCalm
         this.strip.scrollTo({ left: first.offsetLeft - this.cards[0].offsetLeft, behavior: isCalm ? 'instant' : 'smooth' })
     }
 

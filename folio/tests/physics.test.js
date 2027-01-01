@@ -308,8 +308,6 @@ for(const car of NAMES)
             {
                 const road = get(car, DIRT)
                 measure(road, () => ({ grip }))
-                // What rights a car that is already falling is no excuse for one that falls
-                road.trail.assists.roll = false
                 road.go(1)
                 road.roll(speed / 7.2)
                 let least = 1
@@ -332,7 +330,6 @@ for(const car of NAMES)
             for(const part of road.parts.splice(0))
                 world.removeCollider(part, true)
             measure(road, () => ({ grip: 1.5 }))
-            road.trail.assists.roll = false
             road.parts.push(world.createCollider(RAPIER.ColliderDesc.cuboid(200, 1, 200).setTranslation(0, - Math.cos(a), - Math.sin(a)).setRotation(turn)))
             road.body.setRotation(turn, true)
             road.body.setTranslation({ x: 0, y: Math.cos(a) * high, z: Math.sin(a) * high }, true)

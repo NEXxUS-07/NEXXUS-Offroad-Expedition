@@ -38,8 +38,8 @@ export const finishWater = (land, geometry, { stones = [], getWay = () => [ 0.7,
     return geometry
 }
 
-// "tones": deep, over the ground, foam. "clear": how far one looks in
-export const getRiverMaterial = ({ tones, clear = 3.4, falls = 1 }) =>
+// "tones": deep, over the ground, foam. "clear": how far one looks in. "silt": how much earth it carries, 0 to 1: long streaks, and less of the sky in it
+export const getRiverMaterial = ({ tones, clear = 3.4, falls = 1, silt = 0 }) =>
 {
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true }), { fog, noises, lighting, quality: { isMobile } } = Game.getInstance()
     material.outputNode = Fn(() =>
@@ -66,10 +66,15 @@ export const getRiverMaterial = ({ tones, clear = 3.4, falls = 1 }) =>
         const lost = deep.mul(clear).div(facing.mul(0.6).add(0.4)).negate().exp().toVar()
         const colour = mix(vec3(...tones[0]), vec3(...tones[1]), lost.mul(0.8).add(cloud.sub(0.5).mul(0.35)).clamp(0, 1)).toVar()
         colour.mulAssign(ripple.x.sub(0.5).mul(0.35).add(1))
+        if(silt)
+        {
+            const streak = texture(noises.perlin, vec2(flow.x.mul(0.55).add(cloud.mul(0.12)), flow.y.mul(0.021).sub(time.mul(speed).mul(0.034)))).r
+            colour.mulAssign(streak.sub(0.5).mul(silt * 1.5).add(1))
+        }
         const light = lighting.colorUniform.mul(lighting.intensityUniform).mul(0.74).toVar()
         colour.mulAssign(light)
         // The sky in it, broken by the ripples, and the dark of the bank between them
-        const mirror = look.dot(n).clamp(0, 1).oneMinus().pow(3.2).mul(0.82).add(0.05)
+        const mirror = look.dot(n).clamp(0, 1).oneMinus().pow(3.2).mul(0.82 - silt * 0.34).add(0.05)
         colour.assign(mix(colour, fog.color.mul(ripple.y.mul(0.5).add(0.72)), mirror))
         const sun = normalize(look.add(lighting.directionUniform)).dot(n).clamp(0, 1).pow(160)
         colour.addAssign(light.mul(sun).mul(0.55).mul(near))

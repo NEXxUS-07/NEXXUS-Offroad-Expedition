@@ -1,11 +1,15 @@
 import { Game } from '../Game.js'
 import { clamp } from '../utilities/maths.js'
+import { getRow, getSize, SIZES } from '../../data/fit.js'
 
-const STORAGE_KEY = 'ride-layout'
+const STORAGE_KEY = 'ride-layout', SIZE_KEY = 'ride-layout-size'
 const LEAST = 0.6, MOST = 1.6, STEP = 0.1
 const GAP = 7, GRID = 6          // Pixels between two buttons, and between two places that are tried
 const TOUCH = 5                  // Pixels one may lie on the other before it has to go
-const FIXED = '.trail .panel, .trail .way, .trail .gauges, .trail .quest, .trail .flow .goal, .menu-trigger, .party-trigger.is-voice, .car-kit, .ride-slider, .ride-buttons .pedal, .ride-buttons .brake, .minimap .disc, .minimap .camera, .minimap .fps, .trail .close, .trail .quest button'
+// The switches of the car, the more important ones first
+const ROW = [ 'start', 'lights', 'horn', 'hazard', 'view', 'tow', 'radio', 'station' ]
+const STAYS = [ 'horn', 'lights', 'radio', 'station' ]      // One presses these more than once
+const FIXED = '.trail .panel, .trail .way, .trail .gauges, .trail .quest, .trail .flow .goal, .menu-trigger, .party-trigger.is-voice, .ride-slider, .ride-buttons .pedal, .ride-buttons .brake, .minimap .disc, .minimap .camera, .minimap .fps, .trail .close, .trail .quest button'
 // Only words: where nothing else is free the gears may touch them, never a button
 const WORDS = '.trail .quest, .trail .flow .goal'
 // On a computer: what the box of the winch and the panel of the ropes never lie on
@@ -35,13 +39,16 @@ export class Layout
                 }
         }
         catch(error) {}
+        try { this.choice = localStorage.getItem(SIZE_KEY) } catch(error) {}
+        SIZES[this.choice] || (this.choice = 'auto')
         this.menu = this.game.domElement.querySelector('.menu-trigger')
         this.items = { slider: this.game.stick.slider, ...this.game.stick.held, gate: this.game.domElement.querySelector('.js-cockpit .shifter') }
-        this.game.viewport.events.on('change', () => { this.apply(); this.isOpen && this.setHandles() }, 3)
+        this.game.viewport.events.on('change', () => { this.openRow(false); this.apply(); this.isOpen && this.setHandles() }, 3)
         // The gears and the tools of a car find their own free place, whatever the screen and wherever the pedals were moved
         this.tools = this.game.domElement.querySelector('.trail .tools')
         this.settled = new Map()
-        this.boxes = [ ...this.game.domElement.querySelectorAll('.crew .board, .js-cockpit .ask, .js-cockpit .line-out') ]
+        this.setRow()
+        this.boxes = [ ...this.game.domElement.querySelectorAll('.crew .board, .js-cockpit .ask, .js-cockpit .line-out, .js-rollover') ]
         let left = 0
         this.game.ticker.events.on('tick', () =>
         {
@@ -72,16 +79,17 @@ export class Layout
         const { width, height } = this.game.viewport, { gate } = this.items, { isTouch } = this
         const measure = (element) => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { left, top, right, bottom } }
         const isShown = (element) => element.offsetWidth > 0 && getComputedStyle(element).visibility !== 'hidden'
-        const all = isTouch ? [ gate, this.tools ] : this.boxes, moving = all.filter(isShown)
+        const all = isTouch ? [ gate, this.tools, ...this.boxes ] : this.boxes, moving = all.filter(isShown)
         for(const element of all)
             moving.includes(element) || this.settled.delete(element)
         if(!moving.length)
             return
         const fixed = [ ...this.game.domElement.querySelectorAll(isTouch ? FIXED : DESK) ].filter(isShown).map(element => ({ ...measure(element), isWords: element.matches(WORDS) }))
         const isOver = (box, gap = GAP, isTight = false) => fixed.some(other => !(isTight && other.isWords) && box.left < other.right + gap && box.right > other.left - gap && box.top < other.bottom + gap && box.bottom > other.top - gap)
-        const isOut = (box, edge = GAP) => box.left < edge || box.top < edge || box.right > width - Math.min(2, edge) || box.bottom > height - Math.min(2, edge)
+        const { left: l, right: r } = isTouch ? this.edges : { left: 0, right: 0 }
+        const isOut = (box, edge = GAP) => box.left < edge + l * 0.8 || box.top < edge || box.right > width - r * 0.8 - Math.min(2, edge) || box.bottom > height - Math.min(2, edge)
         const isPressed = Object.values(this.game.stick.held).some(button => button.classList.contains('is-held'))
-        const key = JSON.stringify([ width, height, isTouch, this.places.gate ?? 0 ])
+        const key = JSON.stringify([ width, height, isTouch, this.places.gate ?? 0, l, r, this.choice ])
         if(key !== this.screen)
         {
             for(const element of [ this.tools, ...this.boxes ])
@@ -108,14 +116,123 @@ export class Layout
                 state.returns += state.clear >= 8 ? 1 : 0
             }
             this.place(element, state, { measure, isOver, isOut, width, height })
+            // No room for the gears at this size: all of them a little smaller, at once
+            if(isTouch && element === gate && !isPressed && this.size > 0.8 && isOver(measure(element), - TOUCH, true))
+                return this.shrink()
             fixed.push(measure(element))
+        }
+        if(isTouch && !isPressed)
+            this.layRow(fixed)
+    }
+
+    /**
+     * The switches of the car: as many as there is room for between the thumbs, and the others in a drawer behind the last one
+     */
+    setRow()
+    {
+        const row = this.row = this.game.domElement.querySelector('.js-car-kit'), more = this.more = row.querySelector('.more')
+        this.switches = ROW.map(name => row.querySelector(`[data-kit=${name}]`))
+        const open = (isOpen) =>
+        {
+            row.classList.toggle('is-open', isOpen)
+            more.setAttribute('aria-expanded', isOpen)
+            clearTimeout(this.closing)
+            if(isOpen)
+                this.closing = setTimeout(() => { open(false) }, 6000)
+        }
+        this.openRow = open
+        more.addEventListener('pointerdown', (event) => { event.stopPropagation() })
+        more.addEventListener('click', () => { open(!row.classList.contains('is-open')) })
+        // What was chosen there is done, and a thumb that goes back to the pedals closes it as well
+        row.addEventListener('click', ({ target }) => { const name = target.closest('[data-kit]')?.dataset.kit; name && row.classList.contains('is-open') && open(STAYS.includes(name)) })
+        addEventListener('pointerdown', ({ target }) => { row.classList.contains('is-open') && !row.contains(target) && open(false) }, true)
+    }
+
+    layRow(boxes)
+    {
+        const { row, edges } = this, { width, height } = this.game.viewport
+        if(!row.offsetWidth || row.classList.contains('is-open'))
+            return
+        // Another station only while one plays
+        const [ station ] = this.switches.slice(- 1)
+        station.hidden = !this.game.radio?.live.isOn
+        const switches = this.switches.filter(button => !button.hidden)
+        const area = { left: 8 + edges.left, right: width - 8 - edges.right, top: edges.top, bottom: height - Math.max(10, edges.bottom * 0.6) }
+        const place = getRow(area, boxes, switches.length), key = JSON.stringify([ place, switches.length ])
+        // As large as was asked for doesn't always fit: a little smaller then, until it does
+        if(!(place?.shown > 1) && this.size > 0.8)
+            return this.shrink()
+        if(!place || key === this.rowKey)
+            return
+        this.rowKey = key
+        const { x, bottom, shown } = place, isFolded = shown < switches.length
+        switches.forEach((button, i) => { button.classList.toggle('is-tucked', isFolded && i > shown - 2) })
+        row.classList.toggle('is-folded', isFolded)
+        row.style.setProperty('--row-x', `${Math.round(x)}px`)
+        row.style.setProperty('--row-y', `${Math.round(height - bottom)}px`)
+        row.style.setProperty('--row-wide', `${shown * 50 - 6}px`)
+    }
+
+    // What the notch and the bars of the phone take, in pixels
+    get edges()
+    {
+        this.probe ??= this.game.domElement.appendChild(Object.assign(document.createElement('div'), { className: 'safe-probe' }))
+        const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(this.probe)
+        return { left: parseFloat(paddingLeft) || 0, right: parseFloat(paddingRight) || 0, top: parseFloat(paddingTop) || 0, bottom: parseFloat(paddingBottom) || 0 }
+    }
+
+    // One number for all of them, see the style sheets
+    setSize(isLess = false)
+    {
+        this.less = isLess ? this.less + 0.05 : 0
+        const { width, height } = this.game.viewport, { left, right } = this.edges
+        this.size = Math.max(0.78, getSize(width - left - right, height, this.choice) - this.less)
+        document.documentElement.style.setProperty('--touch', this.size.toFixed(3))
+    }
+
+    shrink()
+    {
+        this.setSize(true)
+        for(const name of Object.keys(this.items))
+            this.set(name)
+        this.screen = null
+        this.settle(true)
+    }
+
+    choose(choice)
+    {
+        this.choice = SIZES[choice] ? choice : 'auto'
+        try { localStorage.setItem(SIZE_KEY, this.choice) } catch(error) {}
+        this.screen = null
+        this.apply()
+        this.settle(true)
+        this.isOpen && this.setHandles()
+    }
+
+    /**
+     * Places that were chosen on another screen, or on top of each other: the later one stands beside the earlier one here. What was saved
+     * stays as it is, so on the screen it was made for it is right again
+     */
+    repair()
+    {
+        const { width, height } = this.game.viewport, measure = (element) => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { left, top, right, bottom } }, set = []
+        for(const name of [ 'slider', 'pedal', 'brake' ])
+        {
+            const element = this.items[name]
+            if(!element?.offsetWidth)
+                continue
+            const isOver = (box, gap = 4) => set.some(other => box.left < other.right + gap && box.right > other.left - gap && box.top < other.bottom + gap && box.bottom > other.top - gap)
+            const isOut = (box) => box.left < 0 || box.top < 0 || box.right > width || box.bottom > height
+            if(this.getPlace(name) && isOver(measure(element), - TOUCH))
+                this.place(element, {}, { measure, isOver, isOut, width, height, isKept: true })
+            set.push(measure(element))
         }
     }
 
     // Where the visitor or the style sheet puts it, or as close to that as the others let it
-    place(element, state, { measure, isOver, isOut, width, height })
+    place(element, state, { measure, isOver, isOut, width, height, isKept = false })
     {
-        element === this.items.gate && this.places.gate ? this.set('gate') : element.style.translate = ''
+        isKept || (element === this.items.gate && this.places.gate ? this.set('gate') : element.style.translate = '')
         const [ x = 0, y = 0 ] = element.style.translate.split(' ').map(parseFloat).filter(Number.isFinite)
         const box = measure(element), wide = box.right - box.left, high = box.bottom - box.top
         let best = null, least = Infinity
@@ -138,7 +255,11 @@ export class Layout
         }
         Object.assign(state, { x: best ? best.left - box.left : 0, y: best ? best.top - box.top : 0, bad: 0, clear: 0 })
         if(best)
-            element.style.translate = `${x + state.x}px ${y + state.y}px`
+        {
+            // The group they are in may be drawn smaller
+            const group = new DOMMatrix(getComputedStyle(element.parentElement).transform).a || 1
+            element.style.translate = `${x + state.x / group}px ${y + state.y / group}px`
+        }
     }
 
     get places()
@@ -166,8 +287,10 @@ export class Layout
     // Hidden ones can't be measured: they follow when they are shown
     apply(names = Object.keys(this.items))
     {
+        this.setSize()
         for(const name of names)
             this.set(name)
+        this.isOpen || this.repair()
         // In the same image: never seen on the way
         names.includes('gate') && this.settle(true)
     }
@@ -192,6 +315,21 @@ export class Layout
         // Small phones draw the whole group smaller
         const group = new DOMMatrix(getComputedStyle(element.parentElement).transform).a || 1
         element.style.translate = `${(x - box.left - box.width / 2) / group}px ${(y - box.top - box.height / 2) / group}px`
+    }
+
+    // Pedals under the other thumb, and what steers under the first
+    get canSwap() { return this.items.pedal?.offsetWidth > 0 }
+
+    get isLeft() { const { left, width } = this.getBox('pedal'); return left + width / 2 < this.game.viewport.width / 2 }
+
+    swap()
+    {
+        const { width, height } = this.game.viewport, names = Object.keys(this.items).filter(name => ![ 'gate' ].includes(name) && this.items[name].offsetWidth)
+        const boxes = names.map(name => [ name, this.getBox(name) ])
+        for(const [ name, box ] of boxes)
+            this.places[name] = { x: clamp(1 - (box.left + box.width / 2) / width, 0, 1), y: clamp((box.top + box.height / 2) / height, 0, 1), size: this.getPlace(name)?.size ?? 1 }
+        this.save()
+        this.apply()
     }
 
     save()
@@ -232,6 +370,7 @@ export class Layout
             <div class="bar" role="dialog" aria-label="Move your buttons">
                 <h2>Move your buttons</h2>
                 <p></p>
+                <div class="tools sizes" role="group" aria-label="Size of all">${Object.entries(SIZES).map(([ name, text ]) => `<button data-size="${name}">${text}</button>`).join('')}</div>
                 <div class="tools"><button data-do="less" aria-label="Smaller">−</button><output></output><button data-do="more" aria-label="Larger">+</button><button data-do="reset">Reset</button><button data-do="done" class="is-main">Done</button></div>
             </div>`
         element.addEventListener('contextmenu', event => event.preventDefault())
@@ -239,7 +378,8 @@ export class Layout
             element.addEventListener(type, (event) => { event.stopPropagation() }, { passive: true })
         element.addEventListener('click', ({ target }) =>
         {
-            const action = target.closest('button')?.dataset.do
+            const { do: action, size } = target.closest('button')?.dataset ?? {}
+            size && this.choose(size)
             if(action === 'less' || action === 'more')
                 this.resize(action === 'more' ? STEP : - STEP)
             else if(action === 'reset')
@@ -247,9 +387,8 @@ export class Layout
                 for(const name in NAMES)
                     delete this.places[name]
                 this.picked = null
-                this.apply()
                 this.save()
-                this.setHandles()
+                this.choose('auto')
             }
             else if(action === 'done')
                 this.close()
@@ -321,6 +460,8 @@ export class Layout
             Object.assign(handle.style, { left: `${box.left - 6}px`, top: `${box.top - 6}px`, width: `${box.width + 12}px`, height: `${box.height + 12}px` })
             handle.classList.toggle('is-picked', name === this.picked)
         }
+        for(const button of this.element.querySelectorAll('[data-size]'))
+            button.setAttribute('aria-pressed', button.dataset.size === this.choice)
         this.element.querySelector('p').textContent = this.picked ? `${NAMES[this.picked]}: drag it, or change its size` : 'Drag them. Tap one to change its size'
         this.element.querySelector('output').textContent = this.picked ? `${Math.round((this.getPlace(this.picked)?.size ?? 1) * 100)} %` : 'All'
     }

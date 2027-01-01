@@ -1,3 +1,4 @@
+import { personal } from '../Personal.js'
 const CRASH = { gap: 'The canyon got you', rock: 'Into the rock', crate: 'Boom!', cactus: 'Ouch, a cactus', pillar: 'Into the pillar', log: 'Jump over the logs', boulder: 'Rolled over' }
 const show = (value) => Math.round(value).toLocaleString('en')
 
@@ -201,7 +202,7 @@ export class Hud
         this.showList()
 
         // The points count up
-        const start = performance.now(), time = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 650
+        const start = performance.now(), time = personal.isCalm ? 1 : 650
         const count = () =>
         {
             const k = Math.min(1, (performance.now() - start) / time)

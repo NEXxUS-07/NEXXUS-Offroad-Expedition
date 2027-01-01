@@ -3,11 +3,13 @@ import { soaked } from './Wet.js'
 import * as THREE from 'three/webgpu'
 import { positionLocal, uniform, vec4 } from 'three/tsl'
 import { Howler } from 'howler'
+import { getOut } from '../Personal.js'
 import { Game } from '../Game.js'
 import { clamp } from '../utilities/maths.js'
 import { TowRope } from './TowRope.js'
 import { Cockpit } from './Cockpit.js'
 import { Cabin } from './Cabin.js'
+import { Rollover } from './Recovery/Rollover.js'
 
 const LIGHTS = [ 'Lights off', 'Fog lights', 'High beam', 'Roof lights' ]
 const FOG_KEY = 'car-fog'
@@ -40,6 +42,7 @@ export class CarKit
         this.rope = new TowRope(this)
         this.cockpit = new Cockpit(this)
         this.cabin = new Cabin(this)
+        this.rollover = new Rollover(this)
         this.setGlow()
         this.setInputs()
         this.setTaps()
@@ -189,7 +192,7 @@ export class CarKit
         filter.frequency.value = 2200
         gain.gain.value = 0
         gain.gain.setTargetAtTime(0.13, context.currentTime, 0.015)
-        filter.connect(gain).connect(Howler.masterGain)
+        filter.connect(gain).connect(getOut())
         const tones = [ 311, 392, 313 ].map((frequency) =>
         {
             const tone = context.createOscillator()
@@ -464,6 +467,7 @@ export class CarKit
         }
         this.rope.update(delta)
         this.cockpit.update()
+        this.rollover.update(this.game.ticker.delta)
         this.cabin.states = this.cabin.getStates()
         this.cabin.sounds.update(this.cabin.states)
         this.cabin.update(delta)

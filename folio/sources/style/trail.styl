@@ -539,6 +539,21 @@ glass()
     &.is-car .of-bike
         display none
 
+    .room
+        display flex
+        justify-content space-between
+        gap 6px
+        margin-top 5px
+        font-size 10px
+        white-space nowrap
+
+        &[hidden]
+            display none !important
+
+        .is-low
+            color #ffb35c
+            text-decoration underline
+
     .names
         display flex
         align-items center
@@ -815,8 +830,14 @@ glass()
                 transform none
 
             .way
+                container way / inline-size
                 width 210px
                 padding 7px 11px 9px
+
+            // Little room between the map and the dials: time and place
+            @container way (max-width: 132px)
+                .row > .cell:last-child:not(.place)
+                    display none
 
             .day
                 display none
@@ -1054,10 +1075,7 @@ html.is-in-car
         display none
 
     html.is-mode-touch &
-        gap 4px
-        left calc(50% - 65px)
-        bottom calc(12px + env(safe-area-inset-bottom))
-
+        // Its place: see Inputs/Layout.js
         button
             width 38px
             height 38px
@@ -1065,18 +1083,6 @@ html.is-in-car
         svg
             width 21px
             height 21px
-
-        // Between the slider and the gears, also on small phones
-        @media (orientation: landscape) and (max-width: 790px)
-            &.is-visible
-                display grid
-                grid-template-columns repeat(3, 38px)
-                left calc(50% + 6px)
-
-        // Above the thumbs
-        @media (orientation: portrait)
-            left 50%
-            bottom calc(300px + env(safe-area-inset-bottom))
 
 // As often as the lamps themselves
 @keyframes hazard
@@ -1290,260 +1296,6 @@ html.is-cheering
 
 
 // Trail, stage and vehicle
-.offroad-panel
-    .sheet
-        max-width 690px
-        padding 14px 16px
-        display grid
-        grid-template-columns 1fr 1.25fr
-        gap 14px
-
-        @media (orientation: portrait)
-            grid-template-columns 1fr
-
-    button[aria-pressed]
-        background var(--card)
-        color var(--text)
-        border-radius 12px
-        box-shadow inset 0 0 0 2px transparent
-        transition background 0.15s, transform 0.12s
-
-        &[aria-pressed="true"]
-            background #ff6b0040
-            box-shadow inset 0 0 0 2px #ff6b00
-
-        &:active
-            transform scale(0.98)
-
-        &:disabled
-            opacity 0.45
-
-    // One question after the other
-    &:not([data-step="intro"]) .intro,
-    &[data-step="intro"] .sheet > :not(.close):not(.intro),
-    &[data-step="who"] .sheet > :not(.close):not(.who),
-    &[data-step="lobby"] .sheet > :not(.close):not(.lobby),
-    &[data-step="map"] .who,
-    &[data-step="map"] .lobby
-        display none
-
-    &.is-busy .lobby
-        opacity 0.6
-        pointer-events none
-
-    .who,
-    .lobby
-        grid-column 1 / -1
-
-    .who
-        display grid
-        grid-template-columns 1fr 1fr
-        gap 12px
-        padding 40px 0 4px
-
-        button
-            display grid
-            justify-items center
-            align-content center
-            gap 5px
-            min-height 150px
-            padding 12px
-            border-radius 14px
-            background var(--card)
-            color var(--text)
-            box-shadow inset 0 0 0 2px #ffffff1f
-            transition background 0.15s, transform 0.12s
-
-            html:not(.is-mode-touch) &:hover
-                background #ff6b0040
-                box-shadow inset 0 0 0 2px #ff6b00
-
-            &:active
-                transform scale(0.97)
-
-        svg
-            width 52px
-            height 52px
-            color #ff9a4a
-
-        strong
-            font-size 21px
-            font-weight 900
-
-        span
-            font-size 12px
-            font-weight 700
-            color #ffceca
-
-    .lobby
-        display grid
-        gap 9px
-        padding-top 2px
-
-        .enter
-            display grid
-            grid-template-columns 1fr 1fr auto
-            align-items end
-            gap 9px
-            padding-right 44px
-
-            @media (orientation: portrait)
-                grid-template-columns 1fr 1fr
-
-                .go
-                    grid-column 1 / -1
-
-        label
-            display grid
-            gap 4px
-            font-size 12px
-            font-weight 700
-
-        input
-            box-sizing border-box
-            width 100%
-            height 44px
-            padding 0 12px
-            border 0
-            border-radius 12px
-            background #ffffff
-            color #181818
-            font inherit
-            font-size 16px
-
-        .go
-            padding 0 22px
-
-        .scan
-            grid-column 1 / -1
-            display flex
-            align-items center
-            justify-content center
-            gap 8px
-            height 42px
-            border-radius 21px
-            background var(--card)
-            box-shadow inset 0 0 0 1px #ff95006b
-            color #ffb45e
-            font-size 15px
-            font-weight 800
-
-            svg
-                width 20px
-                height 20px
-
-        .room
-            display flex
-            align-items center
-            gap 14px
-
-            .qr
-                width 92px
-                height 92px
-                border-radius 8px
-                image-rendering pixelated
-
-            button
-                height 40px
-                padding 0 16px
-                border-radius 20px
-                background #ffffff22
-                color var(--text)
-                font-weight 800
-
-        .code
-            display grid
-
-            strong
-                font-size 28px
-                line-height 1
-                letter-spacing 2px
-                color #ffb04a
-
-        .people
-            display grid
-            grid-template-columns 1fr 1fr
-            gap 6px
-            max-height 40vh
-            margin 0
-            padding 0
-            overflow auto
-            list-style none
-
-            li
-                display flex
-                align-items center
-                gap 8px
-                min-height 40px
-                padding 0 8px 0 12px
-                border-radius 12px
-                background var(--card)
-
-            strong
-                overflow hidden
-                text-overflow ellipsis
-                white-space nowrap
-
-            span
-                flex 1
-                font-size 12px
-                color #ffceca
-
-            button
-                height 30px
-                padding 0 12px
-                border-radius 15px
-                background #ff6b00
-                color var(--text)
-                font-weight 800
-
-                &:disabled
-                    opacity 0.5
-
-        .error
-            margin 0
-            color #ff9a8a
-            font-size 13px
-            font-weight 700
-
-            &:empty
-                display none
-
-    &.is-in-room .enter,
-    &:not(.is-in-room) .room,
-    &:not(.is-in-room) .people,
-    &:not(.is-in-room) .lobby [data-garage]
-        display none
-
-    .vehicles
-        display grid
-        grid-template-columns 1fr 1fr
-        gap 6px
-
-        button
-            display flex
-            align-items center
-            justify-content center
-            gap 7px
-            height 38px
-            font-size 14px
-            font-weight 800
-
-        svg
-            width 26px
-            height 26px
-
-    .go
-        height 44px
-        border-radius 22px
-        background linear-gradient(#ffb02e, #ff6b00)
-        color var(--text)
-        font-size 18px
-        font-weight 900
-
-        &:active
-            transform scale(0.97)
-
 // The name on the doors, over the car: on a phone the keyboard comes from below
 .ride-sign
     position absolute
@@ -1606,288 +1358,6 @@ html.is-cheering
 
         &[hidden]
             display none
-
-.ride-garage
-    position absolute
-    left 50%
-    bottom calc(14px + env(safe-area-inset-bottom))
-    transform translate(-50%, 20px)
-    display flex
-    align-items center
-    gap 14px
-    max-width calc(100vw - 24px)
-    box-sizing border-box
-    padding 10px 12px
-    border-radius 18px
-    background var(--panel)
-    color var(--text)
-    font-weight 700
-    font-size 13px
-    opacity 0
-    pointer-events none
-    transition opacity 0.14s, transform 0.14s
-
-    .studio[data-mode="offroad"].is-visible &
-        opacity 1
-        pointer-events auto
-        transform translate(-50%, 0)
-
-    button
-        color inherit
-        font inherit
-        cursor pointer
-
-    svg
-        width 16px
-        height 16px
-        display block
-
-    .back
-        display flex
-        align-items center
-        gap 6px
-        height 40px
-        padding 0 14px 0 10px
-        border-radius 20px
-        background var(--card)
-
-    .ride
-        display flex
-        align-items center
-        gap 4px
-
-        > div
-            min-width 118px
-            display grid
-            justify-items center
-            gap 6px
-
-        strong
-            font-size 15px
-
-        .dots
-            display flex
-            gap 5px
-
-            i
-                width 6px
-                height 6px
-                border-radius 3px
-                background #ffffff40
-                transition width 0.2s, background-color 0.2s
-
-                &.is-on
-                    width 16px
-                    background #ff6b00
-
-    .step
-        display grid
-        place-items center
-        width 40px
-        height 40px
-        border-radius 50%
-        background #ff6b00
-
-        &:active
-            transform scale(0.92)
-
-        &[data-step="1"] svg
-            transform scaleX(-1)
-
-    .paints
-        display flex
-        gap 2px
-        transition opacity 0.2s
-
-        &.is-off
-            opacity 0.25
-            pointer-events none
-
-        button
-            width 30px
-            height 40px
-            display grid
-            place-items center
-
-            &::after
-                content ''
-                width 20px
-                height 20px
-                border-radius 50%
-                background var(--paint)
-                box-shadow 0 0 0 2px #ffffff40
-                transition box-shadow 0.15s
-
-            &[aria-pressed="true"]::after
-                box-shadow 0 0 0 2px #181818, 0 0 0 4px #ffffff
-
-    // What is special about this one
-    p
-        position absolute
-        left 50%
-        bottom calc(100% + 8px)
-        margin 0
-        padding 6px 14px
-        border-radius 14px
-        background #181818b3
-        transform translateX(-50%)
-        text-align center
-        text-wrap balance
-        width max-content
-        max-width 100%
-        box-sizing border-box
-
-    .stats
-        display grid
-        grid-template-columns auto auto
-        gap 5px 12px
-        font-size 11px
-
-        span
-            display grid
-            grid-template-columns 52px 44px
-            align-items center
-
-        i
-            height 5px
-            border-radius 3px
-            overflow hidden
-            background #ffffff26
-
-            &::after
-                content ''
-                display block
-                height 100%
-                border-radius inherit
-                background #ff6b00
-                transform-origin 0 50%
-                transform scaleX(var(--amount))
-                transition transform 0.3s
-
-        .facts
-            grid-column 1 / -1
-            color #ffc48a
-            font-size 10.5px
-            font-style normal
-            white-space nowrap
-
-    .go, .around
-        height 44px
-        padding 0 20px
-        border-radius 22px
-        background #ff6b00
-        font-size 15px
-        white-space nowrap
-
-    .sign
-        height 40px
-        padding 0 14px
-        border-radius 20px
-        background var(--card)
-        white-space nowrap
-
-    .around
-        background transparent
-        box-shadow inset 0 0 0 1.5px #ff8a2a
-        color #ffb56b
-
-        &[hidden]
-            display none
-
-    @media (orientation: portrait)
-        flex-wrap wrap
-        justify-content space-between
-        width calc(100vw - 24px)
-        row-gap 8px
-
-        .stats
-            width 100%
-            justify-content space-between
-
-        .go, .around
-            flex 1
-
-    // Phones and small windows: what it can do goes over the bar
-    @media (orientation: landscape) and (max-width: 1110px)
-        gap 8px
-
-        .ride strong
-            white-space nowrap
-
-        .back span
-            display none
-
-        .back
-            flex none
-            width 44px
-            height 44px
-            justify-content center
-            padding 0
-
-        .stats
-            position absolute
-            right 0
-            bottom calc(100% + 8px)
-            padding 9px 12px
-            border-radius 14px
-            background var(--panel)
-
-        p
-            left 0
-            max-width calc(100% - 256px)
-            transform none
-            text-align left
-
-    @media (orientation: landscape) and (max-width: 760px)
-        gap 6px
-        padding 8px
-
-        .stats
-            display none
-
-        p
-            left 50%
-            max-width 100%
-            transform translateX(-50%)
-
-        .ride > div
-            min-width 92px
-
-        .go, .around
-            padding 0 13px
-            font-size 14px
-
-    // The smallest: the colours go over it as well
-    @media (orientation: landscape) and (max-width: 760px)
-        width max-content
-
-        .paints
-            position absolute
-            right 0
-            bottom calc(100% + 8px)
-            padding 2px 8px
-            border-radius 14px
-            background var(--panel)
-
-        p
-            left 0
-            max-width calc(100% - 252px)
-            transform none
-
-    @media (orientation: landscape) and (min-width: 761px) and (max-width: 940px)
-        gap 10px
-
-        .back span
-            display none
-
-        .paints button
-            width 26px
-
-        .stats
-            gap 5px 8px
-
-            span
-                grid-template-columns 50px 34px
 
 // The display of the ride has this place
 html.is-on-trail .notifications
@@ -1979,128 +1449,8 @@ html.is-filming .arena
         bottom auto
 
 
-// Five seconds of the trail, before the questions
-.offroad-panel
-    &[data-step="intro"] .sheet
-        width unquote('min(920px, 94vw, 158vh)')
-        max-width none
-        padding 0
-        overflow hidden
 
-    .intro
-        grid-column 1 / -1
-        position relative
-        aspect-ratio 16 / 9
-        overflow hidden
-        background #181818
-        cursor pointer
-        outline none
 
-        img, video
-            position absolute
-            inset 0
-            width 100%
-            height 100%
-            object-fit cover
-
-        &.is-playing img
-            animation intro-near 6s linear both
-
-        video
-            opacity 0
-            transition opacity 0.35s
-
-        &.is-moving video
-            opacity 1
-
-        &::after
-            content ''
-            position absolute
-            inset 0
-            background linear-gradient(to top, #120b08e0, #120b0800 55%)
-
-        .words
-            position absolute
-            left 5%
-            right 5%
-            bottom 8%
-            z-index 1
-            color var(--text)
-
-            strong
-                display block
-                font-family "Amatic SC", sans-serif
-                font-size clamp(38px, 9vmin, 84px)
-                line-height 0.95
-
-            span
-                color #ffc79a
-                font-size clamp(13px, 2.4vmin, 18px)
-                font-weight 700
-
-            ol
-                display flex
-                flex-wrap wrap
-                gap 4px 8px
-                margin 10px 0 0
-                padding 0
-                list-style none
-
-            li
-                padding 2px 9px
-                border 1px solid #ffb98f77
-                border-radius 12px
-                background #ff7a2a2e
-                font-size clamp(10px, 1.9vmin, 14px)
-                font-weight 700
-
-        &.is-playing strong, &.is-playing span
-            animation intro-in 0.6s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both
-
-        &.is-playing li
-            animation intro-in 0.45s calc(0.8s + var(--n) * 0.55s) cubic-bezier(0.2, 0.8, 0.2, 1) both
-
-        .bar
-            position absolute
-            left 0
-            bottom 0
-            z-index 1
-            width 100%
-            height 4px
-            background #ff7a2a
-            transform-origin 0 50%
-
-        &.is-playing .bar
-            animation intro-bar 5.2s linear both
-
-        em
-            position absolute
-            right 4%
-            bottom 8%
-            z-index 1
-            padding 5px 14px
-            border 1px solid #ffb98f88
-            border-radius 16px
-            background #181818aa
-            color var(--text)
-            font-size 13px
-            font-style normal
-            font-weight 700
-
-@keyframes intro-near
-    from
-        transform scale(1)
-    to
-        transform scale(1.14)
-
-@keyframes intro-in
-    from
-        opacity 0
-        transform translateY(16px)
-
-@keyframes intro-bar
-    from
-        transform scaleX(0)
 
 .cockpit .shifter small b
     display block
@@ -2278,3 +1628,15 @@ html.is-filming .arena
     to
         opacity 1
         translate calc(-50% - 1px) 0
+
+// Beside the way back on a low screen, clear of the sheet of the car. Under both where there is no room for that
+@media (max-height: 480px)
+    .ride-sign
+        left calc(108px + env(safe-area-inset-left))
+        transform none
+
+@media (max-height: 480px) and (max-width: 800px)
+    .ride-sign
+        left 50%
+        top calc(114px + env(safe-area-inset-top))
+        transform translateX(-50%)

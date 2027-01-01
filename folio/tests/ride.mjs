@@ -20,7 +20,7 @@ export const ride = (name = 'ridge', gear = 'A', { slope = 0, grip = 0.9, resist
             vehicle.forwardSpeed = car.v * UNIT
             box.raw = foot
             const delta = 1 / rate, steps = Math.ceil(delta * 540), h = delta / steps
-            box.update(delta, { gas: gear === 'N' ? 0 : trail.gear === 'R' ? - foot : foot, wheel: car.wheel * UNIT, load: resist + sin * (trail.gear === 'R' ? - 1 : 1), settings, slope: sin, support: 1, isFree: true, mass, share: 0 })
+            box.update(delta, { gas: trail.gear === 'N' ? 0 : trail.gear === 'R' ? - foot : foot, wheel: car.wheel * UNIT, load: resist + sin * (trail.gear === 'R' ? - 1 : 1), settings, slope: sin, support: 1, isFree: true, mass, share: 0 })
             for(let n = 0; n < steps; n++)
             {
                 const inner = mass * 0.2, weight = mass * 9.81, { inertia } = train, force = train.step(h, inertia ? car.shaft : 0)

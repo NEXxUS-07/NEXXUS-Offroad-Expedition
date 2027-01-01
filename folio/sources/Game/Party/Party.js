@@ -6,7 +6,7 @@ import { WORLDS } from '../Worlds/Worlds.js'
 import { Crown } from './Crown.js'
 import { Drag } from './Drag.js'
 import { Moto } from './Moto.js'
-import { getSent, isJump, Lead } from './Lead.js'
+import { follow, getSent } from './Lead.js'
 import { Voice } from './Voice.js'
 import { MOTO_PLACES } from '../Worlds/places.js'
 import { WORLD_NAMES } from '../../data/championship.js'
@@ -29,7 +29,6 @@ const EMOJIS = [ '👋', '😂', '🔥', '❤️', '👍', '😎', '🏁', '😮
 const STORAGE_KEY = 'ride-party'
 const LATE = 0.14, LATE_SLOW = 0.85      // Seconds behind, so that there is always a next position. LATE follows the network
 const BYTES = 24
-const GUESS = 0.22                      // Seconds a rider goes on when the next position is missing
 const HEIGHT = 0.87                     // From the middle of the bike to the ground
 const COUNTDOWN = 5
 const GONE = 4.5                        // Seconds without a word on a direct line: disconnected
@@ -836,46 +835,7 @@ export class Party
         }
         else
         {
-            const time = this.now - rider.late
-            let index = samples.length - 1
-            while(index > 0 && samples[index].time > time)
-                index--
-            const a = samples[index], b = samples[index + 1], before = samples[index - 1], goal = this.goal ??= new THREE.Vector3(), turn = this.turned ??= new THREE.Quaternion()
-            if(!b)
-            {
-                // The next one is missing: a moment further the same way
-                goal.copy(a.position)
-                turn.copy(a.quaternion)
-                const way = before ? a.time - before.time : 0
-                if(way > 0.01 && way < 2 && !isJump(before, a))
-                    goal.addScaledVector((this.way ??= new THREE.Vector3()).subVectors(a.position, before.position), clamp(time - a.time, 0, GUESS) / way)
-            }
-            else if(isJump(a, b, before))
-            {
-                goal.copy(b.position)
-                turn.copy(b.quaternion)
-            }
-            else
-            {
-                // A curve through the positions: straight pieces would shake at every corner
-                const span = b.time - a.time, k = clamp((time - a.time) / span, 0, 1), k2 = k * k, k3 = k2 * k, after = samples[index + 2]
-                const from = before && a.time - before.time < span * 3 && !isJump(before, a) ? before : a, to = after && after.time - b.time < span * 3 && !isJump(b, after, a) ? after : b
-                const start = span / (b.time - from.time), end = span / (to.time - a.time)
-                for(const axis of [ 'x', 'y', 'z' ])
-                {
-                    const p = a.position[axis], q = b.position[axis]
-                    goal[axis] = p * (2 * k3 - 3 * k2 + 1) + q * (3 * k2 - 2 * k3) + (q - from.position[axis]) * start * (k3 - 2 * k2 + k) + (to.position[axis] - p) * end * (k3 - k2)
-                }
-                turn.slerpQuaternions(a.quaternion, b.quaternion, k)
-            }
-            // Cars are heavy enough to know where they are by now. A bike in the air is not
-            if(rider.isTruck)
-                (rider.lead ??= new Lead()).apply(goal, turn, rider.late + (this.link.peers.get(rider.id)?.travel ?? 0.03), delta)
-            else
-                rider.lead?.reset()
-            const ease = position.distanceTo(goal) > 6 ? 1 : 1 - Math.exp(- delta * (rider.isTruck ? 45 : 28))
-            position.lerp(goal, ease)
-            quaternion.slerp(turn, ease)
+            follow(rider, this.now, delta, this.link.peers.get(rider.id)?.travel)
         }
 
         const away = position.distanceTo(this.game.view.place)

@@ -41,6 +41,7 @@ export class Dawn
         this.held = mesh(relay.getCase(), this.driver)
         this.held.position.set(0.52, 0.78, 0)
         this.held.rotation.y = Math.PI / 2
+        relay.battery.dress(this.held)
         this.group.add(this.driver)
         // Lights of the houses far below, and those of the mast
         const lights = []

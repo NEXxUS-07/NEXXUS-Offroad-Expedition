@@ -1,9 +1,11 @@
+import { Saves } from './Saves.js'
 import * as THREE from 'three/webgpu'
 import { Howl, Howler } from 'howler'
 import { Game } from './Game.js'
 import { remap, remapClamp, clamp } from './utilities/maths.js'
 import gsap from 'gsap'
 import { Events } from './Events.js'
+import { personal } from './Personal.js'
 
 export class Audio
 {
@@ -107,6 +109,7 @@ export class Audio
         item.around = options.around ?? 0       // Metres: closer than this it comes from more than one side
         item.rate = options.rate ?? 1
         item.volume = options.volume ?? 0.5
+        item.kind = options.path.startsWith('sounds/engine/') ? 'engine' : 'effects'         // Whose loudness it follows, see Personal.js
         item.antiSpam = options.antiSpam ?? 0.1
         item.lastPlay = -Infinity
         item.onPlaying = options.onPlaying ?? null
@@ -572,7 +575,7 @@ export class Audio
             
             Howler.mute(true)
             this.mute.active = true
-            localStorage.setItem('soundToggle', '1')
+            Saves.keep('soundToggle', '1')
             document.documentElement.classList.add('is-audio-muted')
             this.events.trigger('muteChange', [ true ])
         }
@@ -584,7 +587,7 @@ export class Audio
             
             Howler.mute(false)
             this.mute.active = false
-            localStorage.setItem('soundToggle', '0')
+            Saves.keep('soundToggle', '0')
             document.documentElement.classList.remove('is-audio-muted')
             this.events.trigger('muteChange', [ false ])
         }
@@ -690,7 +693,7 @@ export class Audio
                     item.howl.rate(item.lastRate = rate)
 
                 // Volume
-                const volume = item.volume * distanceFadeMultiplier
+                const volume = item.volume * distanceFadeMultiplier * personal.get(item.kind)
                 const isMuted = volume < 0.01
                 if(!(Math.abs(volume - item.lastVolume) < 0.004) || isMuted !== item.isMuted)
                     item.howl.volume(item.lastVolume = volume)

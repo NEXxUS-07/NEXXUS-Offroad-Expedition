@@ -14,6 +14,7 @@ import { MAPS } from '../../data/offroad.js'
 
 const STORAGE_KEY = 'ride-worlds'
 const STUCK = 45000         // Milliseconds without any progress until loading counts as failed
+const REST = 40           // Seconds without being seen until a land gives back what it can load again
 
 // Doors of the small worlds, on the sand between the landing and the canyon. "project" is a title of data/projects.js
 export const WORLDS = [
@@ -311,6 +312,8 @@ export class Worlds
             const world = await this.load(name)
             if(world)
             {
+                if(world.isResting)
+                    await (world.waking ??= world.wake().finally(() => { world.waking = null }))
                 await this.warm(world, isQuiet)
                 return world
             }
@@ -350,7 +353,7 @@ export class Worlds
     getLand(name)
     {
         const world = this.items[name]?.world
-        return world?.isWarm === 2 ? world : null
+        return world?.isWarm === 2 && !world.isResting ? world : null
     }
 
     // The name of the land at a place, there or not
@@ -429,6 +432,14 @@ export class Worlds
             const isShown = plane.isFar ? false : isCoast ? way < fog.far.value : (!isOut || name === 'redrock' && deep < fog.far.value) && Math.max(middle, radius) + fog.far.value > inner - 14 && Math.min(middle, radius) - fog.far.value < outer
             if(isShown !== !!land.isShown)
                 land.show(isShown)
+            // Long gone, and nobody on the way there
+            land.hidden = isShown || way < 400 || run?.map === name || plane.isActive || !land.rest ? 0 : (land.hidden ?? 0) + delta
+            if(land.hidden > REST)
+            {
+                land.hidden = land.mood = 0
+                land.rest()
+                continue
+            }
             land.mood = clamp((land.mood ?? 0) + clamp((seen === name ? 1 : 0) - (land.mood ?? 0), - delta * 0.7, delta * 0.7), 0, 1)
             land.grass.show(isShown && (isCoast ? getJapanDistance(eye.x, eye.z) < reach : !isOut && middle + reach > inner - 2 && middle - reach < outer) && !plane.isShown)
             if(isShown && land !== this.current)

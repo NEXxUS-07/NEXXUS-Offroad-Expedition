@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { attribute, cameraPosition, cos, dFdx, dFdy, dot, float, Fn, mix, modelWorldMatrix, normalGeometry, positionGeometry, positionWorld, reflect, sin, smoothstep, step, texture, uniform, uv, varying, vec3, vec4 } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
+import { PLACES } from '../../data/boarding.js'
 import { Bonnet, getCranking, getTurn, Mounts, TAU } from '../../data/bonnet.js'
 import { setLimbs } from './CarBody.js'
 import { cover, getWheels, paint, soil } from './Cars.js'
@@ -41,9 +42,10 @@ export class Bay
 
     get isLoading() { return !!this.coming }
 
-    // The files of a car. Asked twice it is one load, and another car makes the first one worthless
-    load(name)
+    // The files of a car. Asked twice it is one load, and another car makes the first one worthless. "isUrgent": somebody waits at the bonnet
+    load(name, isUrgent = false)
     {
+        this.isUrgent = isUrgent || this.isUrgent && this.coming?.name === name
         if(this.kept?.name === name)
             return Promise.resolve(this.kept)
         if(this.coming?.name !== name)
@@ -52,6 +54,13 @@ export class Bay
             this.coming = { name, promise }
         }
         return this.coming.promise
+    }
+
+    // Everything it is made of, as the loaders ask for it
+    getFiles(name)
+    {
+        const tail = this.game.quality.isMobile ? '-low' : ''
+        return [ `${name}.glb`, `${name}${tail}.ktx`, `${name}-relief${tail}.ktx` ].map(file => `vehicle/engine/${file}?cb=${VERSION}`)
     }
 
     async fetch(name)
@@ -66,7 +75,14 @@ export class Bay
             const late = new Promise((resolve, reject) => { timer = setTimeout(reject, PATIENCE * 1000, new Error('no answer')) })
             const [ { scene }, colour, relief ] = await Promise.race([ Promise.all(parts), late ])
             const item = this.build(name, scene, colour, relief)
-            await this.draw(item)
+            // Another car came to the garage meanwhile
+            const isOld = () => !!this.coming && this.coming.name !== name
+            isOld() || await this.draw(item, isOld)
+            if(isOld())
+            {
+                this.dispose(item)
+                throw new Error('another car')
+            }
             // Only one stays, and never one that hangs on the car goes
             if(this.kept !== this.item)
                 this.dispose(this.kept)
@@ -121,7 +137,7 @@ export class Bay
     }
 
     // Its shaders and its pictures, one after the other, before the latch lets go
-    async draw(item)
+    async draw(item, isOld = () => false)
     {
         const meshes = []
         item.root.traverse(child => { child.isMesh && meshes.push(child) })
@@ -131,8 +147,11 @@ export class Bay
         {
             for(const one of meshes)
             {
+                if(isOld())
+                    break
                 new Warmup().draw([ one ])
-                await new Promise(resolve => { setTimeout(resolve, 16) })
+                // A picture between two of them
+                await new Promise(resolve => { setTimeout(resolve, this.isUrgent ? 16 : 60) })
             }
         }
         finally { item.root !== this.item?.root && item.root.removeFromParent() }
@@ -166,8 +185,14 @@ export class Bay
             body.geometry = this.closed
         item.root.removeFromParent()
         this.item = this.closed = null
+        this.rest()
+    }
+
+    // Nobody needs it now. As long as the car stands in the garage it stays
+    rest()
+    {
         clearTimeout(this.timer)
-        this.timer = setTimeout(() => { if(!this.item && !this.coming) { this.dispose(this.kept); this.kept = null } }, REST * 1000)
+        this.timer = setTimeout(() => { if(!this.item && !this.coming && !this.game.inspection.isOn) { this.dispose(this.kept); this.kept = null } }, REST * 1000)
     }
 
     dispose(item)
@@ -253,8 +278,8 @@ export class Bay
     // Where the camera looks, in the world
     getMiddle(target)
     {
-        const [ x ] = this.item?.info.turns.crank.at ?? [ 1.5 ], { hinge } = this.item ?? { hinge: { x: 1, y: 1.3 } }
-        return this.truck.body.localToWorld(target.set((x + hinge.x) / 2 + 0.06, hinge.y - 0.22, 0))
+        const { item } = this, [ x, y ] = item ? [ (item.info.turns.crank.at[0] + item.hinge.x) / 2 + 0.06, item.hinge.y - 0.22 ] : PLACES[this.truck.name].engine
+        return this.truck.body.localToWorld(target.set(x, y, 0))
     }
 
     /**

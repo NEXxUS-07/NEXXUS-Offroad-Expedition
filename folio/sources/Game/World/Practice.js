@@ -22,7 +22,12 @@ export class Practice
     start(map, one)
     {
         const { party, worlds } = this.game, { trail } = this
-        if(party?.isOn || !worlds.canMove || trail.run && !trail.run.drill)
+        if(party?.isOn || trail.run && !trail.run.drill)
+            return false
+        // The exercise before is over: as long as it is there no other drive can begin
+        if(trail.run && !trail.isTowing && !worlds.isMoving)
+            trail.stop()
+        if(!worlds.canMove)
             return false
         this.map = map
         this.next = null
@@ -33,9 +38,10 @@ export class Practice
     begin()
     {
         document.documentElement.classList.add('is-drill')
-        this.trail.set('placeName', 'Practice')
+        this.trail.set('placeName', this.trail.run.drill.lesson ? 'Academy' : 'Practice')
         this.trail.set('leftName', 'Finish')
         this.clean()
+        this.trail.academy.begin()
     }
 
     // All of the car and of the ground as in the first try
@@ -69,6 +75,7 @@ export class Practice
         this.clean()
         run.state = 'running'
         this.game.welcome.card.hide()
+        run.drill.lesson && trail.academy.begin(true)
     }
 
     again()
@@ -104,6 +111,8 @@ export class Practice
     fail(reason)
     {
         const { trail } = this
+        if(trail.run.drill.lesson)
+            return trail.academy.fail()
         if(!reason || !this.meter.isOn)
             return this.again()
         trail.run.state = 'done'

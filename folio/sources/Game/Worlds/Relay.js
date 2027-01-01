@@ -3,6 +3,7 @@ import { box, part, tube } from '../World/Props.js'
 import { Story } from './Story.js'
 import { Folk } from './Folk.js'
 import { Dawn } from './Dawn.js'
+import { RelayCase } from '../World/RelayCase.js'
 import { ENDINGS, addDrive, getCare, getEnding, newStory, readBook } from '../../data/signal.js'
 import data from '../../data/japan.json'
 
@@ -11,10 +12,8 @@ const NAVY = '#26344f', INDIGO = '#3a4a68', MOSS = '#56613c', AMBER = '#f0a22e',
 export const PLACES = { emi: [ 96, 1 ], ren: [ 1746, 1 ], gauge: [ 3948, 1 ], caretaker: [ 5043, 1 ], van: [ 5457, 1 ], crew: [ 5607, 1 ], camp: [ 7026, 1 ], colleague: [ 8580, - 1 ], relay: [ 11964, 1 ] }
 // Those who have nothing to do with the story: they live and work along the way
 export const NEIGHBOURS = { street: [ 180, - 1 ], garden: [ 258, 1 ], sawyers: [ 3192, 1 ], workshop: [ 5082, 1 ], stackers: [ 6402, - 1 ], watch: [ 8262, - 1 ] }
-// Where the case is tied down, in metres of each car: on what is behind the seats
 const KEY = 'ride-signal'
 const GIFTS = { badge: 'Japan Expedition badge', decal: 'the “Last Signal” decal', guardian: 'Guardian of the Mountain', thanks: 'a letter from the rescue crew' }
-const SOCKETS = { ridge: [ - 1.62, 0.62, 0 ], s70: [ - 1.55, 0.6, 0 ], runner: [ - 1.45, 1.06, 0 ], s79: [ - 1.62, 0.6, 0 ] }
 
 /**
  * The story of the Japan Expedition. A storm has taken the relay on the mountain off the air. Emi from the mill hands over a blue battery
@@ -102,13 +101,15 @@ export class Relay extends Story
         this.setNeighbours(facing, look)
 
         // The one that travels. It goes with the car and weighs nothing: the cars stay as fair to each other as they are
-        this.load = new THREE.Mesh(this.waiting.geometry, land.material)
-        this.load.castShadow = true
-        this.load.visible = false
-        this.game.scene.add(this.load)
+        this.battery = new RelayCase(this.waiting.geometry, land.material)
+        this.load = this.battery.mesh
         this.setCase('home')
         this.setCrew()
         this.dawn = new Dawn(this)
+        // Until the real one is there, and if it never comes, a plain one of boxes stands everywhere
+        this.battery.dress(this.waiting)
+        this.battery.dress(this.mounted)
+        this.battery.load().catch((error) => { this.game.core?.errors.add('asset', `The relay case did not load: ${error.message}`) })
     }
 
     // Somebody who moves, see Folk.js
@@ -160,7 +161,7 @@ export class Relay extends Story
         }
     }
 
-    // A blue case with corners, latches, a handle and two straps
+    // A blue case with corners, latches, a handle and two straps, for as long as the one of World/RelayCase.js is on its way
     getCase()
     {
         return [
@@ -315,15 +316,8 @@ export class Relay extends Story
         this.updateStory(delta)
         this.dawn.update()
         this.run?.story && this.game.world.trail.run?.state === 'running' && this.guard(delta)
-        const { game, load } = this, { physicalVehicle: vehicle } = game, time = game.ticker.elapsed
-        const isLoaded = this.place === 'car' && !!vehicle.isTruck && !!this.run && !game.view.chase.isHidden
-        if(isLoaded)
-        {
-            const [ x, y, z ] = SOCKETS[game.world.trail.truck.name] ?? SOCKETS.ridge
-            load.quaternion.copy(vehicle.quaternion)
-            load.position.set(x, y, z).applyQuaternion(vehicle.quaternion).add(vehicle.position)
-        }
-        load.visible = isLoaded
+        const { game } = this, { physicalVehicle: vehicle } = game, time = game.ticker.elapsed
+        this.battery.update(this.place === 'car' && !!vehicle.isTruck && !!this.run && !game.view.chase.isHidden)
         this.live(time, delta)
         this.hazard.visible = time % 0.9 < 0.45
         // It blinks while the water is high

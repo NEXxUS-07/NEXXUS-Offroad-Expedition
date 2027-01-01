@@ -1,11 +1,14 @@
 import { GearKeys } from './Inputs/GearKeys.js'
 import { NAMES, ORDER } from '../data/screen.js'
 import { Controls } from './Inputs/Controls.js'
+import { Gamepad } from './Inputs/Gamepad.js'
 import { Game } from './Game.js'
 import { Quality } from './Quality.js'
 import { DETAILS, GRAPHICS, PARTS } from '../data/graphics.js'
 import { Ghosts } from './World/Ghosts.js'
 import { homeSky } from './HomeSky.js'
+import { CHOICES, personal } from './Personal.js'
+import { SettingsPage } from './SettingsPage.js'
 
 export class Options
 {
@@ -21,6 +24,7 @@ export class Options
         this.setWeather()
         this.setMirrors()
         this.setHints()
+        this.setHelp()
         this.setHaptics()
         this.setAside()
         this.setGearKeys()
@@ -30,6 +34,42 @@ export class Options
         this.setReset()
         this.setRenderer()
         this.setServer()
+        this.setPersonal()
+        this.page = new SettingsPage(this)
+    }
+
+    // What a button says: when the page opens, and when all of it was put back
+    onShow(callback)
+    {
+        const { events } = this.game.menu.items.get('options')
+        events.on('open', callback)
+        events.on('refresh', callback)
+    }
+
+    // The choices of Personal.js, each a button that goes to the next one
+    setPersonal()
+    {
+        personal.apply()
+        for(const row of this.element.querySelectorAll('[data-personal]'))
+        {
+            const name = row.dataset.personal, { values, isTouch } = CHOICES[name], button = row.querySelector('button'), text = button.querySelector('span')
+            if(isTouch && !this.game.quality.isMobile)
+            {
+                row.remove()
+                continue
+            }
+            const show = () => { text.textContent = values[personal.choice[name]][0] }
+            show()
+            personal.events.on('change', show)
+            button.addEventListener('click', () => { personal.set({ [name]: (personal.choice[name] + 1) % values.length }) })
+        }
+        // Where the pedals are now can only be told while they are there
+        const row = this.element.querySelector('.js-hand-row'), button = row.querySelector('button'), text = button.querySelector('span'), { layout } = this.game
+        if(!this.game.quality.isMobile)
+            return row.remove()
+        const show = () => { button.disabled = !layout.canSwap; text.textContent = layout.canSwap ? layout.isLeft ? 'Left' : 'Right' : 'In a drive' }
+        this.onShow(show)
+        button.addEventListener('click', () => { layout.swap(); show() })
     }
 
     setSound()
@@ -68,9 +108,11 @@ export class Options
             const real = quality.isSteady ? 30 : rate
             const isShort = frame > (rhythm || period) * 1.2
             const wanted = target || Quality.AUTO
-            rateText.textContent = target || 'Auto'
+            rateText.textContent = target === Quality.ALL ? 'Uncapped' : target || 'Auto'
             if(isShort)
                 tooltip.textContent = `This device reaches about ${Math.round(1 / frame)} here`
+            else if(target === Quality.ALL)
+                tooltip.textContent = `As fast as the screen: up to ${hertz}`
             else if(wanted > hertz * 1.05)
                 tooltip.textContent = `Your screen shows ${hertz} at most`
             else if(target === 30)
@@ -85,7 +127,7 @@ export class Options
         const move = (step) =>
         {
             // Only what the screen can show. 70 is from an earlier version
-            const rates = Quality.RATES.filter(rate => rate <= Math.max(60, quality.hertz * 1.05)), { target } = quality
+            const { rates, target } = quality
             const at = rates.includes(target) ? rates.indexOf(target) : step > 0 ? rates.findLastIndex(rate => rate < target) : rates.findIndex(rate => rate > target)
             quality.chooseRate(rates[(Math.max(0, at) + step + rates.length) % rates.length])
         }
@@ -107,8 +149,15 @@ export class Options
             isSwiped = false
         })
         updateRate()
+        const saver = find('saver-toggle'), measure = find('measure')
+        const updateSaver = () => { saver.querySelector('span').textContent = quality.isSaving ? 'On' : 'Off'; saver.setAttribute('aria-pressed', quality.isSaving) }
+        saver.addEventListener('click', () => { quality.save30(!quality.isSaving) })
+        measure.addEventListener('click', () => { quality.measure(); measure.querySelector('span').textContent = 'While you drive' })
+        updateSaver()
+        quality.events.on('change', updateSaver)
+        this.onShow(() => { measure.querySelector('span').textContent = 'Measure' })
         quality.events.on('change', updateRate)
-        this.game.menu.items.get('options').events.on('open', updateRate)
+        this.onShow(updateRate)
     }
 
     // A part of the real screen, or Auto. What is drawn of it is told below: nothing is taken away in silence
@@ -135,7 +184,7 @@ export class Options
         auto.addEventListener('click', () => { clearTimeout(timer); timer = null; quality.chooseSharp(quality.sharp === null ? Math.max(0.5, Math.min(1, Math.round(quality.getSharpness(viewport.width, viewport.height).real * 20) / 20)) : null); say() })
         quality.events.on('change', say)
         viewport.events.on('change', say, 9)
-        this.game.menu.items.get('options').events.on('open', say)
+        this.onShow(say)
         say()
     }
 
@@ -146,6 +195,7 @@ export class Options
         for(const [ name, { name: title, values, limit, start } ] of Object.entries(PARTS))
         {
             const row = document.createElement('tr')
+            row.dataset.group = 'graphics'
             row.innerHTML = `<td>${title}<small role="status"></small></td><td><button class="button is-small" data-part="${name}" aria-label="${title}"><span></span></button></td>`
             const button = row.querySelector('button'), text = row.querySelector('span'), note = row.querySelector('small')
             // What the device can't do is left out and told, but a choice that was made stays until somebody changes it
@@ -164,7 +214,7 @@ export class Options
             })
             quality.events.on('change', show)
             quality.events.on('parts', show)
-            this.game.menu.items.get('options').events.on('open', show)
+            this.onShow(show)
             rows.at(- 1).after(row)
             rows.push(row)
         }
@@ -188,7 +238,7 @@ export class Options
         const element = this.element.querySelector('.js-controls-toggle')
         const text = element.querySelector('span')
         const update = () => { text.textContent = this.game.controls.title }
-        this.game.menu.items.get('options').events.on('open', update)
+        this.onShow(update)
         this.game.inputs.events.on('modeChange', update)
         element.addEventListener('click', async () => { await this.game.controls.toggle(); update() })
 
@@ -203,7 +253,14 @@ export class Options
         const sensitivity = this.element.querySelector('.js-sensitivity-toggle')
         const show = () => { sensitivity.querySelector('span').textContent = Controls.SENSITIVITIES[this.game.controls.level][0] }
         show()
+        this.onShow(show)
         sensitivity.addEventListener('click', () => { this.game.controls.toggleSensitivity(); show() })
+
+        const zone = this.element.querySelector('.js-zone-toggle'), { gamepad } = this.game.inputs
+        const showZone = () => { zone.querySelector('span').textContent = Gamepad.ZONES[gamepad.zone][0] }
+        showZone()
+        this.onShow(showZone)
+        zone.addEventListener('click', () => { gamepad.toggleZone(); showZone() })
     }
 
     setRadio()
@@ -214,10 +271,19 @@ export class Options
         element.addEventListener('click', () => { this.game.radio.next() })
     }
 
+    // The Academy, and what a control is for
+    setHelp()
+    {
+        const { menu } = this.game, press = (name, act) => { this.element.querySelector(name).addEventListener('click', () => { menu.close(); act(this.game.world.trail) }) }
+        press('.js-academy-open', trail => trail.academy.choose())
+        press('.js-controls-guide', async () => { (await import('./World/AcademyPanel.js')).AcademyPanel.show('controls') })
+        press('.js-controls-ask', trail => { trail.help.ask() })
+    }
+
     setHints()
     {
         const element = this.element.querySelector('.js-hints-replay'), text = element.querySelector('span')
-        this.game.menu.items.get('options').events.on('open', () => { text.textContent = 'Show again' })
+        this.onShow(() => { text.textContent = 'Show again' })
         element.addEventListener('click', () =>
         {
             const touch = this.game.world?.trail?.kit?.cabin?.touch
@@ -231,7 +297,7 @@ export class Options
     setMirrors()
     {
         const element = this.element.querySelector('.js-mirrors-toggle'), get = () => this.game.world?.trail?.kit?.cabin?.mirrors, show = () => { element.querySelector('span').textContent = { auto: 'Auto', live: 'Live', plain: 'Plain' }[get()?.mode ?? 'auto'] }
-        this.game.menu.items.get('options').events.on('open', show)
+        this.onShow(show)
         element.addEventListener('click', () => { const mirrors = get(); mirrors?.setMode({ auto: 'live', live: 'plain', plain: 'auto' }[mirrors.mode]); show() })
     }
 
@@ -240,7 +306,7 @@ export class Options
         const element = this.element.querySelector('.js-weather-toggle')
         const text = element.querySelector('span')
         const { game } = this, home = homeSky, show = () => { text.textContent = game.climate.title }
-        this.game.menu.items.get('options').events.on('open', () => { show(); home.tell() })
+        this.onShow(() => { show(); home.tell() })
         element.addEventListener('click', () => { game.climate.toggle(); show() })
         const light = this.element.querySelector('.js-daylight-toggle')
         light.addEventListener('click', () => { home.setLocal(!home.isLocal) })
@@ -314,11 +380,11 @@ export class Options
         // A controller may come later
         const show = () => { row.style.display = haptics.isSupported ? '' : 'none' }
         show()
-        this.game.menu.items.get('options').events.on('open', show)
+        this.onShow(show)
         const element = row.querySelector('button')
         const text = element.querySelector('span')
         const update = () => { text.textContent = haptics.title }
-        update()
+        this.onShow(update)
         element.addEventListener('click', () => { haptics.toggle(); update() })
     }
 
@@ -328,7 +394,7 @@ export class Options
         for(const element of this.element.querySelectorAll('.js-assist-toggle'))
         {
             const { assist } = element.dataset, text = element.querySelector('span')
-            this.game.menu.items.get('options').events.on('open', () => { text.textContent = this.game.world.trail.assists[assist] ? 'On' : 'Off' })
+            this.onShow(() => { text.textContent = this.game.world.trail.assists[assist] ? 'On' : 'Off' })
             element.addEventListener('click', () => { text.textContent = this.game.world.trail.toggleAssist(assist) ? 'On' : 'Off' })
         }
     }
@@ -338,7 +404,7 @@ export class Options
         const element = this.element.querySelector('.js-ghost-toggle')
         const text = element.querySelector('span')
         const getIndex = () => Ghosts.CHOICES.findIndex(([ key ]) => key === (this.game.world?.ghosts?.choice ?? 'both'))
-        this.game.menu.items.get('options').events.on('open', () => { text.textContent = Ghosts.CHOICES[getIndex()][1] })
+        this.onShow(() => { text.textContent = Ghosts.CHOICES[getIndex()][1] })
         element.addEventListener('click', () =>
         {
             const [ key, title ] = Ghosts.CHOICES[(getIndex() + 1) % Ghosts.CHOICES.length]

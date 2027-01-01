@@ -9,6 +9,10 @@ import { getCorridor, getDay, getMoment, HERDS, isAlarmed } from '../../data/her
 // Metres that a walk reaches to the side, for those that live close to the trail
 const ROOM = { giraffe: 5, zebra: 4, buffalo: 4, oryx: 4, antelope: 4, lioness: 6, cheetah: 8, hyena: 5.5, rhino: 4.5, warthog: 3, ostrich: 5.5, elephant: 6, ram: 3, coyote: 5.5, lizard: 0.8, jaguar: 0, capybara: 0, fox: 5, tanuki: 4, boar: 5, bear: 8 }
 const FAR = 85, NEAR = 24          // Metres: up to the first they are drawn, up to the second with all corners
+const SLOW = 45                    // From here on they move in every third picture
+// Who goes below a tree when it rains or blows, and below which
+const SHELTERING = [ 'zebra', 'antelope', 'buffalo', 'oryx', 'warthog', 'ostrich', 'lioness', 'cheetah', 'hyena', 'capybara', 'jaguar', 'ram', 'coyote' ]
+const SHELTERS = [ 'acacia', 'baobab', 'kapok', 'jungle', 'juniper', 'pinyon' ]
 const STRETCH = 1.6                // How much longer the steps are when it runs
 export const DARK = '#17130f', NONE = [ 0, 0, 0, 0 ]
 export const pair = (make) => [ - 1, 1 ].flatMap(make)
@@ -319,7 +323,7 @@ export class LandAnimals
         for(const { spots } of Object.values(this.kinds))
             for(const spot of spots)
             {
-                Object.assign(spot, spot.home, { bow: 0, low: 0, fled: 0, isScared: false, way: undefined, home: undefined, lastX: undefined, lastZ: undefined })
+                Object.assign(spot, spot.home, { bow: 0, low: 0, fled: 0, isScared: false, way: undefined, home: undefined, lastX: undefined, lastZ: undefined, last: undefined, shelter: undefined })
             }
     }
 
@@ -329,9 +333,56 @@ export class LandAnimals
             mesh.visible = false
     }
 
+    // How much they would rather be below a tree: rain or dust of World/Fronts.js, or a cloudburst
+    getStorm()
+    {
+        const { world: { biomes, trail } } = this.game, { sky, map, amount } = biomes.fronts
+        return map === this.world.item.name ? Math.max(sky.rain, sky.dust, trail?.hazards.rain ?? 0) * amount : 0
+    }
+
+    // They walk to the nearest tree on their side of the trail and stand below it until it is over. "state" is changed: the way there comes on top
+    takeShelter(spot, state, delta, isCalm)
+    {
+        if(spot.seat || spot.lift || spot.level !== undefined || spot.isDrinking || spot.isStill)
+            return
+        const shelter = spot.shelter ??= { k: 0, x: 0, z: 0, ...this.getShelter(spot) }, { long } = shelter
+        if(!long)
+            return
+        const wanted = this.storm > 0.28 && isCalm ? 1 : this.storm < 0.15 && isCalm ? 0 : shelter.k, was = shelter.k, passed = Math.min(0.2, delta)
+        shelter.k = clamp(was + clamp(wanted - was, - passed * 0.8 / long, passed * 1.3 / long), 0, 1)
+        state.x += shelter.x * shelter.k
+        state.z += shelter.z * shelter.k
+        state.y = this.game.terrain.getHeight(state.x, state.z)
+        if(spot.lastX !== undefined)
+        {
+            spot.lastX += shelter.x * shelter.k
+            spot.lastZ += shelter.z * shelter.k
+        }
+        const step = shelter.k - was
+        if(step)
+        {
+            state.yaw = Math.atan2(- shelter.z * step, shelter.x * step)
+            state.beat = tread(shelter.k * long * getStride(this.kinds[spot.kind].feet.swing, spot.size))
+            state.open = 1
+        }
+    }
+
+    // Beside the trunk, as [ x, z ] from its own place. Nothing if the way there would come near the trail
+    getShelter({ x, z, phase })
+    {
+        const tree = this.getPlant(SHELTERS, x, z, 17)
+        if(!tree)
+            return null
+        const [ tx, tz ] = tree, far = Math.hypot(tx - x, tz - z) || 1, off = 1.9 + phase % 1.3, a = Math.atan2(z - tz, x - tx) + (phase % 2 - 1) * 0.8, ax = tx + Math.cos(a) * off, az = tz + Math.sin(a) * off
+        const isClear = [ 0.35, 0.7, 1 ].every(k => { const u = x + (ax - x) * k, w = z + (az - z) * k; return !this.isWet(u, w) && !this.world.points.some(([ px, pz ]) => (px - u) ** 2 + (pz - w) ** 2 < 49) })
+        return far > off && isClear ? { x: ax - x, z: az - z, long: Math.hypot(ax - x, az - z) } : null
+    }
+
     update(delta)
     {
         this.time += delta
+        this.beat = (this.beat ?? 0) + 1
+        this.storm = this.getStorm()
         const { terrain, view } = this.game
         // Around whoever is looked at, also in the ghost view
         const { x: px, z: pz } = view.place
@@ -360,7 +411,16 @@ export class LandAnimals
                     continue
                 // From where it is now, also when it went away from its place
                 spot.near = getLong((spot.lastX ?? spot.x) - px, (spot.lastZ ?? spot.z) - pz)
-                const state = spot.state ?? this[name](spot, this.time + spot.phase, delta, terrain, i)
+                // Further away one step in three pictures is enough, for each kind and animal in another one
+                spot.owed = (spot.owed ?? 0) + delta
+                const isCalm = !spot.isRunner && !isFree && !(spot.fled > 0) && !spot.isScared, isDue = !isCalm || !spot.last || spot.near < SLOW || (this.beat + i) % 3 === 0
+                const state = spot.state ?? (isDue ? this[name](spot, this.time + spot.phase, spot.owed, terrain, i) : spot.last)
+                if(isDue)
+                {
+                    kind.feet && SHELTERING.includes(name) && this.takeShelter(spot, state, spot.owed, isCalm)
+                    spot.owed = 0
+                    spot.last = state
+                }
                 const isClose = !low || getLong(state.x - px, state.z - pz) < NEAR, { place, pose } = isClose ? high : low
                 const at = (isClose ? close++ : far++) * 4
                 write(place.array, at, state.x, state.y, state.z, state.size ?? spot.size)

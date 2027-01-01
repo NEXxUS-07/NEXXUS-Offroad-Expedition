@@ -3,6 +3,7 @@ import { clamp } from 'three/src/math/MathUtils.js'
 import { Game } from './Game.js'
 import { Inputs } from './Inputs/Inputs.js'
 import { Relief } from './Relief.js'
+import { MapLayers } from './MapLayers.js'
 
 const STORAGE_KEY = 'ride-map'
 // A helmet with its visor: this is how a friend looks on the map
@@ -83,6 +84,7 @@ export class Map
             const { x, z } = this.game.player.position
             this.setView(this.game.terrain.getRadius(x, z) > 402)
             this.setMode(this.is3D)
+            this.layers.open()
         })
         this.modal.events.on('close', () => { this.relief?.close() })
     }
@@ -96,9 +98,10 @@ export class Map
         this.setTexture()
         this.setFingers()
         this.relief = new Relief(this)
+        this.layers = new MapLayers(this)
         this.is3D = true
         try { this.is3D = localStorage.getItem(STORAGE_KEY) !== 'flat' } catch {}
-        addEventListener('resize', () => { this.modal.isOpen && this.place() })
+        addEventListener('resize', () => { this.modal.isOpen && (this.is3D ? this.setNamesSoon() : this.place()) })
 
         this.game.ticker.events.on('tick', () =>
         {
@@ -138,7 +141,6 @@ export class Map
                 this.go(item)
             })
         }
-        this.setGames()
         this.setView(false)
     }
 
@@ -148,6 +150,7 @@ export class Map
         this.is3D = is3D
         this.element.classList.toggle('is-3d', is3D)
         this.mode.textContent = is3D ? '2D' : '3D'
+        this.modal.element.classList.toggle('is-flat', !is3D)
         this.mode.setAttribute('aria-label', is3D ? 'Flat map' : 'Map in 3D')
         if(is3D)
         {
@@ -160,6 +163,7 @@ export class Map
         for(const { element } of this.locations.items)
             element.style.visibility = ''
         this.setView(this.isWhole)
+        this.layers?.show()
     }
 
     setZoomName()
@@ -202,7 +206,28 @@ export class Map
             element.style.setProperty('--turn', `${Math.atan2(ahead.y - at.y, ahead.x - at.x)}rad`)
         }
         if(isMoved)
-            this.waiting ??= requestAnimationFrame(() => { this.waiting = null; this.setNames() })
+            this.setNamesSoon()
+    }
+
+    setNamesSoon()
+    {
+        this.waiting ??= requestAnimationFrame(() => { this.waiting = null; this.setNames(); this.layers?.place() })
+    }
+
+    // Back to the rider, from close by
+    recenter()
+    {
+        if(this.is3D)
+        {
+            this.relief.turn = 0
+            return this.relief.setWide(false)
+        }
+        const { x, z } = this.game.player.position
+        this.setView(this.game.terrain.getRadius(x, z) > 402)
+        const at = this.worldToMap({ x, z }), scale = this.near.scale = this.isWhole ? 4 : 2.4
+        this.near.x = 0.5 - at.x * scale
+        this.near.y = 0.5 - at.y * scale
+        this.place()
     }
 
     // From far away the games of the island are on one spot: they make room for each other
@@ -252,7 +277,12 @@ export class Map
             this.zoom = document.createElement('button')
             this.zoom.className = 'zoom'
             this.zoom.addEventListener('click', () => { this.is3D ? this.relief.setWide(!this.relief.isWide) : this.setView(!this.isWhole) })
-            this.element.append(this.zoom)
+            const rail = this.modal.element.querySelector('.js-map-rail'), centre = document.createElement('button')
+            centre.className = 'centre'
+            centre.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.500 3.500 3.500 11l7 2.500 2.500 7z"/></svg>'
+            centre.setAttribute('aria-label', 'Back to where I am')
+            centre.addEventListener('click', () => { this.recenter() })
+            rail.append(centre, this.zoom)
             const steps = document.createElement('div')
             steps.className = 'steps'
             for(const [ sign, name, by ] of [ [ '+', 'Closer', 1.6 ], [ '−', 'Further away', 1 / 1.6 ] ])
@@ -270,7 +300,7 @@ export class Map
                 this.setMode(!this.is3D)
             })
             steps.prepend(this.mode)
-            this.element.append(steps)
+            rail.prepend(steps)
         }
         this.setZoomName()
         this.near = { scale: 1, x: 0, y: 0 }
@@ -287,7 +317,7 @@ export class Map
         near.y = clamp(near.y, least, 0)
         Object.assign(sheet.style, { left: `${near.x * 100}%`, top: `${near.y * 100}%`, width: `${near.scale * 100}%`, height: `${near.scale * 100}%` })
         this.element.classList.toggle('is-near', near.scale > 1.02)
-        this.waiting ??= requestAnimationFrame(() => { this.waiting = null; this.setNames() })
+        this.setNamesSoon()
     }
 
     // "x" and "y" stay where they are, in parts of the window
@@ -308,13 +338,15 @@ export class Map
     setFingers()
     {
         const { element } = this, fingers = new window.Map()
-        let isMoved = false, start = null
+        let isMoved = false, isTurned = false, start = null
         const getPlace = (event) => { const { left, top, width, height } = element.getBoundingClientRect(); return { x: (event.clientX - left) / width, y: (event.clientY - top) / height, width } }
         const getPair = () => { const [ a, b ] = [ ...fingers.values() ]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, away: Math.hypot(a.x - b.x, a.y - b.y) || 0.001 } }
         element.addEventListener('pointerdown', (event) =>
         {
-            if(event.target.closest('.zoom, .steps') || event.button > 0)
+            // The other button of the mouse, or Shift, turns the model. A trackpad has the keys
+            if(event.button === 1)
                 return
+            isTurned = event.button === 2 || event.shiftKey
             if(!fingers.size)
                 isMoved = false
             fingers.set(event.pointerId, getPlace(event))
@@ -332,7 +364,7 @@ export class Map
                 isMoved = true
                 if(this.is3D)
                 {
-                    this.relief.rotate(now.x - before.x, now.y - before.y)
+                    this.relief[isTurned ? 'rotate' : 'pan'](now.x - before.x, now.y - before.y)
                     return fingers.set(event.pointerId, now)
                 }
                 this.near.x += now.x - before.x
@@ -345,7 +377,11 @@ export class Map
             const to = getPair()
             isMoved = true
             if(this.is3D)
+            {
+                // Two fingers that move side by side turn it
+                this.relief.rotate(to.x - from.x, to.y - from.y)
                 return this.relief.zoomBy(to.away / from.away)
+            }
             this.near.x += to.x - from.x
             this.near.y += to.y - from.y
             this.zoomBy(to.away / from.away, to.x, to.y)
@@ -358,7 +394,7 @@ export class Map
         // A finger that moved the map doesn't travel
         element.addEventListener('click', (event) =>
         {
-            if(!isMoved || event.target.closest('.zoom, .steps'))
+            if(!isMoved)
                 return
             event.stopPropagation()
             event.preventDefault()
@@ -393,8 +429,12 @@ export class Map
             taken.push([ x - half, y - half, x + half, y + half, pin ])
             shown.push({ item, pin, x, y, half })
         }
-        for(const button of element.querySelectorAll('.zoom, .steps'))
-            taken.push([ button.offsetLeft, button.offsetTop, button.offsetLeft + button.offsetWidth, button.offsetTop + button.offsetHeight, null ])
+        const { left, top } = element.getBoundingClientRect()
+        for(const block of this.modal.element.querySelectorAll('header, .js-map-layers, .js-map-rail, .close, .here'))
+        {
+            const box = block.getBoundingClientRect()
+            box.width && taken.push([ box.left - left, box.top - top, box.right - left, box.bottom - top, null ])
+        }
         shown.sort((a, b) => (b.item.isNew || b.item.isWriting ? 2 : b.item.icon ? 1 : 0) - (a.item.isNew || a.item.isWriting ? 2 : a.item.icon ? 1 : 0))
         for(const { item, pin, x, y, half } of shown)
         {
@@ -443,28 +483,6 @@ export class Map
         this.game.modals.close()
     }
 
-    // All the games beside the map
-    setGames()
-    {
-        const list = this.modal.element.querySelector('.js-map-games')
-        const add = (name, icon, action) =>
-        {
-            const button = document.createElement('button')
-            button.innerHTML = `${getIcon(icon)}<span>${name}</span>`
-            button.addEventListener('click', action)
-            list.append(button)
-            return button
-        }
-        const { items } = this.locations
-        add('Daily challenge', 'calendar', () => { this.game.daily.open() })
-        for(const item of items.filter(item => item.isNew))
-            add(item.name, item.icon, () => { this.go(item) })
-        for(const item of items.filter(item => item.isWriting))
-            add('Sign the wall', item.icon, () => { this.go(item) }).classList.add('is-writing')
-        for(const item of [ { name: 'Crown Chase', icon: 'crown', game: 'crown' }, ...items.filter(item => item.icon && !item.isNew && !item.isWriting) ])
-            add(item.name, item.icon, () => { this.go(item) })
-    }
-    
     // Names and positions, for the mini map
     getPlaces()
     {

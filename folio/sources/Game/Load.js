@@ -99,7 +99,7 @@ export class Load
         if(this.time < WINDOW || this.gaps.length < 6)
             return
         this.watchHeat(this.time)
-        const { gaps } = this, wanted = Math.max(quality.rhythm || quality.period || 1 / 60, 1 / 120), { kind, mean, late } = judge(gaps, wanted, Math.max(wanted, quality.longest))
+        const { gaps } = this, wanted = Math.max(quality.rhythm || quality.period || 1 / 60, 1 / (quality.goal === 144 ? 144 : 120)), { kind, mean, late } = judge(gaps, wanted, Math.max(wanted, quality.longest))
         this.mean = mean
         this.late = late
         this.gaps = []

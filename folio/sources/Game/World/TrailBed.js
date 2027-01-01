@@ -1,3 +1,4 @@
+import { isOnLine } from '../../data/recovery.js'
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Game } from '../Game.js'
@@ -181,12 +182,13 @@ export class TrailBed
             this.addBoulder(at2, (row % 2 ? 0.78 : - 0.78) + (luck(5) - 0.5) * 0.7, 0.42 + luck(6) * 0.34, high * 1.08, row * 8 + 5)
     }
 
-    // The obstacles of a course, each at its own metre
-    setRows(rows)
+    // The obstacles of a course, each at its own metre, and where clay from the bank has covered the stones, see data/tracks.js
+    setRows(rows, clay = null)
     {
         if(rows === this.rows)
             return
         this.rows = rows
+        this.clay = clay?.length ? clay : null
         this.forget()
     }
 
@@ -200,23 +202,23 @@ export class TrailBed
         this.at.x = Infinity
     }
 
-    placeRow({ kind, metres, high, gap = 0, sides = [ - 1.65, - 0.55, 0.55, 1.65 ] }, n)
+    placeRow({ kind, metres, high, gap = 0, sides = [ - 1.65, - 0.55, 0.55, 1.65 ], skew = 0, side = 0, half = 2.1 }, n)
     {
         const at = `row${n}`
         if(this.lines.has(at))
             return
-        const here = this.trail.getPlace(metres, 0)
+        const here = this.trail.getPlace(metres, side)
         this.lines.set(at, [ here.x, here.z ])
         if(kind === 'step')
             for(const [ i, side ] of sides.entries())
-                this.addBoulder(metres + (chance(n, i, 1) - 0.5) * 0.3, side, 0.66 + chance(n, i, 2) * 0.12, high * (0.88 + chance(n, i, 3) * 0.2), n * 16 + i)
+                this.addBoulder(metres + skew * side + (chance(n, i, 1) - 0.5) * 0.3, side, 0.66 + chance(n, i, 2) * 0.12, (high[i] ?? high) * (0.88 + chance(n, i, 3) * 0.2), n * 16 + i)
         else if(kind === 'notch')
             for(const [ i, side ] of [ - 1, 1 ].entries())
                 for(const [ k, on ] of [ - 0.75, 0.15, 1 ].entries())
                     this.addBoulder(metres + on, side * (gap + 0.72), 0.7 + chance(n, i, k) * 0.1, high * [ 0.8, 1, 0.85 ][k], n * 16 + i * 4 + k)
         else
         {
-            const ahead = this.trail.getPlace(metres + 0.5, 0), angle = Math.atan2(ahead.z - here.z, ahead.x - here.x) + Math.PI / 2 + (chance(n, 5, 1) - 0.5) * 0.4, dx = Math.cos(angle), dz = Math.sin(angle), half = 2.1
+            const ahead = this.trail.getPlace(metres + 0.5, side), angle = Math.atan2(ahead.z - here.z, ahead.x - here.x) + Math.PI / 2 + (chance(n, 5, 1) - 0.5) * 0.4, dx = Math.cos(angle), dz = Math.sin(angle)
             const [ a, b, c ] = [ - half, half, 0 ].map(s => this.getGround(here.x + dx * s, here.z + dz * s, here.y ?? 0) ?? { y: here.y })
             this.spread({ x: here.x, z: here.z, y: c.y, low: a.y, top: b.y, dx, dz, half, r: high * 0.85, h: high, isRoot: true, isLog: kind === 'log', shade: 0.85 }, half, dx, dz)
         }
@@ -226,7 +228,7 @@ export class TrailBed
     {
         this.made.set(key(i, k), [ i * CELL, k * CELL ])
         const x = (i + 0.2 + chance(i, k, 1) * 0.6) * CELL, z = (k + 0.2 + chance(i, k, 2) * 0.6) * CELL, { metres, side } = this.locate(x, z)
-        const kind = this.getKind(metres), bed = BEDS[kind], level = this.trail.getLevel?.(metres) ?? 0
+        const isClay = this.clay?.some(({ from, to }) => metres > from && metres < to), kind = isClay && this.clay.find(line => isOnLine(line, metres, side))?.kind || this.getKind(metres), bed = BEDS[kind], level = this.trail.getLevel?.(metres) ?? 0
         if(Math.abs(side) > HALF || metres < 6)
             return
         const y = this.trail.getPlace(metres, side).y ?? 0
@@ -237,7 +239,7 @@ export class TrailBed
             const [ least, most ] = bed.size, r = lerp(least, most, chance(i, k, 4) ** 1.7) * (1 - track * 0.15), ground = this.getGround(x, z, y)
             ground && this.put(i, k, { x, z, y: ground.y, normal: ground.normal, r, h: r * bed.high * (0.75 + chance(i, k, 5) * 0.5), turn: chance(i, k, 6) * 6.28, shape: chance(i, k, 7) < 0.5 ? 0 : 1, shade: 0.8 + chance(i, k, 8) * 0.35 })
         }
-        BIG[kind] && this.makeRow(metres, kind, level)
+        BIG[kind] && !isClay && this.makeRow(metres, kind, level)
         this.rows?.forEach((row, n) => { Math.abs(row.metres - metres) < 1.5 && this.placeRow(row, n) })
         // Roots grow across the track
         const row = Math.floor(metres / 0.8)

@@ -34,7 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         # The lists are in folio/tests/e2e/shards.mjs, and a unit test compares these names with them
-        shard: [ trails, nature, looks, ground, driving, recovery, cabin, mirrors, cockpit, screens, garage, home, pages, games, engine, japan, cable, friends ]
+        shard: [ trails, nature, looks, ground, driving, recovery, cabin, mirrors, cockpit, screens, garage, home, pages, games, engine, japan, cable, friends, network ]
     defaults: { run: { working-directory: folio } }
     steps:
       - uses: actions/checkout@v4

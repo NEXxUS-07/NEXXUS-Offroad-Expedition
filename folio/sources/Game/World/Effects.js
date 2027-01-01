@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { abs, attribute, float, Fn, max, mod, positionGeometry, smoothstep, step, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { uniform } from '../utilities/uniform.js'
 import { Game } from '../Game.js'
+import { personal } from '../Personal.js'
 
 const random = (min, max) => min + Math.random() * (max - min)
 
@@ -24,6 +25,8 @@ const KINDS = {
     haze: { from: [ 0.52, 0.4, 0.28 ], to: [ 0.66, 0.56, 0.46 ], life: [ 0.9, 2 ], size: [ 0.7, 1.3 ], gravity: 0.3, drag: 1.4, soft: 0.5 },
     // Of the diesel
     fume: { from: [ 0.5, 0.5, 0.53 ], to: [ 0.72, 0.73, 0.76 ], life: [ 0.8, 1.6 ], size: [ 0.34, 0.6 ], gravity: 1.1, drag: 1.8, soft: 0.62 },
+    // The water in the exhaust, in cold air
+    steam: { from: [ 0.8, 0.83, 0.86 ], to: [ 0.92, 0.94, 0.96 ], life: [ 0.9, 1.9 ], size: [ 0.3, 0.55 ], gravity: 0.9, drag: 1.8, soft: 0.4 },
     soot: { from: [ 0.02, 0.02, 0.024 ], to: [ 0.12, 0.12, 0.13 ], life: [ 1, 2 ], size: [ 0.45, 0.8 ], gravity: 1.5, drag: 1.5, soft: 0.97 },
     flash: { from: [ 5, 2.9, 0.9 ], to: [ 2.4, 0.4, 0.06 ], life: [ 0.07, 0.17 ], size: [ 0.16, 0.34 ], gravity: 1, drag: 1, soft: 1, glows: true },
     // Water under a tyre: drops, and the white of it
@@ -39,7 +42,7 @@ export class Effects
     constructor()
     {
         this.game = Game.getInstance()
-        this.calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        this.calm = personal.isCalm
 
         this.setParticles()
         this.setAir()

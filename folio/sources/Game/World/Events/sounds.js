@@ -1,4 +1,5 @@
 import { Howler } from 'howler'
+import { getOut } from '../../Personal.js'
 import { Game } from '../../Game.js'
 
 const getContext = () => Howler.ctx?.state === 'running' && !Game.getInstance().audio.mute.active ? Howler.ctx : null
@@ -33,7 +34,7 @@ export const rumble = (seconds, level) =>
     gain.gain.setValueAtTime(0.0005, from)
     gain.gain.linearRampToValueAtTime(0.34 * level, from + seconds * 0.6)
     gain.gain.linearRampToValueAtTime(0.0005, from + seconds + 2)
-    source.connect(low).connect(gain).connect(Howler.masterGain)
+    source.connect(low).connect(gain).connect(getOut())
     source.start(from)
     source.stop(from + seconds + 2.1)
 }
@@ -50,7 +51,7 @@ export const crack = (level, isWood = false) =>
     tone.frequency.exponentialRampToValueAtTime(base * 0.45, from + long)
     gain.gain.setValueAtTime(0.06 * level, from)
     gain.gain.exponentialRampToValueAtTime(0.0005, from + long)
-    tone.connect(gain).connect(Howler.masterGain)
+    tone.connect(gain).connect(getOut())
     tone.start(from)
     tone.stop(from + long + 0.02)
 }

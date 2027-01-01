@@ -6,17 +6,11 @@ export default class Keyboard
     {
         this.events = new Events()
 
-        this.pressed = []
+        this.held = new Map()           // Code of the key → what it wrote when it went down
         this.ignored = new Set()        // Held since before something ended: they count again when they are pressed again
 
         // Trigger up when tab visibility changes to visible
-        window.addEventListener('blur', () =>
-        {
-            for(const key of this.pressed)
-                this.events.trigger('up', [ key ])
-
-            this.pressed = []
-        })
+        window.addEventListener('blur', () => { this.releaseAll() })
         // A phone puts the page away without that: whoever holds something lets go too
         document.addEventListener('visibilitychange', () => { document.hidden && dispatchEvent(new Event('blur')) })
 
@@ -24,39 +18,42 @@ export default class Keyboard
         addEventListener('keydown', (_event) =>
         {
             // On input, but not Escape key
-            if(document.activeElement.matches('input, textarea, [contenteditable]') && _event.code !== 'Escape')
+            if(document.activeElement?.matches('input, textarea, [contenteditable]') && _event.code !== 'Escape')
                 return
                 
             if(_event.repeat && this.ignored.has(_event.code))
                 return
             this.ignored.delete(_event.code)
 
-            this.pressed.push(_event.code, _event.key)
+            this.held.set(_event.code, _event.key)
             this.events.trigger('down', [ _event.code, _event.key ])
         })
 
         // Key up event. Before anybody else: a panel that opened meanwhile keeps its keys, but not a key that was held before
         addEventListener('keyup', (_event) =>
         {
-            // Code
-            const indexCode = this.pressed.indexOf(_event.code)
-
-            if(indexCode !== -1)
-                this.pressed.splice(indexCode, 1)
-
-            // Key
-            const indexKey = this.pressed.indexOf(_event.key)
-
-            if(indexKey !== -1)
-                this.pressed.splice(indexKey, 1)
-
+            // With Shift or Caps Lock pressed meanwhile it writes another letter now: the one it went down with is let go
+            const key = this.held.get(_event.code) ?? _event.key
+            this.held.delete(_event.code)
             this.ignored.delete(_event.code)
-            this.events.trigger('up', [ _event.code, _event.key ])
+            this.events.trigger('up', [ _event.code, key ])
+
+            // While Command is down a Mac doesn't say when the other keys come up
+            if(_event.key === 'Meta')
+                this.releaseAll()
         }, { capture: true })
+    }
+
+    releaseAll()
+    {
+        const held = [ ...this.held ]
+        this.held.clear()
+        for(const [ code, key ] of held)
+            this.events.trigger('up', [ code, key ])
     }
 
     ignoreHeld()
     {
-        this.ignored = new Set(this.pressed)
+        this.ignored = new Set(this.held.keys())
     }
 }

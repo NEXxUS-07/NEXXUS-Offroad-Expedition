@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, color, float, Fn, If, max, mix, normalWorldGeometry, positionLocal, positionView, positionWorld, reflect, smoothstep, texture, time, uniform, uv, varying, vec2, vec3, vec4, vertexColor } from 'three/tsl'
+import { attribute, cameraPosition, color, dFdx, dFdy, float, Fn, If, max, mix, normalWorldGeometry, positionLocal, positionView, positionWorld, reflect, smoothstep, texture, time, uniform, uv, varying, vec2, vec3, vec4, vertexColor } from 'three/tsl'
 import { Game } from '../Game.js'
 import { getBend, getTouch } from '../World/Bend.js'
 import { getRings, soaked } from '../World/Wet.js'
 import { pictures, sendPicture } from '../World/Wild.js'
+import { loadPicture } from '../utilities/picture.js'
 import { cover, dim, getSky, MOON, PaintMaterial, shining, tone, views } from './japanPaint.js'
 
 /**
@@ -13,7 +14,7 @@ import { cover, dim, getSky, MOON, PaintMaterial, shining, tone, views } from '.
  */
 export { cover, dim, getSky }
 
-const picture = (file, change) => Object.assign(new THREE.Texture(), { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8, ...change, userData: { file } })
+const picture = (file, change) => Object.assign(new THREE.Texture(), { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4, ...change, userData: { file } })
 export const sheets = {
     road: picture('road', { colorSpace: THREE.SRGBColorSpace }), floor: picture('floor', { colorSpace: THREE.SRGBColorSpace }), paving: picture('paving', { colorSpace: THREE.SRGBColorSpace }), cliff: picture('cliff', { colorSpace: THREE.SRGBColorSpace }),
     leaves: picture('leaves', { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 4 }),
@@ -22,16 +23,71 @@ export const sheets = {
 let loading = null
 export const loadLook = () => loading ??= (async () =>
 {
-    const { isMobile } = Game.getInstance().quality
+    const { quality } = Game.getInstance(), { isMobile } = quality
+    size.isLarge = isLarge(quality)
     for(const [ name, sheet ] of Object.entries({ ...views, ...sheets }))
     {
         if(isMobile)
             sheet.anisotropy = Math.min(3, sheet.anisotropy)
-        sheet.image = await new THREE.ImageLoader().loadAsync(`japan/${name}${isMobile && name !== 'leaves' ? '-small' : ''}.webp?cb=8`)
+        sheet.image = await loadPicture(getUrl(name, quality))
         sheet.needsUpdate = true
         await sendPicture(sheet)
     }
 })().catch((error) => { loading = null; throw error })
+
+// Far from Japan for a while: the card has its memory back. "loadLook" fetches them again, mostly out of the cache of the browser
+export const releaseLook = () =>
+{
+    for(const sheet of Object.values({ ...views, ...sheets }))
+    {
+        sheet.dispose()
+        // Should anything ask for it nevertheless, it gets one grey point
+        sheet.image = Object.assign(document.createElement('canvas'), { width: 1, height: 1 })
+        sheet.needsUpdate = true
+    }
+    loading = null
+}
+
+/**
+ * Road and meadow are the two pictures that fill the screen, and the two largest. 2048 points on High, a half of that on Low, which is what a chip
+ * that is part of the processor gets: 34 MB less. Measured on the same views, 1080 lines: 3 points in 10000 clearly differ. 4096 points
+ * showed nothing more at 1440 lines either, for 134 MB. Whoever changes the graphics during a drive gets the others on the side
+ */
+const SIZED = [ 'road', 'floor' ]
+export const isLarge = ({ isMobile, tier }) => !isMobile && tier === 1
+const size = { isLarge: false, state: 'ready' }
+const getUrl = (name, { isMobile }) => `japan/${name}${isMobile && name !== 'leaves' || SIZED.includes(name) && !size.isLarge ? '-small' : ''}.webp?cb=8`
+export const fitLook = async () =>
+{
+    const { quality } = Game.getInstance(), round = loading
+    if(!round || size.state !== 'ready' || size.isLarge === isLarge(quality))
+        return
+    size.state = 'coming'
+    size.isLarge = !size.isLarge
+    try
+    {
+        const images = await Promise.all(SIZED.map(name => loadPicture(getUrl(name, quality))))
+        for(const [ i, name ] of SIZED.entries())
+        {
+            // Left in the meantime: then nobody needs them
+            if(round !== loading)
+            {
+                images[i].close?.()
+                continue
+            }
+            const sheet = sheets[name]
+            // Another size is another texture for the card
+            sheet.dispose()
+            sheet.image = images[i]
+            sheet.needsUpdate = true
+            await sendPicture(sheet)
+        }
+    }
+    // What is there stays, and is not asked for again until the next choice
+    catch(error) {}
+    size.state = 'ready'
+}
+export const getSize = () => ({ ...size })
 
 // What a place is made of, painted. "soil" is how wet and how stony it is, and how damp the wood
 const paintGround = ({ p, away, soil, side, fall }) => Fn(() =>
@@ -61,17 +117,25 @@ const paintGround = ({ p, away, soil, side, fall }) => Fn(() =>
     earth.mulAssign(ribs.mul(0.34).mul(isWall.select(0, 1)).oneMinus())
     earth.assign(mix(earth, floor, smoothstep(0.36, 0.1, away.add(far.r.mul(0.3)).add(blade.mul(0.4))).mul(0.85).mul(wet.oneMinus())))
 
-    // Fitted stones on the streets and where water ran, broken rock on the banks
-    const flags = texture(sheets.paving, p.mul(1 / 6.4)).rgb.mul(mix(vec3(1.1, 1.05, 0.96), vec3(0.84, 0.91, 1), smoothstep(0.3, 0.7, wide.r.mul(0.6).add(far.r.mul(0.4))))).toVar(), cliff = texture(sheets.cliff, wall.mul(1 / 8.4)).rgb.toVar()
-    cliff.assign(mix(cliff, texture(sheets.cliff, wall.mul(1 / 31).add(0.3)).rgb, depth.smoothstep(14, 50).mul(0.8)))
-    cliff.assign(mix(cliff, floor, smoothstep(0.42, 0.6, far.g.mul(0.6).add(side.y.mul(0.45)).sub(stone.mul(0.18)))))
+    // Fitted stones on the streets and where water ran, broken rock on the banks. Each picture is only read where some of it is seen
+    const flagsAt = p.mul(1 / 6.4), cliffAt = wall.mul(1 / 8.4), overAt = wall.mul(1 / 31).add(0.3), flagsStep = [ dFdx(flagsAt).toVar(), dFdy(flagsAt).toVar() ], cliffStep = [ dFdx(cliffAt).toVar(), dFdy(cliffAt).toVar() ], overStep = [ dFdx(overAt).toVar(), dFdy(overAt).toVar() ]
     const isStone = smoothstep(0.42, 0.62, stone.add(road.a.sub(0.5).mul(0.3)).add(far.r.sub(0.45).mul(0.4))).toVar(), isCliff = smoothstep(0.9, 0.74, side.y).max(smoothstep(4.4, 6, away)).toVar(), rocky = p.sub(vec2(fall.x, fall.z)).length().smoothstep(19, 11).mul(side.y.smoothstep(0.985, 0.9)).toVar()
+    const paved = isStone.mul(isCliff.oneMinus()).toVar(), broken = isCliff.mul(isStone.max(smoothstep(0.8, 0.66, side.y))).mul(smoothstep(0.82, 0.7, side.y).max(isStone)).toVar(), bare = rocky.mul(far.g.smoothstep(0.75, 0.45)).toVar()
     const result = mix(floor, earth, way).toVar()
-    result.assign(mix(result, flags.mul(rut.mul(0.25).oneMinus()), isStone.mul(isCliff.oneMinus())))
-    result.assign(mix(result, cliff, isCliff.mul(isStone.max(smoothstep(0.8, 0.66, side.y))).mul(smoothstep(0.82, 0.7, side.y).max(isStone))))
-
-    // The walls beside the falls are bare and wet
-    result.assign(mix(result, cliff.mul(vec3(0.72, 0.8, 0.9)), rocky.mul(far.g.smoothstep(0.75, 0.45))))
+    If(paved.greaterThan(0.002), () =>
+    {
+        const flags = texture(sheets.paving, flagsAt).grad(...flagsStep).rgb.mul(mix(vec3(1.1, 1.05, 0.96), vec3(0.84, 0.91, 1), smoothstep(0.3, 0.7, wide.r.mul(0.6).add(far.r.mul(0.4)))))
+        result.assign(mix(result, flags.mul(rut.mul(0.25).oneMinus()), paved))
+    })
+    If(broken.max(bare).greaterThan(0.002), () =>
+    {
+        const cliff = texture(sheets.cliff, cliffAt).grad(...cliffStep).rgb.toVar()
+        cliff.assign(mix(cliff, texture(sheets.cliff, overAt).grad(...overStep).rgb, depth.smoothstep(14, 50).mul(0.8)))
+        cliff.assign(mix(cliff, floor, smoothstep(0.42, 0.6, far.g.mul(0.6).add(side.y.mul(0.45)).sub(stone.mul(0.18)))))
+        result.assign(mix(result, cliff, broken))
+        // The walls beside the falls are bare and wet
+        result.assign(mix(result, cliff.mul(vec3(0.72, 0.8, 0.9)), bare))
+    })
 
     // Water stands where it is low: in the ruts first, along them, and in holes. Around it the earth is dark
     const low = far.g.oneMinus().mul(0.5).add(wide.r.mul(0.2)).add(rut.mul(0.44)).add(wet.mul(0.2)).add(soaked.mul(0.2)).sub(road.a.mul(0.16)).sub(isStone.mul(0.12)).toVar(), flat = side.y.smoothstep(0.955, 0.985)

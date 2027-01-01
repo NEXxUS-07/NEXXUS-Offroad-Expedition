@@ -7,6 +7,7 @@ import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { clamp } from '../utilities/maths.js'
 import { getBow, getWeights } from '../../data/herds.js'
 import { fin, skin } from './animalShapes.js'
+import { Visitors } from './Visitors.js'
 
 const random = (min, max) => min + Math.random() * (max - min)
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -46,6 +47,7 @@ export class Animals
         this.setBirds()
         this.setFishes()
         this.setDog()
+        this.visitors = new Visitors(this)
         this.game.inputs.events.on('honk', (action) => { if(action.active) this.scare() })
         this.game.explosions.events.on('explode', (position) => { this.scare(position, 40) })
         this.game.ticker.events.on('tick', () => { this.update() }, 11)
@@ -806,5 +808,6 @@ export class Animals
         this.updateFishes(delta)
         this.updateDog(delta)
         this.updateHearts(delta)
+        this.visitors.update(delta)
     }
 }

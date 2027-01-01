@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
-import { attribute, cameraPosition, color, float, Fn, If, max, mix, normalWorld, normalWorldGeometry, positionLocal, positionView, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vertexColor } from 'three/tsl'
+import { attribute, cameraPosition, color, float, Fn, If, max, mix, normalWorld, normalWorldGeometry, positionLocal, positionView, positionWorld, smoothstep, texture, uniform, uv, varying, vec2, vec3, vertexColor } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { loadTrees } from './WildTrees.js'
 import { loadScans } from './Scans.js'
+import { closePicture, loadPicture } from '../utilities/picture.js'
 import { getRings, soaked } from './Wet.js'
 import { getBend, getTouch } from './Bend.js'
 
@@ -29,7 +30,12 @@ export const sendPicture = (texture) => sending = sending.then(async () =>
 {
     try
     {
-        texture.image?.width > 4 && Game.getInstance().rendering.renderer.initTexture(texture)
+        const { renderer } = Game.getInstance().rendering
+        if(texture.image?.width > 4)
+        {
+            renderer.initTexture(texture)
+            closePicture(texture, renderer)
+        }
     }
     // Then the first image that shows it sends it
     catch(error) {}
@@ -42,7 +48,7 @@ export const loadPictures = () => loading ??= Promise.all([ loadScans(), loadTre
     // Seen from the side the ground stays sharp. On a phone half of that is enough, for much less work in every point of the picture
     if(Game.getInstance().quality.isMobile)
         texture.anisotropy = texture === pictures.surface ? 1 : Math.min(2, texture.anisotropy)
-    texture.image = await new THREE.ImageLoader().loadAsync(texture === pictures.scans && Game.getInstance().quality.isMobile ? file.replace('scans', 'scans-small') : file).catch((error) =>
+    texture.image = await loadPicture(texture === pictures.scans && Game.getInstance().quality.isMobile ? file.replace('scans', 'scans-small') : file).catch((error) =>
     {
         // Leaves, pressed snow and dry clay are a finish: without them the ground is even there, and the trail is open all the same
         if(texture !== pictures.surface)
@@ -62,14 +68,17 @@ export const daylight = { lightColor: new THREE.Color('#fff0d6'), lightIntensity
 export const moonLight = { lightColor: new THREE.Color('#8fa9e8'), lightIntensity: 0.34, shadowColor: new THREE.Color('#1a2340'), fogColorA: new THREE.Color('#0b1222'), fogColorB: new THREE.Color('#141d33') }
 export const mountainLight = { ...daylight, lightIntensity: 1.35, shadowColor: new THREE.Color('#74839c'), fogColorA: new THREE.Color('#b9d2e6'), fogColorB: new THREE.Color('#dfe6e6') }
 
+// 1 with all details, 0 where a slow device leaves them out, see Fronts.js
+export const fine = uniform(1)
+
 export const GRASS = [ '#46652a', '#7c8c3a', '#6d5a34' ]
 const PALETTE = { grass: GRASS, earth: [ '#5b4029', '#a37d57' ], mud: [ '#2e2015', '#5e452e' ], rock: [ '#4c4a44', '#9b958a' ], sand: '#b89d72' }
 
 /**
  * "p" on the ground, "away" metres to the middle of the trail (up to 8), "wet" 0 to 1, "stone" 0 to 1 bare rock.
- * Gives the colour of the ground
+ * Gives the colour of the ground. "cliff": the walls are of broken grey stone with beds, and snow lies on their ledges
  */
-export const wildGround = ({ p, away, wet = float(0), stone = float(0), sand = float(0), snow = float(0), colours = PALETTE, side = null }) => Fn(() =>
+export const wildGround = ({ p, away, wet = float(0), stone = float(0), sand = float(0), snow = float(0), colours = PALETTE, side = null, cliff = false }) => Fn(() =>
 {
     const game = Game.getInstance()
     const map = pictures.detail
@@ -83,9 +92,9 @@ export const wildGround = ({ p, away, wet = float(0), stone = float(0), sand = f
     game.quality.isMobile || If(depth.lessThan(70), () => { relief.assign(near.sub(texture(map, at.add(game.lighting.directionUniform.xz.mul(0.006))).rgb).mul(depth.smoothstep(70, 45).mul(1.1))) })
 
     // Grains, blades and small stones under the wheels. Further away they are smaller than a pixel
-    const fine = vec3(0).toVar()
-    If(depth.lessThan(34), () => { fine.assign(texture(map, at.mul(5.3).add(0.21)).rgb.sub(0.5).mul(depth.smoothstep(34, 9).mul(game.quality.isMobile ? 0.62 : 0.5))) })
-    near.assign(near.add(fine.mul(0.55)).clamp(0, 1))
+    const small = vec3(0).toVar()
+    If(depth.lessThan(34), () => { small.assign(texture(map, at.mul(5.3).add(0.21)).rgb.sub(0.5).mul(depth.smoothstep(34, 9).mul(game.quality.isMobile ? 0.62 : 0.5))) })
+    near.assign(near.add(small.mul(0.55)).clamp(0, 1))
     const close = positionView.z.negate().smoothstep(46, 12).toVar()
     const layer = texture(pictures.surface, (side ? isWall.select(wall, p) : p).mul(0.31)).rgb.toVar()
     const patch = smoothstep(0.25, 0.7, far.r)
@@ -113,15 +122,33 @@ export const wildGround = ({ p, away, wet = float(0), stone = float(0), sand = f
     const rut = away.sub(0.84).div(0.34).pow(2).negate().exp().mul(way).toVar()
     earth.assign(mix(earth, grass, smoothstep(0.42, 0.12, away.add(near.r.mul(0.25))).mul(0.65).mul(wet.oneMinus())))
     const ground = mix(earth, mud, wet.clamp(0, 1)).mul(rut.mul(0.34).oneMinus()).toVar()
-    ground.mulAssign(relief.g.mul(1.5).add(fine.g.mul(0.55)).add(1))
+    ground.mulAssign(relief.g.mul(1.5).add(small.g.mul(0.55)).add(1))
 
-    const rock = mix(color(colours.rock[0]), color(colours.rock[1]), near.b.mul(0.7).add(far.b.mul(0.4)).sub(0.05)).mul(relief.b.mul(1.6).add(fine.b.mul(0.6)).add(1)).toVar()
+    const rock = mix(color(colours.rock[0]), color(colours.rock[1]), near.b.mul(0.7).add(far.b.mul(0.4)).sub(0.05)).mul(relief.b.mul(1.6).add(small.b.mul(0.6)).add(1)).toVar()
     rock.assign(mix(rock, grass, smoothstep(0.5, 0.75, far.r.mul(0.6).add(near.r.mul(0.4))).mul(0.45)))
     // What the river laid down, one flood over the other: seen where the ground is cut
     if(colours.bands && side)
     {
         const bed = positionWorld.y.mul(7.5).add(far.r.mul(5)).add(near.g.mul(1.4)).sin().mul(0.5).add(0.5)
         ground.assign(mix(ground, mix(color(colours.bands[0]), color(colours.bands[1]), bed).mul(near.g.mul(0.7).add(0.55)), smoothstep(0.9, 0.72, side.y).mul(0.75)))
+    }
+    if(cliff && side)
+    {
+        const steep = smoothstep(0.86, 0.62, side.y).mul(fine).toVar()
+        If(steep.greaterThan(0.01), () =>
+        {
+            const big = texture(map, wall.mul(0.043).add(0.2)).rgb.toVar(), bed = positionWorld.y.add(wall.x.mul(0.21)).add(big.r.mul(2.6)).mul(0.85).toVar(), step = bed.fract()
+            const stony = mix(vec3(0.17, 0.185, 0.215), vec3(0.5, 0.505, 0.52), near.b.mul(0.55).add(big.b.mul(0.6)).sub(0.12).clamp(0, 1)).mul(bed.floor().mul(12.99).sin().mul(0.13).add(1)).toVar()
+            // Dark below each bed, light on its edge, and cracks from top to bottom
+            stony.mulAssign(smoothstep(0, 0.16, step).mul(0.46).add(0.56)).mulAssign(smoothstep(0.08, 0.24, big.g).mul(0.35).add(0.67))
+            stony.mulAssign(relief.b.mul(1.6).add(1))
+            const ledge = smoothstep(0.7, 0.9, step.add(near.g.sub(0.5).mul(0.35))).mul(smoothstep(0.34, 0.52, big.g.add(near.r.mul(0.2))))
+            stony.assign(mix(stony, mix(mix(color('#3d4a26'), color('#6d7442'), near.r), vec3(0.76, 0.82, 0.92), smoothstep(23, 31, positionWorld.y)), ledge.mul(0.85)))
+            // Above the snow line it also hangs in the wall, in drawn out patches
+            stony.assign(mix(stony, vec3(0.74, 0.8, 0.9), smoothstep(0.5, 0.62, big.r.mul(0.7).add(near.g.mul(0.4))).mul(smoothstep(24, 34, positionWorld.y)).mul(0.8)))
+            ground.assign(mix(ground, stony, steep))
+            rock.assign(mix(rock, stony, steep))
+        })
     }
     const dune = color(colours.sand).mul(near.g.mul(0.5).add(0.7)).toVar()
     // The wind draws lines in the sand
@@ -136,7 +163,7 @@ export const wildGround = ({ p, away, wet = float(0), stone = float(0), sand = f
     // Snow: what the wind left of it. Stones and earth look out where it was blown off, and grains catch the light
     const lies = smoothstep(0.24, 0.6, snow.mul(1.2).sub(near.b.sub(0.4).mul(0.55)).sub(far.r.sub(0.5).mul(0.5))).mul(smoothstep(0, 0.08, snow)).toVar()
     const white = vec3(0.73, 0.79, 0.88).mul(layer.g.sub(0.55).mul(close.mul(0.75).add(0.12)).add(far.r.mul(0.12)).add(0.94)).toVar()
-    white.addAssign(smoothstep(0.15, 0.21, fine.g).mul(positionView.z.negate().smoothstep(14, 3)).mul(0.4))
+    white.addAssign(smoothstep(0.15, 0.21, small.g).mul(positionView.z.negate().smoothstep(14, 3)).mul(0.4))
     result.assign(mix(result, white, lies))
     // On rock the way is worn rock, in snow pressed snow
     const worn = mix(ground, rock.mul(0.86), stone.mul(0.8).clamp(0, 1))

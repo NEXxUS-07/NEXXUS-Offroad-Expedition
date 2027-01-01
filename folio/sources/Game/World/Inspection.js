@@ -1,7 +1,11 @@
+import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { Player } from '../Player.js'
 import { BAYS, SITES, toWorld } from '../../data/headquarters.js'
 import { clamp } from '../utilities/maths.js'
+import { CARS } from '../../data/cars.js'
+import { getList, getSpecs, setFold } from './CarSheet.js'
+import { RATIOS } from './Gearbox.js'
 import { Hood } from './Hood.js'
 
 const PARTS = [ 'horn', 'radio', 'station' ]                // What can be used in the cabin
@@ -26,8 +30,14 @@ export class Inspection
         this.seat = null            // 'interior', 'underbody', or outside
         this.turn = 0
         this.room = 1
+        this.foreseen = new Set()       // Cars whose files are here
         this.element = this.game.domElement.querySelector('.js-inspection')
         this.buttons = Object.fromEntries([ ...this.element.querySelectorAll('[data-inspect]') ].map(button => [ button.dataset.inspect, button ]))
+        this.sheet = this.element.querySelector('.sheet')
+        setFold(this.sheet)
+        this.isAtWheel = false
+        this.nearness = 0           // Of the wheel, 0 is the whole car
+        this.point = new THREE.Vector3()
         this.hood = new Hood(this)
         this.setInputs()
         // After the car, its kit and the cabin of this image
@@ -56,17 +66,21 @@ export class Inspection
             radio: () => { radio?.live.toggle() },
             station: () => { radio?.live.next() },
             seat: () => { this.look('interior') },
-            under: () => { this.look('underbody') }
+            under: () => { this.look('underbody') },
+            tyres: () => { this.kneel() },
+            paint: () => { this.repaint() }
         }
         inputs.addActions([
             { name: 'inspectHorn', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyH', 'Gamepad.l3' ] },
             { name: 'inspectRadio', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyN', 'Gamepad.square' ] },
             { name: 'inspectStation', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyB', 'Gamepad.r1' ] },
             { name: 'inspectSeat', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyC', 'Gamepad.triangle' ] },
+            { name: 'inspectTyres', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyT', 'Gamepad.down' ] },
+            { name: 'inspectPaint', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyP' ] },
             { name: 'inspectUnder', categories: [ 'inspect' ], keys: [ 'Keyboard.KeyU', 'Gamepad.l1' ] }
         ])
         inputs.events.on('inspectHorn', ({ active }) => { this.honk(active) })
-        for(const [ action, name ] of [ [ 'inspectRadio', 'radio' ], [ 'inspectStation', 'station' ], [ 'inspectSeat', 'seat' ], [ 'inspectUnder', 'under' ] ])
+        for(const [ action, name ] of [ [ 'inspectRadio', 'radio' ], [ 'inspectStation', 'station' ], [ 'inspectSeat', 'seat' ], [ 'inspectUnder', 'under' ], [ 'inspectTyres', 'tyres' ], [ 'inspectPaint', 'paint' ] ])
             inputs.events.on(action, ({ active }) => { active && this.isOn && press[name]() })
         // Back before the car is there. One image later, or the same key would open the menu
         inputs.events.on('studioClose', ({ active }) => { active && this.isLoading && this.game.ticker.wait(1, () => { this.cancel() }) })
@@ -155,7 +169,38 @@ export class Inspection
         studio.open('inspect')
         inputs.filters.add('inspect')
         kit.fit()
+        this.getReady(car)
+        this.fill(car)
         return true
+    }
+
+    // Cabin and engine bay are asked for as soon as the car stands here, not when a button is pressed
+    getReady(car)
+    {
+        if(navigator.connection?.saveData)
+            return
+        const { cabin } = this.kit, { bay } = this.hood
+        this.hood.setSounds()
+        cabin.hurry(car)
+        // What is small comes first, then the bay, and the gloves of the driver last. What does not come is asked for again by the button, and that one says so
+        this.foreseen.has(car) || cabin.getFiles(car).filter(file => !/glove/.test(file)).forEach(file => { fetch(file).then(answer => answer.arrayBuffer()).catch(() => {}) })
+        this.foreseen.add(car)
+        bay.load(car).catch(() => {})
+        cabin.load(car).catch(() => {})
+    }
+
+    // The car that is looked at in the panel of the garage: only its files, on a line that has nothing better to do. "null" when the panel closes
+    foresee(car)
+    {
+        clearTimeout(this.waiting)
+        if(!car || navigator.connection?.saveData || this.foreseen.has(car))
+            return
+        this.waiting = setTimeout(() =>
+        {
+            this.foreseen.add(car)
+            for(const file of [ ...this.kit.cabin.getFiles(car), ...this.hood.bay.getFiles(car) ].sort((a, b) => /glove/.test(a) - /glove/.test(b)))
+                fetch(file, { priority: 'low' }).then(answer => answer.arrayBuffer()).catch(() => { this.foreseen.delete(car) })
+        }, 900)
     }
 
     tell(words)
@@ -256,6 +301,7 @@ export class Inspection
         if(this.hood.isOn)
             return
         this.hood.isShut || this.hood.cancel()
+        this.isAtWheel && this.kneel()
         this.seat = this.seat === seat ? null : seat
         chase.look.yaw = chase.look.pitch = 0
         chase.carView = this.seat ?? 'far'
@@ -265,6 +311,73 @@ export class Inspection
         studio.ease()
         this.element.parentElement.classList.toggle('is-inside', !!this.seat)
         this.element.parentElement.classList.toggle('is-below', this.seat === 'underbody')
+    }
+
+    // Down beside the front wheel that is nearer, and up again
+    kneel()
+    {
+        const { studio, physicalVehicle: vehicle } = this.game
+        if(this.hood.isOn)
+            return
+        this.seat && this.look(this.seat)
+        this.hood.isShut || this.hood.cancel()
+        this.isAtWheel = !this.isAtWheel
+        if(this.isAtWheel)
+        {
+            const front = Math.atan2(vehicle.forward.x, vehicle.forward.z), side = Math.sin(studio.theta - front) < 0 ? - 1 : 1, { place } = CARS[this.game.world.trail.truck.name]
+            this.stood = { theta: studio.theta, phi: studio.phi, radius: studio.radius }
+            this.wheel = { along: place[0], aside: place[1] * side }
+            Object.assign(studio, { theta: front + side * 1.12, phi: 1.36, radius: 2.7 })
+        }
+        else
+            Object.assign(studio, this.stood)
+        this.game.audio.groups.get('click')?.play()
+    }
+
+    // Studio.js asks where to look
+    approach(target)
+    {
+        if(this.nearness < 0.001 || !this.wheel)
+            return
+        const { physicalVehicle: { forward }, player } = this.game, { along, aside } = this.wheel
+        // Across the way of the car, on the side of "aside"
+        this.point.set(player.position.x + forward.x * along + forward.z * aside, player.position.y - 0.05, player.position.z + forward.z * along - forward.x * aside)
+        target.lerp(this.point, this.nearness)
+    }
+
+    // The other cars, the colours and the name on the doors
+    async repaint()
+    {
+        this.game.audio.groups.get('click')?.play()
+        const { OffroadPanel } = await import('./OffroadPanel.js')
+        if(!this.isOn || this.hood.isOn)
+            return
+        this.leave()
+        OffroadPanel.showGarage()
+    }
+
+    fill(car)
+    {
+        const { sheet } = this, { title, gears = RATIOS, drive = 1.12, rope = 1, sag } = CARS[car]
+        sheet.querySelector('h2').textContent = title
+        sheet.querySelector('.specs').innerHTML = getSpecs(car)
+        sheet.querySelector('[data-list="components"]').innerHTML = getList([
+            [ 'Gearbox', '6-speed automatic' ], [ 'First and sixth', `${gears[0].toFixed(2)} · ${gears.at(- 1).toFixed(2)}` ], [ 'Transfer case', 'H and L' ],
+            [ 'Diff lock', drive > 1.12 ? 'Strong' : 'Standard' ], [ 'Winch', rope > 1 ? 'Strong' : 'Standard' ], [ 'Spring sag', `${Math.round(sag[0] * 100)} · ${Math.round(sag[1] * 100)} cm` ] ])
+        this.told = null
+        this.read()
+    }
+
+    // What the instruments of this car say now
+    read()
+    {
+        const { trail } = this.game.world, { kit, box } = trail, now = box.train?.getNumbers()
+        const rows = [ [ 'Engine', kit.starting > 0 ? 'Starting' : kit.isRunning ? `${Math.round((now?.engine ?? 0) / 50) * 50} rpm` : 'Off' ], [ 'Coolant', now ? `${now.coolant} °C` : '–' ], [ 'Gearbox oil', now ? `${now.fluid} °C` : '–' ],
+            [ 'Fuel', `${Math.round(trail.fuel * CARS[trail.truck.name].tank)} l` ], [ 'Condition', `${Math.round((1 - trail.damage) * 100)} %` ], [ 'Tyres', '24 psi' ] ], told = rows.join()
+        if(told === this.told)
+            return
+        this.told = told
+        this.sheet.querySelector('[data-list="diagnostics"]').innerHTML = getList(rows)
     }
 
     // What the hand finds in the cabin: no lever, no pedal, no key, no winch
@@ -296,6 +409,8 @@ export class Inspection
         player.state = Player.STATE_LOCKED
         this.hood.update(this.game.ticker.delta)
         kit.isParked = true
+        this.nearness += ((this.isAtWheel ? 1 : 0) - this.nearness) * (chase.reduced ? 1 : 1 - Math.exp(- this.game.ticker.delta * 9))
+        this.read()
         trail.damage = this.before.damage
         trail.fuel = this.before.fuel
         if(this.seat === 'interior')
@@ -303,11 +418,11 @@ export class Inspection
             chase.look.yaw = clamp(chase.look.yaw, - TURN, TURN)
             chase.look.pitch = clamp(chase.look.pitch, ...NOD)
         }
-        const isPlaying = !!radio?.live.isOn, state = [ isPlaying, this.seat ].join()
+        const isPlaying = !!radio?.live.isOn, state = [ isPlaying, this.seat, this.isAtWheel ].join()
         if(state === this.state)
             return
         this.state = state
-        for(const [ name, isOn ] of [ [ 'radio', isPlaying ], ...Object.entries(SEATS).map(([ name, seat ]) => [ name, this.seat === seat ]) ])
+        for(const [ name, isOn ] of [ [ 'radio', isPlaying ], [ 'tyres', this.isAtWheel ], ...Object.entries(SEATS).map(([ name, seat ]) => [ name, this.seat === seat ]) ])
         {
             buttons[name].classList.toggle('is-active', isOn)
             buttons[name].setAttribute('aria-pressed', isOn)
@@ -330,7 +445,10 @@ export class Inspection
         // Down at once: the bonnet of a car that drives is always closed
         this.hood.leave()
         this.phase = 'closed'
+        this.hood.bay.rest()
         this.seat = null
+        this.isAtWheel = false
+        this.nearness = 0
         this.element.parentElement.classList.remove('is-inside', 'is-below')
         chase.look.yaw = chase.look.pitch = 0
         chase.carView = this.before.view === 'interior' || this.before.view === 'underbody' ? 'far' : this.before.view

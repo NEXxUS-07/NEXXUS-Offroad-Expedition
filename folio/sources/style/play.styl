@@ -822,7 +822,7 @@ html.has-ride-pads
     position absolute
     left calc(clamp(44px, 7.5vw, 110px) + env(safe-area-inset-left))
     bottom calc(clamp(80px, 18vh, 110px) + env(safe-area-inset-bottom))
-    width 212px
+    width calc(212px * var(--touch, 1))
     height 58px
     box-sizing border-box
     padding 0 14px
@@ -921,7 +921,6 @@ html.has-ride-pads
 
     @media (max-height: 350px), (max-width: 380px)
         left calc(28px + env(safe-area-inset-left))
-        width 184px
 
 html.has-ride-slider
     .ride-slider.is-visible

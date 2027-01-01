@@ -6,24 +6,17 @@ import { wildRock } from './Wild.js'
 import { ball, part, tube } from './Props.js'
 import { clamp, lerp } from '../utilities/maths.js'
 import { getEscape } from '../Worlds/escape.js'
-import { getSequences, isReserved } from '../../data/events.js'
+import { getSequences } from '../../data/events.js'
+import { createRandom, plan } from '../../data/hazards.js'
+import { getClimbs } from '../../data/tracks.js'
 import { Sequences } from './Events/Sequences.js'
-import { getLightning, getLoose, getWeather, hasWeather, SKIES } from '../../data/weather.js'
+import { getLightning, getWeather, hasWeather, SKIES } from '../../data/weather.js'
 
 const ROCKS = 7
-const GAP = 58                  // Metres between two events
 const SIGN = - 1         // Falls away from the wall
 const WARNINGS = { snowball: 'Snowball! Move aside', rocks: 'Falling rocks!', fire: 'Burning tree!', rain: 'Cloudburst: the mud gets deeper', gust: 'Storm wind! Hold on', snake: 'An anaconda beside the trail', nuts: 'Monkeys shake the palms', tree: 'Falling tree!', stampede: 'Buffalo beside the trail', charge: 'A rhino: give it room', sand: 'Sandstorm! Follow the markers' }
 const HURT = { snowball: 0.17, rocks: 0.1, fire: 0.13, tree: 0.13, avalanche: 0.16, slide: 0.12 }
 const SEGMENTS = 17
-
-const createRandom = (seed) => () =>
-{
-    seed = (seed + 0x6D2B79F5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-}
 
 /**
  * The mountain is alive: snowballs, falling rocks, burning trees, cloudbursts and wind. In the jungle it's falling trees,
@@ -117,29 +110,8 @@ export class Hazards
                 tint.needsUpdate = true
             }
         }
-        const muds = rain ?? this.trail.data.parts.filter(([ name ]) => name === 'Mud' || name === 'Clay' || name === 'Swamp').map(([ , from ]) => from - 40)
-        const events = muds.filter(() => random() < 0.6).map(at => ({ kind: 'rain', at }))
-        if(!events.length)
-            events.push({ kind: 'rain', at: muds[Math.floor(random() * muds.length)] })
-        for(const kind in hazards)
-        {
-            const { from, to, count } = hazards[kind]
-            for(let i = 0, tries = 0; i < count && tries < 40; tries++)
-            {
-                const at = from + random() * (to - from)
-                // Stones come loose where it rains
-                if(kind === 'rocks' && random() > getLoose(map, seed, at))
-                    continue
-                if(events.some(event => Math.abs(event.at - at) < GAP) || !this.trail.isClear(at + 14, at + 52))
-                    continue
-                events.push({ kind, at })
-                i++
-            }
-        }
-        // Nothing comes down on somebody who hangs on the cable of a winch line
-        const { hard } = this.trail.aids ?? {}
-        const large = getSequences(this.trail.run)
-        this.events = events.filter(({ at, kind }) => (!hard || at > hard.to || at + 62 < hard.from - 10) && !isReserved(large, at, kind)).sort((a, b) => a.at - b.at)
+        const { trail } = this
+        this.events = plan({ map, seed, random, rain, parts: trail.data.parts, hazards, length: trail.length, isClear: (from, to) => trail.isClear(from, to), hard: trail.aids?.hard, climbs: getClimbs(map, trail.run?.mode), large: getSequences(trail.run) })
         this.next = 0
         this.seed = seed
         this.sky = null

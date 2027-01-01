@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { getClimbs } from '../../sources/data/tracks.js'
 import { open } from './kit.mjs'
 
 // One second of advice before hard places: when, how long, where on the screen, and that nothing else is touched by it
@@ -12,6 +13,10 @@ export const hints = async (isPhone, map, car) =>
         if(document.documentElement.classList.contains('is-mode-touch') === false && matchMedia('(pointer: coarse)').matches)
             game.inputs.updateMode(3)
         trail.hazards.update = () => {}
+        // Who speaks on the radio wins over a hint, and has sections of its own
+        const errands = game.worlds.current?.errands
+        if(errands)
+            errands.updateStory = () => {}
         trail.lesson?.stop?.()
         window.place = (metres, turn = 0) =>
         {
@@ -57,9 +62,10 @@ export const hints = async (isPhone, map, car) =>
         assert.ok(ahead > 6 && words, `${map} ${kind}: ${ahead} ${words}`)
 
     // For real: a car that drives to the first place, and a clock that is held
-    const drive = await run(() =>
+    // Not from the ledges of a technical track: who stands on one is told of its winch post first
+    const drive = await run((climbs) =>
     {
-        const { trail } = game.world, { cues } = trail, element = cues.element, plan = cues.getPlan(), first = plan.places.filter(({ way, kind, from }) => way !== - 1 && kind !== 'low' && kind !== 'steady' && from > 140 && from < trail.length - 300 && !plan.places.some(other => other.from !== from && Math.abs(other.from - from) < 40 && other.way !== - 1)).at(0)
+        const { trail } = game.world, { cues } = trail, element = cues.element, plan = cues.getPlan(), first = plan.places.filter(({ way, kind, from }) => way !== - 1 && kind !== 'low' && kind !== 'steady' && from > 140 && !climbs.some(climb => from > climb.from - 10 && from - 34 < climb.to + 10) && from < trail.length - 300 && !plan.places.some(other => other.from !== from && Math.abs(other.from - from) < 40 && other.way !== - 1)).at(0)
         place(first.from - 34)
         plan.spent.clear()
         test.pads = { go: 1 }
@@ -94,7 +100,7 @@ export const hints = async (isPhone, map, car) =>
         })
         test.pads = {}
         return out
-    })
+    }, getClimbs(map, 'explore').map(({ from, to }) => ({ from, to })))
     assert.equal(drive.id2, drive.id, JSON.stringify(drive))
     // On until the last frame of its second, off in the next
     assert.ok(drive.last < 1000 && drive.last > 960, `${drive.last} ms`)

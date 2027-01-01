@@ -1,3 +1,4 @@
+import { Saves } from '../Saves.js'
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Game } from '../Game.js'
@@ -178,7 +179,7 @@ export class DailyPanel
         {
             let id = localStorage.getItem(ID_KEY)
             if(!id)
-                localStorage.setItem(ID_KEY, id = crypto.randomUUID())
+                Saves.keep(ID_KEY, id = crypto.randomUUID())
             const response = await fetch('/api/daily', {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Studio': '1' }, signal: AbortSignal.timeout(9000),
                 body: JSON.stringify({ day: challenge.day, score: best, name, id })
@@ -186,7 +187,7 @@ export class DailyPanel
             const data = await response.json().catch(() => ({}))
             if(!response.ok)
                 throw new Error(data.error || 'No answer. Try again soon.')
-            localStorage.setItem(NAME_KEY, name)
+            Saves.keep(NAME_KEY, name)
             this.asked = null
             this.sent = `${challenge.day} ${best}`
             ui.form.hidden = true

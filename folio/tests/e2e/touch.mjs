@@ -27,7 +27,7 @@ export const touch = async (map, seconds = [ 1, 3 ]) =>
         panels: [ '.trail .panel', '.trail .tools', '.cockpit .cluster', '.cockpit .shifter', '.cockpit .frame', '.car-kit', '.ride-buttons', '.ride-slider', '.minimap', '.menu-trigger', '.party-trigger' ].filter(name => { const element = document.querySelector(name); return element?.offsetWidth && getComputedStyle(element).visibility !== 'hidden' })
     }))
     const held = () => run(() => ({ gas: !!document.querySelector('[data-ride=pedal]').classList.contains('is-held'), brake: !!document.querySelector('[data-ride=brake]')?.classList.contains('is-held'), slider: game.stick.active, down: game.inputs.pointer.isDown, fingers: game.inputs.pointer.source.fingers.size }))
-    const wait = (time) => page.waitForTimeout(time)
+    const wait = async (time) => { await page.waitForTimeout(time); await kit.images() }
 
     // The first touch of the visit
     await down(0, [ 420, 120 ])

@@ -5,6 +5,8 @@ import { Warmup } from '../Warmup.js'
 import { withTint } from '../Worlds/Worlds.js'
 import { box, tube } from './Props.js'
 import { CARS, MAPS } from '../../data/offroad.js'
+import { getClay } from '../../data/tracks.js'
+import { isOnLine } from '../../data/recovery.js'
 import { COURSES, EXTREME_MAPS, getPosts, getRows, getSoaked, isExtreme, judge, REASONS, START } from '../../data/extreme.js'
 import { Fallen } from './Fallen.js'
 
@@ -78,7 +80,8 @@ export class Extreme
         const { trail } = this, course = this.course = run?.mode === 'extreme' ? COURSES[run.map] : null
         this.anchors = []
         this.soaked = course ? getSoaked(course) : []
-        trail.bed.setRows(course ? getRows(course) : trail.aids.rows)
+        this.clay = course ? getClay(run.map, 'extreme') : []
+        trail.bed.setRows(course ? getRows(course) : trail.aids.rows, course ? this.clay : trail.aids.clay)
         if(!course)
             return
         // Another name for the ground there, for the dial and the tips
@@ -96,12 +99,15 @@ export class Extreme
             add(this.buildPosts(part), (part.from + part.to) / 2)
         for(const part of [ ...course.mud ?? [], ...this.soaked ])
             add(this.buildMud(part), (part.from + part.to) / 2)
+        for(const line of this.clay)
+            add(trail.aids.buildLine(line), (line.from + line.to) / 2)
         for(const [ metres, side ] of getPosts(course))
         {
             const { x, z, angle } = trail.getPlace(metres, side), mesh = this.getMesh([ tube(0.13, 0.17, 2, 8, ORANGE, [ 0, 0.6, 0 ]), box(0.5, 0.12, 0.5, POST, [ 0, 0.06, 0 ]) ])
             mesh.position.set(x, this.game.terrain.getHeight(x, z), z)
             mesh.rotation.y = angle
-            this.anchors.push([ metres, x, z ])
+            // Set up for the pitch below it: hooked on to before a rock far beyond, which would pull the car off its line
+            this.anchors.push([ metres, x, z, true ])
             add(mesh, metres)
         }
         this.fallen = (course.fallen ?? []).map(item => new Fallen(this, item))
@@ -225,9 +231,10 @@ export class Extreme
     }
 
     // Soaked from side to side: { kind, grip }
-    getLine(metres)
+    getLine(metres, { x, z })
     {
-        return this.soaked?.find(({ from, to }) => metres >= from && metres <= to) ?? null
+        const { side } = this.clay?.length ? this.trail.bed.locate(x, z) : { side: 0 }
+        return this.soaked?.find(({ from, to }) => metres >= from && metres <= to) ?? this.clay?.find(line => isOnLine(line, metres, side)) ?? null
     }
 
     // A tree a friend has turned

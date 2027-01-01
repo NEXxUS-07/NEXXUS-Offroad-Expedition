@@ -15,6 +15,10 @@ const SPRAY = {
     sand: [ 'sand', 0.9, 'slide' ], deepsand: [ 'sand', 1, 'slide' ], gravel: [ 'grit', 0.7, 'gravel' ], rock: [ 'grit', 0.25, 'gravel' ], slickrock: [ 'grit', 0.12, 'gravel' ], slope: [ 'earth', 0.6, 'gravel' ],
     dirt: [ 'earth', 0.55, 'gravel' ], leaves: [ 'leaf', 0.6, 'slide' ], roots: [ 'earth', 0.4, 'gravel' ], logs: [ 'earth', 0.3, 'gravel' ], wood: [ null, 0, null ]
 }
+// Of the water on the car, and of the water in the exhaust: how much there is to see, 0 to 1
+export const dry = (water, isIn, delta) => isIn ? Math.min(1, water + delta * 1.5) : Math.max(0, water - delta / 9)
+export const getSteam = (air, heat) => clamp((13 - air) / 9, 0, 1) * clamp(1 - heat * 2.5, 0, 1)
+const DRY = [ 'earth', 'sand', 'grit' ]
 const VOLUMES = { gravel: 0.42, mud: 0.6, water: 0.65, slide: 0.42 }
 
 /**
@@ -28,8 +32,8 @@ export class RoadFeel
         this.game = Game.getInstance()
         this.trail = trail
         this.levels = { gravel: 0, mud: 0, water: 0, slide: 0 }
-        this.wheels = [ 0, 1, 2, 3 ].map(() => ({ length: null, rest: 0, spray: 0, wasWet: false }))
-        this.stroke = this.black = this.fire = this.twist = this.jolt = this.creak = this.phase = 0
+        this.wheels = [ 0, 1, 2, 3 ].map(() => ({ length: null, rest: 0, spray: 0, wasWet: false, flown: 0 }))
+        this.water = this.stroke = this.black = this.fire = this.twist = this.jolt = this.creak = this.phase = 0
         this.shake = { y: 0, roll: 0, pitch: 0 }
         this.pace = 0
         this.point = new THREE.Vector3()
@@ -98,6 +102,7 @@ export class RoadFeel
         if(this.car === geometry || !geometry.attributes.position?.count)
             return
         this.car = geometry
+        this.water = 0
         geometry.boundingBox ?? geometry.computeBoundingBox()
         const { min, max } = geometry.boundingBox
         this.tail.position.set(min.x + 0.3, 0.72, max.z * (name === 's70' || name === 's79' ? - 0.62 : 0.58))
@@ -159,7 +164,13 @@ export class RoadFeel
             const wheel = this.wheels[i], kind = tyre.ground?.kind ?? 'dirt', [ dirt, amount, noise ] = SPRAY[kind] ?? SPRAY.dirt
             wheel.rest -= delta
             if(!tyre.inContact)
+            {
+                wheel.flown += delta
                 return void (wheel.length = tyre.length)
+            }
+            const flown = wheel.flown
+            wheel.flown = 0
+            const isDusty = DRY.includes(dirt) && !(trail.hazards.rain > 0.3) && !(tyre.damp > 0.25)
             const speed = Math.abs(tyre.spin) * UNIT, slip = tyre.slip, side_ = Math.abs(car.getSpeed?.(tyre.arm, tyre.across) ?? 0)
             const loud = clamp(speed / 5, 0, 1) ** 0.7 * 0.22 + slip * 0.3
             if(noise)
@@ -176,6 +187,12 @@ export class RoadFeel
                     wheel.rest = 0.16
                     hardest = Math.max(hardest, isEnd ? Math.min(1, blow * 1.5) : blow * 0.75)
                     side += tyre.side * blow
+                    // Down from the air on dry ground: one cloud under this tyre
+                    if(flown > 0.18 && isDusty)
+                    {
+                        effects.burst('haze', tyre.point, 1 + blow * 5, 1 + blow * 1.6, 0.5 + blow, 0.8 + blow * 0.5)
+                        effects.burst(dirt, tyre.point, 3 + blow * 8, 1.6 + blow * 2, 1 + blow * 1.5)
+                    }
                 }
             }
             wheel.length = tyre.length
@@ -202,7 +219,7 @@ export class RoadFeel
                 effects.emit(dirt === 'drop' && Math.random() < 0.3 ? 'foam' : dirt, point.x + forward.x * off + sideward.x * random(- 0.12, 0.12), point.y + 0.08, point.z + forward.z * off + sideward.z * random(- 0.12, 0.12), - forward.x * back + sideward.x * out, lift, - forward.z * back + sideward.z * out, random(0.5, 1.05))
             }
             // Dry ground hangs in the air behind the car
-            if(i > 1 && speed > 2.4 && (dirt === 'earth' || dirt === 'sand' || dirt === 'grit') && !(trail.hazards.rain > 0.3) && !(tyre.damp > 0.25) && Math.random() < delta * speed * 1.5 * effects.amount)
+            if(i > 1 && speed > 2.4 && isDusty && Math.random() < delta * speed * 1.5 * effects.amount)
                 effects.emit('haze', tyre.point.x - forward.x * 0.5, tyre.point.y + 0.15, tyre.point.z - forward.z * 0.5, random(- 0.5, 0.5), random(0.4, 1.1), random(- 0.5, 0.5), 0.7 + speed * 0.08)
         })
         for(const name in wanted)
@@ -241,6 +258,14 @@ export class RoadFeel
         this.tracks ??= new WetTracks()
         vehicle.car.items.forEach((tyre, i) => { tyre.inContact && tyre.ground?.kind !== 'water' && !(tyre.ground?.deep > 0.5) ? this.tracks.add(i, tyre.point, vehicle.sideward, tyre.damp ?? 0) : this.tracks.last[i] = null })
         this.tracks.update(delta)
+        // Out of the river it runs off the frame and the sills for some seconds
+        const isIn = vehicle.car.items.some(tyre => tyre.inContact && tyre.ground?.kind === 'water')
+        this.water = dry(this.water, isIn, delta)
+        if(!isIn && this.water > 0 && !effects.calm && Math.random() < delta * 26 * this.water * effects.amount)
+        {
+            const { forward, sideward } = vehicle, along = random(- 1.1, 1.1), out = random(- 0.5, 0.5)
+            effects.emit('drop', x + forward.x * along + sideward.x * out, y - 0.12, z + forward.z * along + sideward.z * out, 0, - 0.4, 0, random(0.5, 0.9))
+        }
         if(this.trail.map.name === 'amazon' && soaked.value > 0.25 && Math.random() < delta * 9 * soaked.value * effects.amount)
             effects.emit('drop', x + random(- 9, 9), y + random(3, 5.5), z + random(- 9, 9), 0, - 1, 0, random(0.35, 0.6))
     }
@@ -290,6 +315,10 @@ export class RoadFeel
                 this.stroke %= 1
                 const [ x, z ] = behind(0.6 + load * 2.4 + rpm / 2600), isBlack = Math.random() < this.black * 1.4 || Math.random() < (load - 0.35) * 0.75
                 effects.emit(isBlack ? 'soot' : 'fume', pipe.x, pipe.y, pipe.z, x + random(- 0.12, 0.12), random(0.05, 0.3) + load * 0.4, z + random(- 0.12, 0.12), (0.6 + load * 0.75 + this.black * 0.7) * random(0.8, 1.2))
+                // The water in it shows white in cold air, until the pipe is hot from work
+                const steam = effects.calm ? 0 : getSteam(box.train?.air ?? 26, this.heat)
+                if(steam > 0.05 && Math.random() < 0.35 + steam * 0.5)
+                    effects.emit('steam', pipe.x, pipe.y, pipe.z, x * 0.9 + random(- 0.1, 0.1), random(0.1, 0.35), z * 0.9 + random(- 0.1, 0.1), 0.6 + steam * 0.6)
             }
         }
         this.heat += (clamp(load * 1.2 - 0.55, 0, 0.5) * (isRunning ? 1 : 0) - this.heat) * Math.min(1, delta * (this.heat > 0.5 ? 2 : 0.6))

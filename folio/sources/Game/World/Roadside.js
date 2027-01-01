@@ -8,6 +8,7 @@ import { buildProp, props } from './Props.js'
 import { buildStone, getScanMaterial, getWoodMaterial, whenScans } from './Scans.js'
 import { getLeafMaterial, loadPictures } from './Wild.js'
 import { buildTree } from './WildTrees.js'
+import { Wayside } from './Wayside.js'
 import { getLeaves } from '../Worlds/japanLook.js'
 
 const EVERY = 1.7                               // Metres of the trail between two places on a side
@@ -21,7 +22,8 @@ const LANDS = {
     amazon: { land: 'jungle', list: [ [ 'fern', 'leaf', 0.44, 0.7, 1.35 ], [ 'heliconia', 'leaf', 0.18, 0.55, 0.9 ], [ 'mushroom', 'wood', 0.14, 0.6, 1.1 ], [ 'stone5', 'stone', 0.24, 0.2, 0.6 ] ] },
     safari: { land: 'savanna', list: [ [ 'drygrass', 'leaf', 0.42, 0.7, 1.3 ], [ 'aloe', 'leaf', 0.16, 0.5, 0.95 ], [ 'mound', 'wood', 0.08, 0.3, 0.6 ], [ 'stone5', 'stone', 0.34, 0.2, 0.7 ] ] },
     redrock: { land: 'redrock', list: [ [ 'drygrass', 'leaf', 0.16, 0.45, 0.9 ], [ 'stone5', 'stone', 0.4, 0.2, 0.75 ] ] },
-    japan: { land: 'japan', thick: 2.2, rows: 3, list: [ [ 'bracken', 'tree', 0.34, 0.5, 1 ], [ 'sedge', 'tree', 0.28, 0.5, 1 ], [ 'stump', 'wood', 0.05, 0.5, 0.8 ], [ 'stone5', 'stone', 0.33, 0.2, 0.65 ] ] }
+    // Held back: the look of Japan is approved as it is without them
+    japan: { isHeld: true, land: 'japan', thick: 2.2, rows: 3, list: [ [ 'bracken', 'tree', 0.34, 0.5, 1 ], [ 'sedge', 'tree', 0.28, 0.5, 1 ], [ 'stump', 'wood', 0.05, 0.5, 0.8 ], [ 'stone5', 'stone', 0.33, 0.2, 0.65 ] ] }
 }
 const chance = (row, n) => { const v = Math.sin(row * 127.3 + n * 61.7) * 43758.5453; return v - Math.floor(v) }
 
@@ -38,6 +40,7 @@ export class Roadside
         this.object = new THREE.Object3D()
         this.map = null
         this.meshes = []
+        this.wayside = new Wayside(trail)
     }
 
     build()
@@ -50,7 +53,7 @@ export class Roadside
             const prop = kinds[name] ?? props[name], geometry = kind === 'stone' ? buildStone(name, land) : kind === 'tree' ? buildTree(name).leaves : kind === 'leaf' ? prop.leaves() : buildProp(name, prop)
             const tint = new Float32Array(most * 3)
             for(let i = 0; i < most * 3; i++)
-                tint[i] = (0.84 + chance(Math.floor(i / 3), 9) * 0.3) * (prop.tone?.[i % 3] ?? 1)
+                tint[i] = (0.84 + chance(Math.floor(i / 3), 9) * 0.3) * (prop?.tone?.[i % 3] ?? 1)
             geometry.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3))
             const mesh = new THREE.InstancedMesh(geometry, kind === 'stone' ? getScanMaterial() : kind === 'tree' ? getLeaves() : kind === 'leaf' ? getLeafMaterial() : getWoodMaterial(), most)
             mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -78,11 +81,12 @@ export class Roadside
     update()
     {
         const { trail, game } = this, { run, metres } = trail
-        if(!run || !trail.isHere || trail.aside > 25 || !LANDS[trail.map.name])
+        if(!run || !trail.isHere || trail.aside > 25 || !LANDS[trail.map.name] || LANDS[trail.map.name].isHeld)
         {
             if(this.at !== null)
                 for(const mesh of this.meshes)
                     mesh.visible = false
+            this.at !== null && this.wayside.hide()
             this.at = null
             return
         }
@@ -91,7 +95,7 @@ export class Roadside
             const { name } = trail.map
             this.map = name
             this.isReady = false
-            Promise.all([ loadPictures(), new Promise(whenScans) ]).then(() => { if(this.map === name) { this.build(); this.isReady = true } }).catch(() => {})
+            Promise.all([ loadPictures(), new Promise(whenScans) ]).then(() => { if(this.map === name) { this.build(); this.isReady = true } }).catch((error) => { this.game.core?.errors.add('look', `No plants beside the trail: ${error?.message}`) })
         }
         const { level } = game.load
         if(!this.isReady || this.at !== null && Math.abs(metres - this.at) < 3 && this.level === level)
@@ -99,6 +103,7 @@ export class Roadside
         this.at = metres
         this.level = level
         this.lay(clamp(1 - level * 0.17, 0.3, 1))
+        this.wayside.update(metres, level)
     }
 
     // In a bend, or where the trail comes back below itself

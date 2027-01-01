@@ -11,10 +11,11 @@ import { withTint, Worlds } from './Worlds.js'
 import { props } from './japanProps.js'
 import { buildLeaves, buildMist, getFallMaterial } from './japanFalls.js'
 import { Flowers } from './japanFlowers.js'
-import { buildShafts, car, cover, dim, getCulms, getGround, getLeaves, getMossStones, getSky, loadLook } from './japanLook.js'
+import { buildShafts, car, cover, dim, getCulms, getGround, getLeaves, getMossStones, getSky, fitLook, getSize, loadLook, releaseLook } from './japanLook.js'
 import { FADE, flash, haze, high, repaint, tone } from './japanPaint.js'
 import { getTone } from '../../data/japanAir.js'
 import { addCherries, buildNear, getCedar, getLamps, getShade, getThickets, turnBoughs } from '../../data/japanPlants.js'
+import { sendPicture } from '../World/Wild.js'
 import { addTrees } from '../World/WildTrees.js'
 import { getScanMaterial, getWoodMaterial } from '../World/Scans.js'
 import { addPool, finishWater } from '../World/River.js'
@@ -60,7 +61,7 @@ export default class Japan extends Land
     {
         const small = [ 'fern', 'thicket', 'azalea', 'bracken', 'sasa', 'sedge', 'pampas', 'pebbles', 'stone', 'marker', 'ring' ], trees = [ 'cedar', 'cedar2', 'broadleaf', 'maple', 'maple2', 'cherry', 'lowpine' ], solid = [ ...trees, 'boulder', 'mossRock' ]
         super(worlds, item, {
-            origin: [ JAPAN.x, JAPAN.y, JAPAN.z ], rows: 1291, half: JAPAN.half, chunks: 43, files: { heights: 'japan/heights.bin?cb=2', trail: 'japan/trail.png?cb=2', soils: 'japan/soils.png?cb=2' },
+            origin: [ JAPAN.x, JAPAN.y, JAPAN.z ], rows: 1291, half: JAPAN.half, chunks: 43, files: { heights: 'japan/heights.bin?cb=3', trail: 'japan/trail.png?cb=2', soils: 'japan/soils.png?cb=2' },
             data, soils: SOILS, props, small, solid, sunk: [ ...solid, 'fallRock', 'grove', 'grove2' ], colours: COLOURS, materials: { leaves: getLeaves, culm: getCulms, stone: getMossStones }, dry: 0.2,
             grass: { colours: [ '#2c8440', '#7cc03c' ], size: 0.8, dense: [ 0.16, 0.42 ], shore: [ 0.8, 2.6 ], tint: 1.05 }
         }, {
@@ -74,6 +75,28 @@ export default class Japan extends Land
     loadMore()
     {
         return Promise.all([ addTrees('japan/plants.bin?cb=6'), loadLook() ])
+    }
+
+    // Out of sight for a while: what it looks like leaves the memory of the card, everything else stays. Until it is back nobody sees it, and
+    // for everybody else it is a land that is not there yet
+    rest()
+    {
+        this.isResting = true
+        releaseLook()
+        // These two keep their file, and are sent again with the first picture that shows them
+        this.trailTexture.dispose()
+    }
+
+    get size()
+    {
+        return getSize()
+    }
+
+    async wake()
+    {
+        await loadLook()
+        await sendPicture(this.trailTexture)
+        this.isResting = false
     }
 
     setAnimals()
@@ -389,6 +412,7 @@ export default class Japan extends Land
     update(delta)
     {
         super.update(delta)
+        this.isShown && !this.game.worlds.isMoving && fitLook()
         this.tunnels.update(delta)
         this.paintLandmarks()
         this.errands.update(delta)

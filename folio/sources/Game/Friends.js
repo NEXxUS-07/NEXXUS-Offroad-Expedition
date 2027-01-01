@@ -25,6 +25,7 @@ export class Friends
         this.events = new Events()
         this.list = []
         this.asks = []
+        this.calls = []             // Invitations of the last minutes, see World/Convoy.js
         this.asked = new Set()      // Riders of this room who got a request
         this.shown = new Set()
         this.me = null
@@ -121,6 +122,7 @@ export class Friends
             const before = this.hasLooked ? new Set(this.list.map(({ id }) => id)) : null
             this.list = friends.map(friend => ({ ...friend, isOnline: now - friend.t < 45000 })).sort((a, b) => b.isOnline - a.isOnline || b.t - a.t)
             this.asks = asks
+            this.keepCalls(calls)
             this.hasLooked = true
             const isNew = before && this.list.find(({ id }) => !before.has(id))
             if(isNew && this.game.party)
@@ -133,6 +135,20 @@ export class Friends
         this.isLooking = false
         if(this.list.length || this.asks.length || this.game.party?.isOn)
             this.plan()
+    }
+
+    // One per friend, the latest. An old one is shown as over, and then goes
+    keepCalls(calls)
+    {
+        const at = Date.now()
+        for(const call of calls)
+        {
+            const old = this.calls.find(({ id }) => id === call.id)
+            if(old?.t === call.t)
+                continue
+            this.calls = [ { ...call, at }, ...this.calls.filter(({ id }) => id !== call.id) ]
+        }
+        this.calls = this.calls.filter(call => at - call.at < 10 * 60000)
     }
 
     // Cards in the middle of the screen, not in the middle of something else

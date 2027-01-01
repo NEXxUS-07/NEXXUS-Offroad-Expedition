@@ -239,6 +239,7 @@ export class Land extends World
                 geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true))
                 geometry.setAttribute('soil', new THREE.BufferAttribute(soil, 4, true))
                 const mesh = new THREE.Mesh(geometry, material)
+                mesh.isGround = true
                 mesh.position.set(middle[0], 0, middle[1])
                 mesh.receiveShadow = true
                 this.group.add(mesh)

@@ -2,17 +2,17 @@ import { Game } from './Game.js'
 import { NEWS, RELEASE } from '../data/news.js'
 
 /**
- * What is new, one card after the other, while the camera looks at the place of it. Shown once for a release by Welcome.js, and always from
+ * What is new, one card after the other, while the camera looks at the place of it. From the menu, which has a mark until it was seen, and from
  * the board at the headquarters. Fetched only then
  */
 export class WhatsNew
 {
-    static show(isWanted = false)
+    static show(isWanted = false, isBack = false)
     {
         const { welcome } = Game.getInstance()
         if(welcome.school.isOn || welcome.card.isOpen && !isWanted)
             return false
-        ;(WhatsNew.instance ??= new WhatsNew()).start()
+        ;(WhatsNew.instance ??= new WhatsNew()).start(isBack)
         return true
     }
 
@@ -21,12 +21,12 @@ export class WhatsNew
         this.game = Game.getInstance()
     }
 
-    start()
+    start(isBack)
     {
-        const { x, z } = this.game.player.position
+        this.isBack = isBack
+        const { welcome } = this.game
         this.index = 0
-        this.game.welcome.from = { x, z }
-        this.game.welcome.onLeave = () => { this.game.welcome.keep('ride-news', RELEASE) }
+        welcome.onLeave = () => { welcome.hasNews = false; welcome.keep('ride-news', RELEASE) }
         this.fill()
     }
 
@@ -37,12 +37,19 @@ export class WhatsNew
         const isCalm = quality.light > 1 || quality.preset === 'low' || quality.preset === 'ultralow'
         if(!isHow && !isCalm)
             view.flight.show(welcome.getShot(item.site))
-        const next = isLast ? [ 'Done', () => { this.end() } ] : [ 'Next', () => { this.index++; this.fill() } ]
+        const next = isLast ? [ 'Done', () => { this.finish() } ] : [ 'Next', () => { this.index++; this.fill() } ]
         welcome.say({
-            title: item.title, text: isHow ? item.how : item.text, image: `/world/headquarters/${item.name}.webp?cb=1`, move: isCalm ? null : item.name, steps: [ this.index, NEWS.length ],
-            acts: [ next, [ 'Try now', () => { this.end(); this.try(item.name) } ], ...isHow ? [] : [ [ 'Show me how', () => { this.fill(true) } ] ], ...isLast ? [] : [ [ 'Skip', () => { this.end() } ] ] ],
-            close: () => { this.end() }
+            title: item.title, text: isHow ? item.how : item.text, image: `/world/ui/news/${item.name}.webp`, move: isCalm ? null : item.move, steps: [ this.index, NEWS.length ],
+            acts: [ next, [ 'Try now', () => { this.end(); this.try(item.name) } ], ...isHow ? [] : [ [ 'Show me how', () => { this.fill(true) } ] ], ...isLast ? [] : [ [ 'Skip', () => { this.finish() } ] ] ],
+            close: () => { this.finish() }
         })
+    }
+
+    // Read. Who came from the menu is there again
+    finish()
+    {
+        this.end()
+        this.isBack && this.game.welcome.home()
     }
 
     end()
@@ -52,14 +59,7 @@ export class WhatsNew
 
     async try(name)
     {
-        const { menu, player, welcome } = this.game
-        if(name === 'sharpness')
-            menu.open('options')
-        else if(name === 'school')
-            welcome.school.start()
-        else if(name === 'practice')
-            (await import('./World/PracticePanel.js')).PracticePanel.show()
-        else
-            player.respawn('headquarters')
+        const { menu, modals, world: { headquarters } } = this.game
+        name === 'settings' ? menu.open('options') : name === 'map' ? modals.open('map') : headquarters.act(name === 'garage' ? 'garage' : 'games')
     }
 }

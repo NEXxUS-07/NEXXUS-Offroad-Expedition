@@ -2,6 +2,7 @@ import { Game } from '../Game.js'
 import { Menu } from '../Menu.js'
 import { POCKETS } from '../../data/cues.js'
 import { CuePlan, getOpacity, getPlaces, SHOWN } from './cue-math.js'
+import { personal } from '../Personal.js'
 
 const ICONS = {
     fog: '<path d="M5 8h11M3 12h18M6 16h12M10 20h7M8 4h7"/>',
@@ -28,7 +29,6 @@ export class Cues
     {
         this.game = Game.getInstance()
         this.trail = trail
-        this.isCalm = matchMedia('(prefers-reduced-motion: reduce)')
         this.plans = {}
         this.shown = null
         this.animals = []
@@ -101,7 +101,7 @@ export class Cues
             this.element.hidden = !now
         }
         if(now)
-            this.element.style.opacity = getOpacity(Math.min(time - now.at, SHOWN), this.isCalm.matches).toFixed(2)
+            this.element.style.opacity = getOpacity(Math.min(time - now.at, SHOWN), personal.isCalm).toFixed(2)
     }
 
     // Another message of the trail came: it wins at once

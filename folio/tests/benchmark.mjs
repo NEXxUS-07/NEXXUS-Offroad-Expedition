@@ -30,6 +30,50 @@ export const start = (car, { pitch = 0, gear = 'A', resist = 0.014, up = 0, rate
     return road
 }
 
+/**
+ * A whole steady circle, by its yaw: the car turns once round to settle, then once round to be measured. Diameters in metres: "centre" the middle of the
+ * car, "outer" the middle of the outer front tyre on the ground, "kerb" the outer edge of that tyre. The outer front corner of the body is not in the physics
+ */
+export const TYRE = 0.265            // Metres wide, a 265 tyre as these cars have. Estimated, no tyre of the physics has a width
+export const circle = (car, { gear = 'L-', most = 200, steer = 1 } = {}) =>
+{
+    const road = start(car, { gear }), { vehicle, body } = road, places = []
+    road.pads = { steer }
+    let last = null, turned = 0
+    const yaw = () => Math.atan2(- vehicle.forward.z, vehicle.forward.x)
+    road.go(most, () =>
+    {
+        const now = yaw(), step = last === null ? 0 : Math.atan2(Math.sin(now - last), Math.cos(now - last))
+        last = now
+        turned += step
+        if(Math.abs(turned) >= Math.PI * 2)
+        {
+            const { x, z } = body.translation()
+            places.push({ x, z, step: Math.abs(step), wheels: road.car.items.map(({ hub }) => ({ x: hub.x, z: hub.z })) })
+        }
+        return Math.abs(turned) < Math.PI * 4
+    })
+    const isWhole = Math.abs(turned) >= Math.PI * 4
+    if(!isWhole)
+        return { isWhole, turned: round(turned / Math.PI / 2, 2) }
+    const all = places.reduce((sum, { step }) => sum + step, 0), middle = (key) => places.reduce((sum, one) => sum + one[key] * one.step, 0) / all, x = middle('x'), z = middle('z')
+    const far = (get) => places.reduce((sum, one) => sum + Math.hypot(get(one).x - x, get(one).z - z) * one.step, 0) / all, ways = [ 0, 1, 2, 3 ].map(i => far(one => one.wheels[i])), centre = far(one => one)
+    const [ a, b, c, d ] = places[0].wheels, spread = places.map(one => Math.hypot(one.x - x, one.z - z))
+    return {
+        isWhole, centre: round(centre * 2, 2), outer: round(Math.max(...ways) * 2, 2), kerb: round(Math.max(...ways) * 2 + TYRE, 2), uneven: round(Math.max(...spread) - Math.min(...spread), 2),
+        wheelbase: round(Math.hypot((a.x + b.x - c.x - d.x) / 2, (a.z + b.z - c.z - d.z) / 2), 2), track: round(Math.hypot(a.x - b.x, a.z - b.z), 2), lock: round(Math.abs(vehicle.steer) * 180 / Math.PI)
+    }
+}
+
+// How long and how far until "goal" is reached. Not reached in "most" seconds: the time is only the least it takes, and it says so
+const until = (road, goal, most) =>
+{
+    const from = road.time, at = road.way()
+    road.go(most, () => road.kmh() > goal)
+    const isDone = road.kmh() <= goal
+    return { seconds: (road.time - from) / 1000, way: road.way() - at, isDone, last: road.kmh() }
+}
+
 export const measure = (car) =>
 {
     const o = { car }
@@ -39,31 +83,32 @@ export const measure = (car) =>
         road.go(12, () => { for(const goal of [ 20, 40, 60 ]) if(!times[goal] && road.kmh() >= goal) times[goal] = (road.time - from) / 1000 })
         for(const goal of [ 20, 40, 60 ])
             o[`0-${goal} s shown`] = times[goal] ? round(times[goal], 2) : null
-        o['top shown'] = round(road.kmh())
-        o['top rpm'] = Math.round(road.box.rpm)
-        o['top gear'] = road.box.gear + 1
+        // After twelve seconds of full gas, not the highest it ever reaches
+        o['after 12 s shown'] = round(road.kmh())
+        o['after 12 s rpm'] = Math.round(road.box.rpm)
+        o['after 12 s gear'] = road.box.gear + 1
     }
     for(const speed of [ 40, 60 ])
     {
-        const road = start(car, { speed, up: 300 }), at = road.way(), carried = []
+        const road = start(car, { speed, up: 300 })
         road.pads = { brake: 1 }
-        road.go(6, () => { carried.push(road.car.items[0].load + road.car.items[1].load); return road.kmh() > 0.7 })
-        const way = road.way() - at, v = speed / KMH / UNIT
+        const { way, isDone, last } = until(road, 0.7, 15), v = speed / KMH / UNIT
         o[`${speed}-0 m shown`] = round(way)
+        isDone || (o[`${speed}-0 unfinished at km/h`] = round(last))
         o[`${speed}-0 g`] = round(v * v / 2 / way / G, 2)
     }
     {
-        const road = start(car, { gear: 'N', speed: 60, up: 600 }), at = road.way(), from = road.time
-        road.go(40, () => road.kmh() > 30)
-        o['coast 60-30 s shown'] = round((road.time - from) / 1000)
+        const { seconds, isDone, last } = until(start(car, { gear: 'N', speed: 60, up: 600 }), 30, 180)
+        o['coast 60-30 s shown'] = round(seconds)
+        o['coast ends at km/h'] = round(last)
+        isDone || (o['coast unfinished: at least'] = true)
     }
     {
+        o['turning circle left'] = circle(car)
+        o['turning circle right'] = circle(car, { steer: - 1 })
         const road = start(car, { gear: 'L-' })
         road.pads = { steer: 1 }
-        let [ a, b, c, d ] = [ Infinity, - Infinity, Infinity, - Infinity ]
-        road.go(4)
-        road.go(45, () => { const { x, z } = road.body.translation(); a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z) })
-        o['turning circle m'] = round((b - a + d - c) / 2)
+        road.go(20)
         o['idle crawl L- shown'] = round(road.kmh())
     }
     for(const gear of [ 'A', 'L-' ])

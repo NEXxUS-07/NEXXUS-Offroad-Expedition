@@ -61,9 +61,11 @@ export class Controls
         return side * (1 - power) + side * side * power
     }
 
-    toggleSensitivity()
+    toggleSensitivity() { this.chooseSensitivity((this.level + 1) % Controls.SENSITIVITIES.length) }
+
+    chooseSensitivity(level)
     {
-        this.level = (this.level + 1) % Controls.SENSITIVITIES.length
+        this.level = level
         try { localStorage.setItem(SENSITIVITY_KEY, this.level) } catch(error) {}
     }
 
@@ -101,8 +103,13 @@ export class Controls
         let next = (this.choice + 1) % (this.isTouch || this.game.quality.isMobile ? 4 : 2)
         if(next === TILT && !(this.canTilt && await this.askTilt()))
             next = STICK
-        this.choice = next
-        try { localStorage.setItem(this.key, next) } catch(error) {}
+        this.choose(next)
+    }
+
+    choose(choice)
+    {
+        this.choice = choice
+        try { localStorage.setItem(this.key, choice) } catch(error) {}
         this.game.stick.release()
         this.game.stick.setHeld(null, false)
         this.show()
@@ -185,6 +192,11 @@ export class Controls
         {
             this.mouse.x = event.clientX / innerWidth * 2 - 1
             this.mouse.isInside = true
+            // Let go where the page didn't hear of it
+            if(!(event.buttons & 1))
+                this.mouse.gas = false
+            if(!(event.buttons & 2))
+                this.mouse.back = false
         }, { passive: true })
         document.addEventListener('mouseleave', () => { this.mouse.isInside = false })
         canvasElement.addEventListener('mousedown', (event) => { press(event, true) })

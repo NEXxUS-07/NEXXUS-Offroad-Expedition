@@ -134,10 +134,10 @@ export class Capture
     // One phase as plain numbers. "wanted": milliseconds from picture to picture as intended
     getStage(i, wanted)
     {
-        const stage = this.stages[i], { draws, images, timed, filled } = stage, { drawn, fps, seconds, p50, p95, p99, slowest, worst, over33, over50, over100, missed } = draws.getNumbers(wanted), works = stage.works.slice(0, filled).sort()
+        const stage = this.stages[i], { draws, images, timed, filled } = stage, { drawn, fps, seconds, p50, p95, p99, slowest, rarest, worst, over33, over50, over100, missed } = draws.getNumbers(wanted), works = stage.works.slice(0, filled).sort()
         return {
             seconds: round(stage.seconds, 1), images, drawn,
-            intervals: draws.filled ? { samples: draws.filled, seconds: round(seconds, 1), fps: round(fps, 1), low1: slowest ? round(1000 / slowest, 1) : null, p50: round(p50), p95: round(p95), p99: round(p99), worst: round(worst, 1), over33, over50, over100, missed } : null,
+            intervals: draws.filled ? { samples: draws.filled, seconds: round(seconds, 1), fps: round(fps, 1), low1: slowest ? round(1000 / slowest, 1) : null, low01: rarest && draws.filled >= 1000 ? round(1000 / rarest, 1) : null, p50: round(p50), p95: round(p95), p99: round(p99), worst: round(worst, 1), over33, over50, over100, missed } : null,
             cpu: filled ? { mean: round(works.reduce((sum, value) => sum + value, 0) / filled), p50: round(at(works, 0.5)), p95: round(at(works, 0.95)), p99: round(at(works, 0.99)), worst: round(works[filled - 1], 1) } : null,
             timedImages: timed,
             parts: timed ? Object.fromEntries(this.names.map((name, k) => [ name, { mean: round(stage.sums[k] / timed), worst: round(stage.worst[k], 1) } ])) : null,

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, color, Fn, mix, normalWorldGeometry, positionView, positionWorld, smoothstep, texture, varying, vec3, vertexColor } from 'three/tsl'
+import { attribute, cameraPosition, color, Fn, mix, normalWorldGeometry, positionView, positionWorld, smoothstep, texture, varying, vec2, vec3, vertexColor } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { pictures } from './Wild.js'
@@ -95,6 +95,15 @@ const LINES = {
         result.assign(mix(result, vec3(0.1, 0.085, 0.06), pool.mul(0.75)))
         return result.add(vec3(0.62, 0.7, 0.72).mul(sky).mul(pool.mul(0.5).add(0.09))).add(sun.mul(pool.mul(0.6).add(0.22)))
     },
+    // Clay the rain has washed over the road: smooth, with the water that runs down in it, and pressed flat where wheels go
+    mud: ({ near, far, layer, place, p }) =>
+    {
+        const tint = varying(attribute('color', 'vec3')), lane = place.y.abs().sub(0.72).div(0.34).pow(2).negate().exp().toVar()
+        const result = tint.mul(near.g.mul(0.4).add(layer.g.mul(0.35)).add(0.55)).mul(lane.mul(- 0.22).add(1)).toVar(), wet = smoothstep(0.45, 0.75, far.g.mul(0.6).add(near.b.oneMinus().mul(0.45))).toVar()
+        const { sky, sun } = getShine(texture(pictures.detail, p.mul(vec2(0.5, 1.6))).rg.sub(0.5).mul(wet.oneMinus().mul(0.8).add(0.1)), 70)
+        result.assign(mix(result, result.mul(0.68), wet))
+        return result.add(vec3(0.66, 0.68, 0.64).mul(sky).mul(wet.mul(0.34).add(0.07))).add(sun.mul(wet.mul(0.4).add(0.16)))
+    },
     // Crushed stone, rolled into the earth: lighter where nobody drives, the ground comes through at the edges
     gravel: ({ near, layer, place, p }) =>
     {
@@ -122,7 +131,7 @@ const LINES = {
 
 // "place" on the corners: metres along, metres across, and 1 inside to 0 at the edge
 // "sandstone" of redrocks.js is handed in: the props of that land need this file
-export const getLineMaterial = (kind, sandstone) => materials[kind] ??= (() =>
+export const getLineMaterial = (kind, sandstone) => kind === 'ice' ? getIceMaterial() : materials[kind] ??= (() =>
 {
     const p = positionWorld.xz, place = varying(attribute('place', 'vec3')), near = texture(pictures.detail, p.mul(0.27)).rgb.toVar(), far = texture(pictures.detail, p.mul(0.041).add(0.2)).rgb.toVar(), layer = texture(pictures.surface, p.mul(0.36)).rgb.toVar()
     const material = new MeshDefaultMaterial({

@@ -1021,7 +1021,7 @@ export class Plane
     get edge()
     {
         const { worlds } = this.game
-        return worlds.getLand('japan') ? JAPAN_EDGE : worlds.getLand('redrock') ? 893 : worlds.getLand('safari') ? 540 : 400
+        return worlds.items.japan.world?.isWarm === 2 ? JAPAN_EDGE : worlds.getLand('redrock') ? 893 : worlds.getLand('safari') ? 540 : 400
     }
 
     // What is drawn around the camera goes below the plane

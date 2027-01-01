@@ -1,3 +1,4 @@
+import { goTo } from './Inputs/MenuPad.js'
 import { Game } from './Game.js'
 import { getName } from './Party/names.js'
 
@@ -9,21 +10,24 @@ const ONE = icon('<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c.6-4 3.70
  * "world", or with a "press" on the button of the menu that is there already. "code" is what an invitation calls it, see Friends.js
  */
 export const GAMES = [
-    { name: 'peak', title: 'NEXX Peak', text: '2 km up to the snow', image: 'ui/map/intro-peak.webp', map: 'peak', most: 8 },
-    { name: 'japan', title: 'Japan Expedition', text: '12 km up to the clouds', image: 'ui/map/intro-japan.webp', map: 'japan', most: 8 },
-    { name: 'redrock', title: 'Red Rock', text: '9 km of slickrock', image: 'ui/map/intro-redrock.webp', map: 'redrock', most: 8 },
-    { name: 'amazon', title: 'Amazon', text: 'Mud, rivers and snakes', image: 'ui/map/intro-amazon.webp', map: 'amazon', most: 8 },
-    { name: 'safari', title: 'Safari', text: '7 km with elephants', image: 'ui/map/intro-safari.webp', map: 'safari', most: 8 },
+    { name: 'peak', title: 'NEXX Peak', text: 'To the snow', km: 2, image: 'ui/map/intro-peak.webp', map: 'peak', most: 8 },
+    { name: 'japan', title: 'Japan Expedition', text: 'Up to the clouds', km: 12, image: 'ui/map/intro-japan.webp', map: 'japan', most: 8 },
+    { name: 'redrock', title: 'Red Rock', text: 'Slickrock trails', km: 9, image: 'ui/map/intro-redrock.webp', map: 'redrock', most: 8 },
+    { name: 'amazon', title: 'Amazon', text: 'Mud, rivers & snakes', km: 3.3, image: 'ui/map/intro-amazon.webp', map: 'amazon', most: 8 },
+    { name: 'safari', title: 'Safari', text: 'Wild encounters', km: 7, image: 'ui/map/intro-safari.webp', map: 'safari', most: 8 },
     { name: 'moto', title: 'Motocross', text: 'Six tracks, one cup', image: 'ui/cards/moto.webp', most: 8 },
     { name: 'crown', title: 'Crown Chase', text: 'Take it and ride away', image: 'ui/cards/crown.webp', most: 8 },
-    { name: 'drag', title: 'Midnight drag', text: 'One button, 360 metres', image: 'ui/cards/drag.webp', most: 8 },
-    { name: 'race', title: 'Canyon race', text: 'First around the fire canyon', image: 'ui/cards/worlds.webp', most: 8, isTeamOnly: true },
+    { name: 'drag', title: 'Midnight Drag', text: 'One button, 360 m', image: 'ui/cards/drag.webp', most: 8 },
+    { name: 'race', title: 'Canyon Race', text: 'Race the fire canyon', image: 'ui/cards/worlds.webp', most: 8, isTeamOnly: true },
     { name: 'canyon', title: 'Endless Canyon', text: 'One crash ends it', image: 'ui/cards/canyon.webp', isSoloOnly: true, world: 'canyon' },
-    { name: 'story', title: 'Story mode', text: 'Five chapters, one boss', image: 'ui/cards/story.webp', isSoloOnly: true, press: '[data-story]' },
-    { name: 'daily', title: 'Daily challenge', text: 'A new one each day', image: 'ui/cards/daily.webp', isSoloOnly: true, press: '[data-daily]' },
-    { name: 'worlds', title: 'Project worlds', text: 'Play what I built', image: 'ui/cards/friends.webp', isSoloOnly: true, press: '[data-doors]' },
+    { name: 'story', title: 'Story Mode', text: 'Five chapters, one boss', image: 'ui/cards/story.webp', isSoloOnly: true, press: '[data-story]' },
+    { name: 'daily', title: 'Daily Challenge', text: 'A new one each day', image: 'ui/cards/daily.webp', isSoloOnly: true, press: '[data-daily]' },
+    { name: 'worlds', title: 'Project Worlds', text: 'Play what I built', image: 'ui/cards/friends.webp', isSoloOnly: true, press: '[data-doors]' },
     { name: 'plane', title: 'Fly', text: 'See it all from above', image: 'ui/cards/plane.webp', isSoloOnly: true, press: '[data-plane]' }
 ]
+const PEAK = icon('<path d="M2 20 10 4l5 10 3-6 5 12zM7 10l3 2 2-2"/>'), PAD = icon('<path d="M7 6h10q3 0 4 5l1 6q0 5-5-1H7q-5 6-5 1l1-6q1-5 4-5M6 11h4M8 9v4M15 12h.1M18 10h.1"/>')
+const BLOCK = 700           // Milliseconds in which a second tap on a game is no second start
+const tile = (item) => `<li data-kind="${item.isTeamOnly ? 'team' : item.isSoloOnly ? 'solo' : 'both'}"><button data-game="${item.name}"><img src="${item.image}" alt="" loading="lazy" decoding="async" draggable="false">${item.km ? `<em>${item.km} km</em>` : ''}<span><strong>${item.title}</strong><small>${item.text}</small></span></button></li>`
 const FILTERS = { team: [ MORE, 'With friends' ], solo: [ ONE, 'Solo' ] }
 
 /**
@@ -45,11 +49,16 @@ export class GamesPanel
         const element = this.element = document.createElement('div')
         element.className = 'wall-panel games-panel'
         element.innerHTML = /* html */`
-            <div class="sheet" role="dialog" aria-label="All games">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="All games">
                 <button class="close" data-do="close" aria-label="Close">${icon('<path d="M5 5l14 14M19 5L5 19"/>')}</button>
                 <section class="all">
                     <header><h2>Games</h2><nav role="group" aria-label="How to play">${Object.entries(FILTERS).map(([ name, [ sign, title ] ]) => `<button data-filter="${name}">${sign}${title}</button>`).join('')}</nav></header>
-                    <ul>${GAMES.map((item, i) => `<li data-kind="${item.isTeamOnly ? 'team' : item.isSoloOnly ? 'solo' : 'both'}" style="--n:${i}"><button data-game="${item.name}"><img src="${item.image}" alt="" loading="lazy" draggable="false"><strong>${item.title}</strong><span>${item.text}</span></button></li>`).join('')}</ul>
+                    <div class="body">
+                        <h3>${PEAK}Expeditions</h3>
+                        <ul class="maps">${GAMES.filter(({ map }) => map).map(tile).join('')}</ul>
+                        <h3>${PAD}Game modes</h3>
+                        <ul class="modes">${GAMES.filter(({ map }) => !map).map(tile).join('')}</ul>
+                    </div>
                 </section>
                 <section class="room">
                     <header><button class="back" data-do="back" aria-label="All games">${icon('<path d="M15 4l-8 8 8 8"/>')}</button><h2></h2></header>
@@ -65,10 +74,11 @@ export class GamesPanel
             </div>`
         this.game.domElement.append(element)
         const find = (name) => element.querySelector(name)
-        this.ui = { list: find('.all ul'), title: find('.room h2'), make: find('.enter form'), join: find('.by-number'), qr: find('.qr'), number: find('.number'), people: find('.people'), error: find('.error'), go: find('.go'), share: find('[data-do="share"]') }
+        this.ui = { list: find('.all .body'), title: find('.room h2'), make: find('.enter form'), join: find('.by-number'), qr: find('.qr'), number: find('.number'), people: find('.people'), error: find('.error'), go: find('.go'), share: find('[data-do="share"]') }
         // Taps and keys stay in here
         for(const type of [ 'pointerdown', 'touchstart', 'wheel', 'keydown', 'keyup' ])
             element.addEventListener(type, (event) => { event.stopPropagation(); event.type === 'keydown' && event.code === 'Escape' && this.hide() }, { passive: true })
+        element.addEventListener('keydown', (event) => { this.move(event) })
         element.addEventListener('click', ({ target }) =>
         {
             if(target === element)
@@ -78,7 +88,7 @@ export class GamesPanel
                 return
             this.game.audio.groups.get('click')?.play()
             const { filter, game, call, do: act } = button.dataset
-            filter ? this.setFilter(filter) : game ? this.element.dataset.filter === 'team' ? this.openRoom(game) : this.play(game) : call ? this.call(call) : this[act]?.()
+            filter ? this.setFilter(filter) : game ? this.pick(game) : call ? this.call(call) : this[act]?.()
         })
         this.ui.make.addEventListener('submit', (event) => { event.preventDefault(); this.enter() })
         this.ui.join.addEventListener('submit', (event) => { event.preventDefault(); this.enter(this.ui.join.elements.room.value) })
@@ -99,18 +109,94 @@ export class GamesPanel
     show(name = null, isTogether = false)
     {
         this.picked = null
+        // Back to where the keys were before, but only for who came with them
+        const { activeElement: before } = document
+        this.opener = before?.matches(':focus-visible') && !this.element.contains(before) ? before : null
+        this.pads = null
+        this.markActive()
         this.element.dataset.step = 'all'
         this.element.classList.add('is-open')
         this.game.isPanelOpen = this.game.worlds.isCovered = true
         clearInterval(this.clock)
         this.clock = setInterval(() => { this.fill() }, 1000)
         // Opened for one game: on the side where it is
-        if(this.getItem(name)?.isSoloOnly)
-            this.setFilter('solo')
+        const item = this.getItem(name)
+        if(item?.isSoloOnly || item?.isTeamOnly)
+            this.setFilter(item.isSoloOnly ? 'solo' : 'team')
         if(name && isTogether)
             this.openRoom(name)
         else if(name)
             this.ui.list.querySelector(`[data-game="${name}"]`)?.focus()
+        else if(this.opener)
+            this.element.querySelector('[data-filter][aria-pressed="true"]').focus()
+        this.follow()
+    }
+
+    // The map the rider is in, or the one of the last drive
+    markActive()
+    {
+        const { worlds, world } = this.game, here = worlds.current?.item.name, name = this.getItem(here) ? here : world?.trail?.records.choice.map
+        for(const button of this.ui.list.querySelectorAll('[data-game]'))
+            button.dataset.game === name ? button.setAttribute('aria-current', 'true') : button.removeAttribute('aria-current')
+    }
+
+    // One tap, one start
+    pick(name)
+    {
+        const now = performance.now()
+        if(now - (this.started ?? - Infinity) < BLOCK)
+            return
+        this.started = now
+        return this.element.dataset.filter === 'team' ? this.openRoom(name) : this.play(name)
+    }
+
+    // What can be reached now
+    get stops()
+    {
+        return [ ...this.element.querySelectorAll('button, input') ].filter(item => !item.disabled && item.offsetWidth)
+    }
+
+    // Tab stays in here, the arrows go to the next card in their direction
+    move(event)
+    {
+        const { stops } = this, { activeElement } = document, at = stops.indexOf(activeElement)
+        if(event.key === 'Tab')
+        {
+            if(at === - 1 || at === (event.shiftKey ? 0 : stops.length - 1))
+            {
+                event.preventDefault()
+                stops.at(event.shiftKey ? - 1 : 0)?.focus()
+            }
+            return
+        }
+        const way = { ArrowLeft: [ - 1, 0 ], ArrowRight: [ 1, 0 ], ArrowUp: [ 0, - 1 ], ArrowDown: [ 0, 1 ] }[event.key]
+        if(!way || activeElement?.matches('input'))
+            return
+        event.preventDefault()
+        this.go(way)
+    }
+
+    go(way) { goTo(this.stops, way) }
+
+    // A gamepad: the cross or the stick, A and B. The ride rests while this is open, so it is asked here, and only as long as it is open
+    follow()
+    {
+        cancelAnimationFrame(this.loop)
+        if(!this.isOpen)
+            return
+        this.loop = requestAnimationFrame(() => { this.follow() })
+        const pad = [ ...navigator.getGamepads?.() ?? [] ].find(Boolean)
+        if(!pad)
+            return
+        const on = (i) => !!pad.buttons[i]?.pressed, [ x = 0, y = 0 ] = pad.axes
+        const now = [ on(14) || x < - 0.6, on(15) || x > 0.6, on(12) || y < - 0.6, on(13) || y > 0.6, on(0), on(1) ], before = this.pads ?? now.map(() => true)
+        this.pads = now
+        const isNew = (i) => now[i] && !before[i]
+        ;[ [ - 1, 0 ], [ 1, 0 ], [ 0, - 1 ], [ 0, 1 ] ].forEach((way, i) => { isNew(i) && this.go(way) })
+        if(isNew(4))
+            this.element.contains(document.activeElement) && document.activeElement.click()
+        else if(isNew(5))
+            this.element.dataset.step === 'room' ? this.back() : this.hide()
     }
 
     hide()
@@ -119,6 +205,9 @@ export class GamesPanel
         this.element.classList.remove('is-open')
         this.game.isPanelOpen = this.game.worlds.isCovered = false
         document.activeElement?.blur()
+        cancelAnimationFrame(this.loop)
+        this.opener?.isConnected && this.opener.focus()
+        this.opener = null
     }
 
     close()
@@ -137,6 +226,7 @@ export class GamesPanel
         this.element.dataset.filter = name
         for(const button of this.element.querySelectorAll('[data-filter]'))
             button.setAttribute('aria-pressed', String(button.dataset.filter === name))
+        this.ui.list.scrollTop = 0
     }
 
     /**
@@ -145,6 +235,8 @@ export class GamesPanel
     async play(name)
     {
         const item = this.getItem(name)
+        // The game gets the keys, not the button that opened this
+        this.opener = null
         this.hide()
         if(item.map)
             return (await import('./World/OffroadPanel.js')).OffroadPanel.show(item.map, false)
@@ -170,6 +262,7 @@ export class GamesPanel
     async openRoom(name)
     {
         const item = this.getItem(name)
+        this.opener = null
         // The off-road game has a waiting room of its own, with the garage behind it
         if(item.map)
         {

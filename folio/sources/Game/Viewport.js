@@ -71,6 +71,14 @@ export class Viewport
             }, throttleDuration)
         }
         addEventListener('resize', update)
+        // Bars of the browser, a folded screen, another window beside it: some tell only the page itself, or only this one
+        const changed = () =>
+        {
+            const { width, height } = this.domElement.getBoundingClientRect()
+            width && height && (Math.abs(width - this.width) >= 1 || Math.abs(height - this.height) >= 1) && update()
+        }
+        window.visualViewport?.addEventListener('resize', changed)
+        window.ResizeObserver && new ResizeObserver(changed).observe(this.domElement)
         // Turned upside down it is as wide as before, and no resize tells that the camera of the phone is on the other side now
         const turned = () => { requestAnimationFrame(update) }
         screen.orientation?.addEventListener ? screen.orientation.addEventListener('change', turned) : addEventListener('orientationchange', turned)
