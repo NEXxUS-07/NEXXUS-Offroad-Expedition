@@ -17,7 +17,7 @@ STUFF = {
     'paint': ('#ffffff', 1, .92, 0, 0), 'rubber': ('#232323', 0, .14, 0, 0), 'worn': ('#343331', 0, .1, 0, 0), 'letter': ('#3d3c3a', 0, .18, 0, 0), 'groove': ('#473a2d', 0, .05, 0, 0), 'seal': ('#101113', 0, .3, 0, 0), 'gap': ('#0a0a0b', 0, .1, 0, 0),
     'black': ('#1b1d20', 0, .62, .2, 0), 'satin': ('#26282b', 0, .5, .3, 0), 'steel': ('#8b8f93', 0, .72, .85, 0), 'bright': ('#d5d8da', 0, .86, 1, 0), 'bronze': ('#957553', 0, .7, .9, 0), 'silver': ('#a9adb0', 0, .72, .8, 0), 'cast': ('#4b4a48', 0, .35, .35, 0),
     'disc': ('#8f9296', 0, .74, .9, 0), 'rust': ('#5f3f2b', 0, .12, .1, 0), 'red': ('#b8171f', 0, .8, .1, 0), 'amber': ('#ff9a12', 0, .85, .1, .2), 'lens': ('#e6edf2', 0, .93, .3, .3), 'chrome': ('#e6e8ea', 0, .93, 1, 0), 'mud': ('#6f5a43', 0, .05, 0, 0),
-    'spring': ('#c9cbc8', 0, .72, .6, 0), 'damper': ('#d99a2e', 0, .75, .2, 0)
+    'spot': ('#e9eef2', 0, .93, .3, .1), 'wheel': ('#8a6a3e', 0, .6, .8, 0), 'dusk': ('#6b5236', 0, .6, .75, 0), 'wood': ('#8a5a33', 0, .34, 0, 0), 'canvas': ('#77705c', 0, .12, 0, 0), 'webbing': ('#1c1d1e', 0, .16, 0, 0), 'spring': ('#c9cbc8', 0, .72, .6, 0), 'damper': ('#d99a2e', 0, .75, .2, 0)
 }
 
 def look(name):
@@ -220,7 +220,7 @@ def nuts(s, stuff, count, r, x, size, high, turn=0, sides=6, washer=None):
 
 def rim(car, lod):
     s = Soup(); many = (16, 36, 88)[lod]; small = (6, 12, 32)[lod]; fine = lod > 1; half = {'ridge': .1754, 'runner': .1561, 's70': .1605, 's79': .1583}[car]; lip = half - .036; inner = -half + .036
-    metal = {'ridge': 'bronze', 'runner': 'black', 's70': 'silver', 's79': 'black'}[car]; low = {'ridge': .204, 'runner': .2, 's70': .196, 's79': .206}[car]
+    metal = {'ridge': 'bronze', 'runner': 'black', 's70': 'wheel', 's79': 'dusk'}[car]; low = {'ridge': .204, 'runner': .2, 's70': .196, 's79': .206}[car]
     # The barrel, seen from outside through the spokes and from below the car. Under the tyre it is open
     well = [(lip - .014, .2395), (lip - .001, .2395), (lip + .003, .236), (lip + .002, .228), (lip - .006, .222), (lip - .02, .214), (lip - .045, low + .003), (-.02, low), (inner + .02, low + .012), (inner - .002, .228), (inner - .003, .236), (inner + .012, .2395)]
     if not fine: well = [well[i] for i in ((1, 3, 5, 6, 8, 10) if lod else (1, 4, 6, 10))]
@@ -244,21 +244,21 @@ def rim(car, lod):
         r = np.array(bands); d = np.gradient(r, axis=0); n = np.stack([d[:, 0], -d[:, 1]], 1); a = np.arange(cells + 1) / cells * TAU; ring = lambda v, x=0: np.stack([np.full(cells + 1, v[1] + x), v[0] * np.cos(a), v[0] * np.sin(a)], 1); way = lambda v: np.stack([np.full(cells + 1, v[0]), v[1] * np.cos(a), v[1] * np.sin(a)], 1)
         for i in range(len(bands) - 1):
             open_ = (np.arange(cells) % (cells // 6) < cells // 6 * .42) if lod and bands[i][0] == .144 else np.zeros(cells, bool); p, q, u, v = ring(bands[i]), ring(bands[i + 1]), way(n[i]), way(n[i + 1]); f = [x[k] for x, k in ((p, slice(0, -1)), (q, slice(0, -1)), (q, slice(1, None)), (p, slice(1, None)))]; g = [x[k] for x, k in ((u, slice(0, -1)), (v, slice(0, -1)), (v, slice(1, None)), (u, slice(1, None)))]
-            s.quads(*(x[~open_] for x in f), 'silver', [x[~open_] for x in g])
+            s.quads(*(x[~open_] for x in f), 'wheel', [x[~open_] for x in g])
             if open_.any():     # The edge of each slot, as thick as the steel
                 b = [x - np.array([.012, 0, 0]) for x in f]; mid = np.arange(cells); start, stop = open_ & ~np.roll(open_, 1), open_ & ~np.roll(open_, -1); radial = lambda k: np.stack([0 * a[k], np.cos(a[k]), np.sin(a[k])], 1); around = lambda k: np.stack([0 * a[k], -np.sin(a[k]), np.cos(a[k])], 1)
                 for A, B, on, m in ((0, 3, open_, radial(mid)), (1, 2, open_, -radial(mid)), (0, 1, start, around(mid)), (3, 2, stop, -around(mid + 1))): s.quads(f[A][on], f[B][on], b[B][on], b[A][on], 'cast', (m[on],) * 4)
         lathe(s, 'cast', [(.045, .08), (.022, .12), (.024, .16), (bands[-1][1] - .012, .199)], many, smooth=.9)      # Its back, for who looks from below
         nuts(s, 'bright', 6, .0885 if lod else .088, .0535, .0095, .016, .5, 6 if lod else 4, 'steel' if fine else None)
-        lathe(s, 'silver', [(.05, .075), (.066, .0735), (.072, .068), (.073, .058)], small, smooth=.8); lathe(s, 'chrome', [(.06, .0585), (.096, .057), (.103, .052), (.105, .045), (.105, 0)] if lod else [(.06, .0585), (.103, .054), (.105, 0)], small, smooth=.6)
+        lathe(s, 'wheel', [(.05, .075), (.066, .0735), (.072, .068), (.073, .058)], small, smooth=.8); lathe(s, 'chrome', [(.06, .0585), (.096, .057), (.103, .052), (.105, .045), (.105, 0)] if lod else [(.06, .0585), (.103, .054), (.105, 0)], small, smooth=.6)
         if lod: lathe(s, 'gap', [(.104, .04), (.1125, .0385), (.1135, .036), (.1135, 0)], small, smooth=.4); lathe(s, 'red' if fine else 'chrome', [(.1125, .024), (.119, .0228), (.1205, .02), (.1205, 0)], small, smooth=.4); box(s, 'chrome' if fine else 'gap', (.1215, 0, 0), (.005, .036, .008), Matrix.Rotation(.9, 4, 'X'), .001 if fine else 0)
         if fine: nuts(s, 'steel', 6, .0485, .1045, .0032, .0025, .2); lathe(s, 'gap', [(lip + .0005, .2235), (lip + .0008, .2215)], many)
-    else:                       # Twelve narrow arms in black, a machined edge and a hub with a dial
-        lathe(s, 'black', [(lip - .012, .24), (lip + .004, .2385), (lip + .007, .234), (lip + .005, .22), (lip - .006, .212), (lip - .03, .207)] if lod else [(lip - .012, .24), (lip + .007, .235), (lip - .03, .207)], many, smooth=.6)
+    else:                       # Twelve narrow arms in dark bronze, a machined edge and a hub with a dial
+        lathe(s, 'dusk', [(lip - .012, .24), (lip + .004, .2385), (lip + .007, .234), (lip + .005, .22), (lip - .006, .212), (lip - .03, .207)] if lod else [(lip - .012, .24), (lip + .007, .235), (lip - .03, .207)], many, smooth=.6)
         if lod: lathe(s, 'steel', [(lip + .0062, .2325), (lip + .0075, .2315), (lip + .0068, .2255), (lip + .0052, .2245)], many, smooth=.2)
-        spokes(s, 'black', 12, [(.058, .0145, .066, .025), (.1, .0095, .068, .03), (.16, .009, .078, .035), (.209, .013, .096, .04)] if fine else [(.058, .0145, .066, .025), (.12, .0095, .07, .03), (.209, .012, .096, .04)] if lod else [(.058, .013, .066, .035), (.209, .012, .096, .05)], .13, .5)
+        spokes(s, 'dusk', 12, [(.058, .0145, .066, .025), (.1, .0095, .068, .03), (.16, .009, .078, .035), (.209, .013, .096, .04)] if fine else [(.058, .0145, .066, .025), (.12, .0095, .07, .03), (.209, .012, .096, .04)] if lod else [(.058, .013, .066, .035), (.209, .012, .096, .05)], .13, .5)
         if fine: spokes(s, 'steel', 12, [(.09, .0022, .0686, .06), (.16, .0022, .0788, .07), (.2, .003, .0935, .08)], .13, .1); nuts(s, 'steel', 12, .2145, lip - .003, .0032, .004, .13 + TAU / 24)
-        lathe(s, 'black', [(.01, .078), (.064, .078), (.072, .072), (.074, .06), (.074, 0)], small, smooth=.6); nuts(s, 'bright', 6, .0585, .073, .0088, .015, .13, 6 if lod else 4, 'steel' if fine else None)
+        lathe(s, 'dusk', [(.01, .078), (.064, .078), (.072, .072), (.074, .06), (.074, 0)], small, smooth=.6); nuts(s, 'bright', 6, .0585, .073, .0088, .015, .13, 6 if lod else 4, 'steel' if fine else None)
         lathe(s, 'cast', [(.072, .042), (.098, .041), (.103, .036), (.103, 0)], small, smooth=.5); lathe(s, 'steel', [(.102, .029), (.111, .0275), (.112, .025), (.112, 0)], small, smooth=.4)
         if lod: box(s, 'black', (.1125, 0, 0), (.007, .042, .009), Matrix.Rotation(1.2, 4, 'X'), .001 if fine else 0)
         if fine: nuts(s, 'steel', 8, .0355, .1025, .0026, .002)
@@ -586,6 +586,41 @@ def furnish(s, car, x, p, c, lod, metal):
         for y0, y1 in ((-.08, -.56), (.52, .04)):
             q = [metal.ask((x_, y, 2.2), (0, 0, -1)) for x_, y in ((.785, y0), (.765, (y0 + y1) / 2), (.735, y1))]
             if all(q): up = [a[1] for a in q]; pts = [a[0] + a[1] * .009 for a in q]; tube(s, 'satin', pts, .0045, 6 if fine else 4); strip(s, 'seal', [a[0] for a in q], up, [(-.004, .001), (-.003, .009), (.003, .009), (.004, .001)]); tube(s, 'satin', [pts[1], pts[1] + np.array([.03, -.03, .012]), pts[0] + np.array([.05, -.10, .0])], .004, 5)
+
+# ---- The same pieces, of what they are really made
+def dress(s, car, part, p, n, c, lod):
+    """ The bed of the S70 carries wooden rails and a canvas roll with its straps. Returns the colours, and adds the straps and the folds to "s" """
+    if car == 's70' and part in ('bar', 'body'):
+        # Round glass with a rim: on the four spots, which had their covers on, and on the headlamps
+        group = islands(p, 3); lo, hi = boxes(p, group); c = c.copy(); size = hi - lo; spot = (lo[:, 0] > 1.91) & (hi[:, 0] < 1.95) & (size[:, 1] > .17) & (size[:, 2] > .17) & (size[:, 1] < .24) & (size[:, 2] < .24) if part == 'bar' else np.zeros(len(p), bool); c[spot] = look('satin')
+        places = [(hi[i], lo[i], 'spot') for i in (np.flatnonzero(group == g)[0] for g in np.unique(group[spot]))] if part == 'bar' else [(np.array([1.861, y + .078, 1.168]), np.array([1.84, y - .078, 1.012]), 'lens') for y in (-.465, .465)]
+        for b, a, glass in places if lod else []:
+            many, k = (48, (b[2] - a[2]) / 2) if lod > 1 else (24, (b[2] - a[2]) / 2); m = Matrix.Translation((b[0], (a[1] + b[1]) / 2, (a[2] + b[2]) / 2))
+            lathe(s, 'satin' if part == 'bar' else 'chrome', [(-.024, k + .004), (.022, k + .003), (.024, k - .002), (.014, k - .008)], many, m, smooth=.9)
+            lathe(s, glass, [(.014, k - .007), (.019, k * .74), (.0225, k * .42), (.024, 0)], many, m, smooth=1.2)
+        if not lod and part == 'bar': c[spot] = look('spot')
+        return c
+    if car != 's70' or part != 'load': return c
+    lo, hi = boxes(p, islands(p, 3)); long = hi[:, 0] - lo[:, 0] > .9; c = c.copy()
+    c[long & (lo[:, 2] > 1.36) & (hi[:, 2] < 1.52) & (np.abs(lo[:, 1]) > .5)] = look('wood')
+    roll = long & (lo[:, 1] > .6) & (lo[:, 2] > 1.6) & (hi[:, 2] < 1.8); c[roll] = look('canvas')
+    if roll.any() and lod:
+        a, b = lo[roll].min(0), hi[roll].max(0); y, z, r = (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (b[1] - a[1]) / 2; many = 24 if lod > 1 else 12; t = np.arange(many + 1) / many * TAU
+        for x in (.18, .5, .82):        # Three straps with their buckles
+            x = a[0] + (b[0] - a[0]) * x; ring = lambda x, r: np.stack([np.full(many + 1, x), y + r * np.cos(t), z + r * np.sin(t)], 1); way = np.stack([0 * t, np.cos(t), np.sin(t)], 1); q, w = ring(x - .018, r + .003), ring(x + .018, r + .003)
+            s.quads(q[:-1], w[:-1], w[1:], q[1:], 'webbing', (way[:-1], way[:-1], way[1:], way[1:])); box(s, 'steel', (x, y + r + .005, z + .012), (.044, .006, .03), None, .002 if lod > 1 else 0)
+        for x, w in ((a[0], -1), (b[0], 1)):        # How it is rolled up, at both ends
+            k = np.linspace(0, 3.4 * TAU, 84 if lod > 1 else 34); d = r * (.14 + .80 * k / k[-1]); tube(s, 'gap', np.stack([np.full(len(k), x + w * .0015), y + d * np.cos(k), z + d * np.sin(k)], 1), .0028, 4)
+    return c
+
+def cover(room, body, away=.0045):
+    """ What the cabin shows to the outside where no metal and no glass is in front of it: the pillars and the frames around the panes get their outer skin """
+    p, n = room; g = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); g /= np.maximum(1e-12, np.linalg.norm(g, axis=1))[:, None]; mid = p.mean(1); tree = BVHTree.FromPolygons(body.reshape(-1, 3).tolist(), np.arange(len(body) * 3).reshape(-1, 3).tolist())
+    out = (mid[:, 2] > 1.2) & (np.maximum(g[:, 1] * np.sign(mid[:, 1]) * (np.abs(mid[:, 1]) > .5), np.maximum(g[:, 0], g[:, 2])) > .25); free = np.zeros(len(p), bool)
+    for i in np.flatnonzero(out): o = Vector(mid[i] + g[i] * .001); free[i] = all(tree.ray_cast(o, Vector(d), 1.5)[0] is None for d in (g[i], (g[i] + [0, 0, .25]) / np.linalg.norm(g[i] + [0, 0, .25])))
+    # As one skin: a corner goes the middle way of all the sides that meet there
+    q, v = p[free], g[free]; _, ids = np.unique(np.round(q.reshape(-1, 3), 4), axis=0, return_inverse=True); ids = ids.reshape(-1); way = np.zeros((ids.max() + 1 if len(ids) else 0, 3)); np.add.at(way, ids, np.repeat(v, 3, 0)); way /= np.maximum(1e-9, np.linalg.norm(way, axis=1))[:, None]
+    return q + way[ids].reshape(-1, 3, 3) * away, n[free]
 
 # ---- Together
 def openness(p, n, around, count=24, reach=.7, away=.002):

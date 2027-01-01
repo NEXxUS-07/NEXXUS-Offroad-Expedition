@@ -34,7 +34,7 @@ import { back as homeBack, friendly as homeFriends, garage as homeGarage, hud as
 import { bay, cycles, quick as answers, quiet, swing, trouble } from './bonnet.mjs'
 import { whole } from './plane.mjs'
 import { saves } from './saves.mjs'
-import { brakes, entry, fall, garage, tricks } from './standing.mjs'
+import { brakes, entry, fall, garage, tricks, twice } from './standing.mjs'
 import { early, restore } from './start.mjs'
 import { assist } from './assist.mjs'
 import { lobby, pad as padMenus, quick as quickMenus } from './lobby.mjs'
@@ -428,6 +428,18 @@ const rescueMenu = async (isPhone) =>
         assert.match(seen.tow.text, /No nearby vehicles/, map)
         assert.doesNotMatch(seen.tow.text, /No car within|Stuck in mud|On its side|empty car|Training/, map)
     }
+    // No home page out here, neither to press nor to reach: back at the headquarters it is there
+    const away = await run(async () =>
+    {
+        const { menu } = game, home = document.querySelector('.js-navigation-item[data-name="home"]'), out = [], wait = () => new Promise(done => setTimeout(done, 900))
+        menu.open('home'); out.push(menu.current.name, home.offsetWidth)
+        menu.open(menu.items.get('home').prevName); out.push(menu.current.nextName === 'home'); menu.open(menu.current.nextName); out.push(menu.current.name)
+        menu.close(); await wait()
+        const { run } = game.world.trail; game.world.trail.run = null; menu.open('home'); out.push(menu.current.name, home.offsetWidth > 0, menu.current.contentElement.querySelector('.title').textContent)
+        menu.close(); game.world.trail.run = run; await wait()
+        return out
+    })
+    assert.deepEqual(away, [ 'options', 0, true, 'options', 'home', true, 'NEXXUS Home' ])
     assert.deepEqual(problems, [])
     return kit
 }
@@ -1279,6 +1291,7 @@ export const SECTIONS = {
     'plane whole laptop': () => whole(false), 'plane whole phone': () => whole(true),
     'bonnet laptop ridge s79': () => bay(false, 'ridge', 's79'), 'bonnet phone s70 runner': () => bay(true, 's70', 'runner'), 'bonnet trouble': trouble, 'bonnet cycles': cycles, 'bonnet quiet': quiet, ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `garage quick ${car}`, () => answers(false, car) ])), 'garage quick phone 1': () => answers(true, 'ridge', 's70'), 'garage quick phone 2': () => answers(true, 'runner', 's79'),
     'bonnet swing laptop': () => swing(false), 'bonnet swing phone': () => swing(true),
+    ...Object.fromEntries([ 'redrock', 'amazon', 'safari', 'peak', 'japan' ].map(map => [ `parking key ${map}`, () => twice(map) ])),
     'standing fall': fall, 'standing garage laptop': () => garage(false), 'standing garage phone': () => garage(true), 'standing brakes peak': () => brakes('peak', 'ridge'), 'standing brakes amazon': () => brakes('amazon', 's70'), 'standing brakes safari': () => brakes('safari', 'runner'), 'standing brakes redrock': () => brakes('redrock', 's79'),
     'sharpness laptop': () => sharpness(false), 'sharpness phone': () => sharpness(true),
     'realism-settings laptop': settings(false), 'realism-settings phone': settings(true),

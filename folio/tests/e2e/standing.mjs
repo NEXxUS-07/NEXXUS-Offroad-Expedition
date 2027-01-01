@@ -637,3 +637,32 @@ export const fall = async () =>
     kit.note = `put back ${((out.put - out.stood) * 100).toFixed(1)} cm from where it stood`
     return kit
 }
+
+/**
+ * Space pressed twice sets the parking brake and twice again lets it go. Held, or pressed twice with a pause, it is the handbrake as before
+ */
+export const twice = async (map) =>
+{
+    const kit = await open({ width: 200, height: 120 }), { page, run } = kit
+    await kit.trail(map, { car: 'ridge' })
+    await page.evaluate(() => { document.activeElement?.blur() })
+    const o = await run(async () =>
+    {
+        const { kit } = game.world.trail, vehicle = game.physicalVehicle, wait = (time) => new Promise(done => setTimeout(done, time))
+        const key = (type) => { window.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true })) }
+        const press = () => { key('keydown'); test.go(1 / 30); key('keyup'); test.go(1 / 30) }, state = () => [ kit.isParked, vehicle.handbrake ]
+        test.hold(); test.pads = {}
+        kit.isRunning = true; kit.park(false); test.go(0.2)
+        const o = { start: state() }
+        key('keydown'); test.go(0.2); o.held = state(); key('keyup'); test.go(0.2); o.let = state()
+        await wait(600); press(); await wait(600); press(); o.slow = state()
+        await wait(600); press(); press(); o.twice = state(); test.go(2); o.stays = state()
+        await wait(600); press(); press(); test.go(0.1); o.again = state()
+        await wait(600); press(); press(); press(); o.three = state()
+        // A key that repeats while it is down is one press
+        await wait(600); kit.park(false); for(let i = 0; i < 5; i++) key('keydown'); test.go(0.1); key('keyup'); test.go(0.1); o.repeats = state()
+        return o
+    })
+    assert.deepEqual(o, { start: [ false, 0 ], held: [ false, 1 ], let: [ false, 0 ], slow: [ false, 0 ], twice: [ true, 1 ], stays: [ true, 1 ], again: [ false, 0 ], three: [ true, 1 ], repeats: [ false, 0 ] })
+    return Object.assign(kit, { note: 'on and off again' })
+}

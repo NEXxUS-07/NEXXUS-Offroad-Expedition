@@ -80,7 +80,8 @@ export const SHARDS = {
     pages: {
         'browser menu amazon': 90, 'browser menu safari': 90,
         'landing laptop': 91, 'landing phone': 58, documents: 7, 'menu laptop': 111, 'menu phone': 68, 'map laptop': 128, 'map phone': 72, places: 161, 'places by bike': 145, 'places by car': 158,
-        'full laptop': 59, 'full phone': 58, 'result laptop': 115, 'result phone': 91, quick: 74, boxes: 126, 'sharpness laptop': 143, 'sharpness phone': 125
+        'full laptop': 59, 'full phone': 58, 'result laptop': 115, 'result phone': 91, quick: 74, boxes: 126, 'sharpness laptop': 143, 'sharpness phone': 125,
+        'parking key redrock': 46, 'parking key amazon': 46, 'parking key safari': 46, 'parking key peak': 46, 'parking key japan': 46
     },
     games: {
         'garage quick phone 1': 170,

@@ -64,13 +64,16 @@ const getRoomMaterial = () =>
     made.outputNode = Fn(() => { const result = output.toVar(); result.rgb.addAssign(getIndoors(base, ink.a.mul(2.4).add(0.25).min(1.3))); return result })()
     return made
 }
-const joinRoom = (scene) =>
+// The lining of the doors must not stand out through their metal (the Ridge Crawler: by 7 mm): half the width of the body there
+const METAL = { ridge: 0.695 }
+const joinRoom = (scene, metal = Infinity) =>
 {
     const root = scene.getObjectByName('room_root'), nodes = root.children, names = [ 'static', ...MOVES ], count = nodes.reduce((sum, { geometry }) => sum + geometry.attributes.position.count, 0), geometry = new THREE.BufferGeometry()
     const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), ink = new Uint8Array(count * 4), bone = new Uint8Array(count * 4), weight = new Uint8Array(count * 4), index = []
     let at = 0
-    for(const { name, geometry: { attributes, index: own } } of nodes)
+    for(const { name, position: { x: aside }, geometry: { attributes, index: own } } of nodes)
     {
+        const middle = - root.position.z - aside
         for(let i = 0; i < attributes.position.count; i++)
         {
             for(let k = 0; k < 3; k++)
@@ -78,6 +81,9 @@ const joinRoom = (scene) =>
                 position[(at + i) * 3 + k] = attributes.position.getComponent(i, k)
                 normal[(at + i) * 3 + k] = attributes.normal.getComponent(i, k)
             }
+            const side = position[(at + i) * 3] - middle
+            if(Math.abs(side) > metal && Math.abs(side) < metal + 0.045)
+                position[(at + i) * 3] = middle + Math.sign(side) * metal
             for(let k = 0; k < 4; k++)
                 ink[(at + i) * 4 + k] = Math.round(attributes.color.getComponent(i, k) * 255)
             bone[(at + i) * 4] = Math.max(0, names.indexOf(name))
@@ -101,7 +107,7 @@ const loadRoom = (name) =>
     {
         const { resourcesLoader } = Game.getInstance(), file = `vehicle/interior/${name}-room.glb?cb=${VERSION}`
         // Joined it is kept here: the file itself is of no more use
-        rooms.set(name, resourcesLoader.load([ [ 'model', file, 'gltf' ] ]).then(({ model }) => joinRoom(model.scene)).catch((error) => { rooms.delete(name); throw error }).finally(() => { resourcesLoader.cache.delete(file) }))
+        rooms.set(name, resourcesLoader.load([ [ 'model', file, 'gltf' ] ]).then(({ model }) => joinRoom(model.scene, METAL[name])).catch((error) => { rooms.delete(name); throw error }).finally(() => { resourcesLoader.cache.delete(file) }))
     }
     return rooms.get(name)
 }

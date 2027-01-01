@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, cameraViewMatrix, color, dot, float, Fn, max, mix, normalMap, normalWorld, positionLocal, positionWorld, reflect, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, cameraPosition, cameraViewMatrix, color, dot, float, Fn, max, mix, normalLocal, normalMap, normalWorld, positionLocal, positionWorld, reflect, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { Game } from './Game.js'
 import { lerp } from './utilities/maths.js'
-import { getCar, getClearInk, getEmpty, getWheels, loadLightCar, loadStudioCar, LOOSE, paint as paintColor, PAINTS, RADIUS } from './World/Cars.js'
+import { getCar, getClearInk, getEmpty, getLens, getWheels, loadLightCar, loadStudioCar, LOOSE, paint as paintColor, PAINTS, RADIUS } from './World/Cars.js'
 import { CARS } from '../data/offroad.js'
 import { CarName } from './World/CarName.js'
 import { createBike, FORK_ANGLE, FRONT_X, RIDE_Y, WHEEL_RADIUS } from './World/BikeModel.js'
@@ -196,7 +196,11 @@ export class Showroom
         const material = make(() =>
         {
             const open = look.z.mul(0.85).add(0.15)
-            return vec4(shade(ink, normalWorld.normalize(), look.x.mul(0.92).oneMinus(), look.y, open).add(ink.mul(look.w).mul(1.6)), 1)
+            // Lamps with fluted glass and a bowl behind it, lacquer with a light edge and a deep side, as in the drive
+            const isPaint = attribute('ink', 'vec4').a.step(0.5), normal = normalWorld.normalize(), facing = cameraPosition.sub(positionWorld).normalize().dot(normal).clamp(0, 1)
+            const isLens = look.w.step(0.02).mul(normalLocal.x.abs().smoothstep(0.5, 0.8)), { turn, deep } = getLens(float(1)), full = facing.mul(0.62).add(0.5)
+            const body = ink.mul(mix(float(1), deep, isLens)).mul(mix(float(1), full, isPaint)), coat = facing.oneMinus().pow(4).mul(isPaint).mul(0.035)
+            return vec4(shade(body, normal.add(turn.mul(isLens)).normalize(), look.x.mul(0.92).oneMinus(), look.y.add(isLens.mul(0.3)), open).add(vec3(0.55, 0.5, 0.62).mul(coat).mul(open)).add(body.mul(look.w).mul(1.6)), 1)
         })
         this.car = new THREE.Group()
         this.car.position.y = FLOOR

@@ -1,4 +1,4 @@
-import { Beams, blink, FOG, getHazards, setBlink } from './Lamps.js'
+import { Beams, blink, FOG, getHazards, getLenses, getPair, setBlink } from './Lamps.js'
 import { soaked } from './Wet.js'
 import * as THREE from 'three/webgpu'
 import { positionLocal, uniform, vec4 } from 'three/tsl'
@@ -14,6 +14,8 @@ import { Rollover } from './Recovery/Rollover.js'
 const LIGHTS = [ 'Lights off', 'Fog lights', 'High beam', 'Roof lights' ]
 const FOG_KEY = 'car-fog'
 const CRANK = 1.15          // Seconds of the starter
+
+const TWICE = 400                   // Milliseconds between two presses that belong together
 
 /**
  * What every car has besides its wheels: the key, a handbrake, a horn, lamps, a radio, the view over the bonnet and a tow rope.
@@ -82,17 +84,18 @@ export class CarKit
     {
         const { geometry } = this.truck.body
         geometry.boundingBox ?? geometry.computeBoundingBox()
-        const { min, max } = geometry.boundingBox
-        this.nose = max.x
-        for(const mesh of this.hazards ?? [])
-            mesh.removeFromParent()
-        this.hazards = getHazards({ min, max })
-        this.truck.body.add(...this.hazards)
-        this.beams.mesh.position.set(max.x, 0.98, 0)
-        for(const [ list, x, size ] of [ [ this.front, max.x - 0.03, 0.2 ], [ this.back, min.x - 0.02, 0.17 ], [ this.low, max.x + 0.02, 0.12 ], [ this.roof, max.x * 0.2, 0.17 ] ])
+        this.nose = geometry.boundingBox.max.x
+        for(const mesh of [ ...this.hazards ?? [], this.reverse ])
+            mesh?.removeFromParent()
+        const { name } = this.truck, lenses = getLenses(name)
+        this.hazards = getHazards(name)
+        this.reverse = getPair(name, 'reverse', 'reverse', 0.11, - 1)
+        this.truck.body.add(...this.hazards, this.reverse)
+        this.beams.mesh.position.set(this.nose, lenses.head[1], 0)
+        for(const [ list, [ x, y, z ], size ] of [ [ this.front, lenses.head, 0.2 ], [ this.back, lenses.tail, 0.15 ], [ this.low, lenses.fog, 0.12 ], [ this.roof, lenses.roof, 0.17 ] ])
             for(const holder of list)
             {
-                holder.position.set(x, list === this.low ? 0.72 : list === this.roof ? max.y + 0.05 : 0.98, holder.userData.side * max.z * (list === this.roof ? 0.38 : 0.68))
+                holder.position.set(x, y, holder.userData.side * z)
                 holder.scale.setScalar(size)
             }
     }
@@ -108,7 +111,7 @@ export class CarKit
             { name: 'towRope', categories: [ 'wandering', 'racing' ], keys: [ 'Keyboard.KeyO' ] }
         ])
         inputs.events.on('carWindow', ({ active }) => { if(active && this.cabin?.isShown) this.cabin.turnWindow() })
-        inputs.events.on('handbrake', ({ active }) => { if(this.isOn) this.isHeld = !!active })
+        inputs.events.on('handbrake', ({ active }) => { if(this.isOn) this.holdBrake(!!active) })
         inputs.events.on('lights', ({ active }) => { if(active && this.isOn) this.changeLights() })
         inputs.events.on('hazard', ({ active }) => { if(active && this.isOn) this.changeHazard() })
         inputs.events.on('towRope', ({ active }) => { if(active && this.isOn) this.rope.toggle() })
@@ -206,6 +209,18 @@ export class CarKit
     }
 
     // The lever: who lets it go wants the car free, also from the automatic brake
+    // Held as long as the key is down. Pressed twice in a row it stays, and twice again lets it go
+    holdBrake(isHeld)
+    {
+        const now = performance.now(), isNew = isHeld && !this.isHeld
+        this.isHeld = isHeld
+        if(!isNew)
+            return
+        const isTwice = now - (this.pressed ?? - Infinity) < TWICE
+        this.pressed = isTwice ? - Infinity : now
+        isTwice && this.pullBrake()
+    }
+
     pullBrake()
     {
         this.willPark = false
@@ -356,8 +371,8 @@ export class CarKit
         for(const holder of [ ...this.front, ...this.back, ...this.low, ...this.roof ])
             holder.visible = isOn
         this.beams.mesh.visible = false
-        for(const mesh of this.hazards ?? [])
-            mesh.visible = false
+        for(const mesh of [ ...this.hazards ?? [], this.reverse ])
+            mesh && (mesh.visible = false)
         if(isOn)
             return this.fit()
         vehicle.handbrake = 0
@@ -432,6 +447,7 @@ export class CarKit
         setBlink(this.game.ticker.elapsed)
         for(const mesh of this.hazards)
             mesh.visible = this.isHazard
+        this.reverse.visible = this.isRunning && this.trail.box.place === 'R'
         // Hardly seen in the sun
         const isRoof = this.lights === 3, night = Math.max(0.3, this.trail.dark, this.trail.cover ?? 0, (this.trail.pockets?.amount ?? 0) * 0.62)
         lighting.lampPower.value = this.power < 0.01 ? 0 : this.power * (isRoof ? 1.9 : isHigh ? 1.5 : 1) * night

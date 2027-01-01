@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
-import { getGlow, getGlowMaterial, getHazards, setBlink } from './Lamps.js'
+import { getGlowMaterial, getHazards, getPair, setBlink } from './Lamps.js'
 import { CarName } from './CarName.js'
 import { Passenger } from './Driver.js'
 import { takeCalipers } from './CarBody.js'
@@ -62,29 +62,21 @@ export class OtherCar
         return this
     }
 
-    // Two in front, two behind and the bar on the roof, each pair in one piece. The same for all cars
+    // Two in front, two behind and the bar on the roof, each pair in one piece. At the lenses of this car
     setLamps()
     {
-        const { geometry } = this.body
-        geometry.computeBoundingBox()
-        const { min, max } = geometry.boundingBox, wide = max.z * 0.68
-        this.lamps = [ [ 'fog', max.x + 0.03, 0.72, wide * 0.92, 0.2, 1 ], [ 'head', max.x + 0.03, 0.98, wide, 0.27, 1 ], [ 'roof', max.x * 0.2, max.y + 0.06, wide * 0.6, 0.2, 1 ], [ 'tail', min.x - 0.03, 0.98, wide, 0.17, - 1 ] ].map(([ kind, x, y, z, size, way ]) =>
-        {
-            const mesh = new THREE.Mesh(getGlow(way, size, z), getGlowMaterial(kind))
-            mesh.position.set(x, y, 0)
-            mesh.visible = false
-            this.body.add(mesh)
-            return mesh
-        })
+        this.body.geometry.computeBoundingBox()
+        this.lamps = [ [ 'fog', 0.17, 1 ], [ 'head', 0.25, 1 ], [ 'roof', 0.2, 1 ], [ 'tail', 0.15, - 1 ], [ 'reverse', 0.11, - 1 ] ].map(([ kind, size, way ]) => getPair(this.name, kind, kind, size, way))
+        this.body.add(...this.lamps)
         this.lights = 0
-        this.hazards = getHazards({ min, max })
+        this.hazards = getHazards(this.name)
         this.body.add(...this.hazards)
     }
 
     // Off, fog, high beam, all. The lamps behind are brighter on the brake
     setLights(mode, isBraking, isHazard = false, isWhite = false)
     {
-        const [ fog, head, roof, tail ] = this.lamps
+        const [ fog, head, roof, tail, reverse ] = this.lamps
         fog.visible = mode === 1 || mode === 3
         fog.material = getGlowMaterial(isWhite ? 'white' : 'fog')
         isHazard && setBlink(this.game.ticker.elapsed)
@@ -93,6 +85,8 @@ export class OtherCar
         head.visible = mode > 0
         roof.visible = mode === 3
         tail.visible = mode > 0 || isBraking
+        // Seen from how it moves: nothing more has to be sent
+        reverse.visible = this.speed < (reverse.visible ? - 0.15 : - 0.4)
         tail.scale.set(1, isBraking ? 1.5 : 1, isBraking ? 1.12 : 1)
     }
 

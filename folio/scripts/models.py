@@ -3,10 +3,11 @@ Prepares the car models of Kaushik for the off-road game, in the same format as 
     python folio/scripts/models.py <ridge | s70 | s79 | runner> <file.glb>
     python folio/scripts/models.py upgrade <folder> [ridge s70 s79 runner] [--to folder]
 The first one reads the drawing of a car. The second one puts on it what cardetail.py makes, for all three files of a car. Its folder holds
-the files as the first one wrote them, those of version 3 in git: never those that it wrote itself.
+the files as the first one wrote them, those of version 3 in git: never those that it wrote itself. Then windows.mjs, and at last
+    python folio/scripts/models.py skin <folder> [ridge s70 s79]
 Letters of brands are left out, the front looks to +x, and the wheels get the size of those in the physics.
 """
-import bpy, os, sys
+import bpy, json, os, struct, sys
 import numpy as np
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -107,13 +108,28 @@ def upgrade(car, folder, to):
         p, n, c, o = (np.concatenate(v) for v in ((p[~gone], a), (n[~gone], b), (c[~gone], k), (o[~gone], free))); c = detail.mud(p, n, c, x); now = p.reshape(-1, 3).min(0), p.reshape(-1, 3).max(0); assert max(np.abs(now[0] - box[0]).max(), np.abs(now[1] - box[1]).max()) < .001, (box, now)
         out = {'body': (p, n, c, o)}; w = detail.wheel(car, lod); a, b, k = w.get(); lift = np.array([0, 0, cars.RADIUS]); out['wheel'] = (a, b, k, detail.openness(a + lift + [0, 0, 1], b, a + lift + [0, 0, 1], 24, .25))
         for part in ('bar', 'load', 'spare'):
-            p, n, c, o = parts[part]
+            p, n, c, o = parts[part]; more = detail.Soup(); c = detail.dress(more, car, part, p, n, c, lod)
+            if len(more): a, b, k = more.get(); p, n, c, o = (np.concatenate(v) for v in ((p, a), (n, b), (c, k), (o, detail.openness(a, b, np.concatenate([p, a])))))
             if part == 'spare':
                 s = detail.Soup(); less = {'ridge': 0, 's79': 0}.get(car, 1); gone = detail.spares(s, car, lod, p, c, detail.wheel(car, min(lod, less) if lod < 2 else 2, False)); a, b, k = s.get(); free = detail.openness(a, b, np.concatenate([a, parts['body'][0]]), 24, .25); p, n, c, o = (np.concatenate(v) for v in ((p[~gone], a), (n[~gone], b), (c[~gone], k), (o[~gone], free)))
             out[part] = (p, n, c, o)
         path = f'{to}/{car}{kind}.glb'; cars.save(path, out); cars.compress(path); print(path, sum(len(v[0]) for v in out.values()), 'triangles', os.path.getsize(path) // 1024, 'KB')
 
-if __name__ == '__main__' and sys.argv[1] == 'upgrade':
+def skin(car, folder):
+    """ After windows.mjs: the outside of the pillars, on the file for the ride. Once: what is covered is not found again """
+    path = f'{folder}/{car}.glb'; parts = cars.load(path); p, n, c, o = parts['body']; doc = open(f'{cars.ROOT}/world/vehicle/interior/{car}-room.glb', 'rb').read(); nodes = json.loads(doc[20:20 + struct.unpack('<I', doc[12:16])[0]])['nodes']; at = {k['name']: np.array(k.get('translation', (0, 0, 0))) for k in nodes}; root = at['room_root']; q, v = [], []
+    for name, (a, b, _, _) in cars.load(f'{cars.ROOT}/world/vehicle/interior/{car}-room.glb').items():
+        if name not in ('static', 'door_left'): continue
+        t = at[name]; a = a + np.array([t[0], -t[2], t[1]]); q.append(np.stack([root[0] + a[..., 1], -root[2] - a[..., 0], root[1] + a[..., 2]], -1)); v.append(np.stack([b[..., 1], -b[..., 0], b[..., 2]], -1))
+    # Only beams: pillars, the sill of a window, the frame above. Never a mirror, a door or the dashboard
+    q, v = np.concatenate(q), np.concatenate(v); lo, hi = detail.boxes(q, detail.islands(q, 4)); x, y, z = (hi - lo).T; top = hi[:, 2].max(); inner = np.minimum(np.abs(lo[:, 1]), np.abs(hi[:, 1])) > .4
+    beam = inner & (z > .3) & (y < .2) & (x < .55) | inner & (x > .45) & (y < .12) & (z < .09) & (lo[:, 2] > 1.2) | (y > .9) & (z < .12) & (x < .2) & (hi[:, 2] > top - .12); q, v = q[beam], v[beam]
+    q, v, _ = cars.split(q, v, np.zeros(len(q), int), .12); a, b = detail.cover((q, v), p); k = np.tile(np.array(detail.look('paint')), (len(a), 3, 1)); print(car, 'skin', len(a), 'triangles')
+    if len(a): free = .6 + .4 * detail.openness(a, b, np.concatenate([p, a])); parts['body'] = tuple(np.concatenate(w) for w in ((p, a), (n, b), (c, k), (o, free))); cars.save(path, parts); cars.compress(path)
+
+if __name__ == '__main__' and sys.argv[1] == 'skin':
+    for car in sys.argv[3:] or ('ridge', 's70', 's79'): skin(car, sys.argv[2])        # The pillars of the Runner are black
+elif __name__ == '__main__' and sys.argv[1] == 'upgrade':
     args = sys.argv[2:]; to = f'{cars.ROOT}/world/vehicle'
     if '--to' in args: i = args.index('--to'); to = args[i + 1]; del args[i:i + 2]
     if os.path.realpath(args[0]) == os.path.realpath(f'{cars.ROOT}/world/vehicle'): sys.exit('Give the folder of the files of version 3, not the one with its own')

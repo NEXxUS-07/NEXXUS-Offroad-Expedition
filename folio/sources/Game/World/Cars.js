@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { attribute, cameraPosition, color, float, Fn, If, mix, modelWorldMatrixInverse, normalLocal, normalWorld, positionLocal, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, cameraPosition, color, float, Fn, If, mix, modelWorldMatrix, modelWorldMatrixInverse, normalLocal, normalWorld, positionLocal, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { pictures } from './Wild.js'
@@ -17,7 +17,7 @@ export const getWheels = (name) => { const [ x, z ] = CARS[name].place; return [
 export const PAINTS = [ '#c9301c', '#e39a1b', '#2766a8', '#4a6b35', '#dcd8cd', '#3a3e44', '#aab2ba' ]
 export const LOOSE = [ 'bar', 'load', 'spare' ]         // Tear off in this order
 
-const VERSION = 5
+const VERSION = 6
 const loads = new Map()
 const cars = {}
 
@@ -233,6 +233,13 @@ export const getUnderMaterial = () =>
 let material = null
 // "positionNode" is for the car that is driven, whose axles move: a second material, with the same paint
 // "isClear": the panes are cut out, real glass and a real cabin are behind them, see Driver.js
+// How the glass of a lamp bends the light, and how dark the bowl is there
+export const getLens = (close) =>
+{
+    const wave = (at, size) => at.div(size).fract().sub(0.5).mul(2), across = wave(positionLocal.z, 0.0125), up = wave(positionLocal.y, 0.046)
+    return { turn: modelWorldMatrix.mul(vec4(0, up.mul(0.55), across.mul(0.6), 0)).xyz.mul(close), deep: mix(float(0.62), across.abs().oneMinus().mul(0.45).add(0.3).mul(up.mul(0.25).add(0.8)), close) }
+}
+
 export const getCarMaterial = (positionNode = null, hasShell = false, isClear = false) =>
 {
     if(material && !positionNode && !isClear)
@@ -256,24 +263,37 @@ export const getCarMaterial = (positionNode = null, hasShell = false, isClear = 
     // Snow lies on what is level, never on glass or lamps. Over a warm engine it goes first
     const isLamp = look.w.step(0.02), hot = positionLocal.x.smoothstep(0.25, 0.7).mul(positionLocal.y.smoothstep(1.62, 1.4)).mul(bonnet)
     const snow = smoothstep(0.42, 0.6, spots.g.mul(0.3).add(grain.r.mul(0.2)).add(snowy.mul(0.85)).sub(hot.mul(0.85)).sub(0.08)).mul(normalWorld.y.smoothstep(0.55, 0.8)).mul(positionLocal.y.smoothstep(0.85, 1)).mul(smoothstep(0.02, 0.15, snowy)).mul(isGlass.oneMinus()).mul(isLamp.oneMinus()).mul(open.smoothstep(0.2, 0.45)).toVar()
-    const n = normalWorld, view = cameraPosition.sub(positionWorld).normalize(), mirrored = reflect(view.negate(), n)
-    const facing = n.dot(view).clamp(0, 1), edge = facing.oneMinus().pow(5)
+    // Lacquer is never as flat as glass: it runs a little while it dries, and what is mirrored in it runs with it
+    const isPaint = attribute('ink', 'vec4').a.step(0.5), peel = grain.sub(0.5).mul(isPaint).mul(0.022)
+    // The glass of a lamp is fluted, and behind it lies a polished bowl: both bend what one sees in it. From afar it is one bright disc again
+    const close = cameraPosition.sub(positionWorld).length().smoothstep(11, 4), isLens = isLamp.mul(normalLocal.x.abs().smoothstep(0.5, 0.8)), { turn, deep } = getLens(close)
+    const n = normalWorld.add(vec3(peel.x, peel.y.mul(0.5), peel.y.negate())).add(turn.mul(isLens)).normalize(), view = cameraPosition.sub(positionWorld).normalize(), mirrored = reflect(view.negate(), n)
+    // Some thin parts have a normal that looks away: they are no mirrors for that
+    const facing = n.dot(view).abs().clamp(0, 1), edge = facing.oneMinus().pow(5)
     // The lacquer shows the land: the ground below, a dark line of trees and rocks at the horizon, the sky that gets darker above
     const hills = texture(pictures.detail, vec2(mirrored.x.div(mirrored.z.abs().add(0.35)).mul(0.028), mirrored.y.mul(0.02).add(0.37))).g.sub(0.5).mul(0.2)
     const ridge = mirrored.y.sub(hills).toVar()
     const sky = mix(soil.mul(0.34), mix(fog.color.mul(0.3), mix(fog.color.mul(1.05), fog.color.mul(vec3(0.5, 0.63, 0.86)), mirrored.y.smoothstep(0.2, 0.95)), ridge.smoothstep(0.02, 0.17)), ridge.smoothstep(- 0.12, 0.03))
-    const sun = mirrored.dot(lighting.directionUniform).max(0), isPaint = attribute('ink', 'vec4').a.step(0.5)
+        // Beside a trail stand trees and slopes: only what looks up mirrors the open sky. Without this red doors were chalk in bright mist
+        .mul(mirrored.y.smoothstep(0.08, 0.7).mul(0.95).add(0.05))
+    const sun = mirrored.dot(lighting.directionUniform).max(0)
     let ink = getCabin(isGlass, getInk())
     const floor = hasShell ? step(normalLocal.y, - 0.55).mul(step(positionLocal.y, 1.12)).mul(step(positionLocal.z.abs(), 0.74)) : float(0)
     // Nobody paints a floor from below: undercoat
     if(hasShell)
         ink = mix(ink, color('#17181a'), floor.mul(attribute('ink', 'vec4').a.step(0.5)))
+    // The flakes lie almost level: they catch the sun in a wide soft patch around the sharp one of the lacquer, and single ones sparkle close by
+    const near = cameraPosition.sub(positionWorld).length().smoothstep(9, 3), spark = texture(pictures.detail, positionLocal.xy.mul(7.3).add(positionLocal.z.mul(5.1))).r.smoothstep(0.66, 0.8).mul(near)
+    const flop = sun.pow(7).mul(spark.mul(0.7).add(0.34))
+    // Fine lines of years of washing show only around the sun
+    const swirl = texture(pictures.detail, vec2(positionLocal.x.add(positionLocal.z).mul(0.35), positionLocal.y.mul(6.1).add(positionLocal.z.mul(4.7)))).g.smoothstep(0.6, 0.72).mul(sun.pow(26)).mul(isPaint).mul(near).mul(0.16)
     // Paint in layers: flakes that are lighter towards the eye and deeper at the side, and lacquer above. Rubber and black plastic are matt, grey where they are worn
     const isMatt = smoothstep(0.62, 0.4, gloss).mul(metal.oneMinus()).mul(isPaint.oneMinus())
-    ink = mix(ink.mul(mix(float(1), facing.mul(0.5).add(0.68).mul(grain.r.sub(0.5).mul(0.1).add(1)), isPaint)), ink.add(facing.oneMinus().pow(3).mul(0.05)).mul(grain.g.mul(0.7).add(0.68)), isMatt)
+    ink = mix(ink.mul(mix(float(1), facing.mul(0.58).add(0.56).add(flop).mul(grain.r.sub(0.5).mul(0.06).add(1)), isPaint)), ink.add(facing.oneMinus().pow(3).mul(0.05)).mul(grain.g.mul(0.7).add(0.68)), isMatt)
+    ink = ink.mul(mix(float(1), deep, isLens))
     const clean = film.max(mud).max(snow).oneMinus().mul(dust.mul(0.85).oneMinus()).toVar(), wet = mud.mul(damp)
-    const mirror = mix(vec3(edge.mul(0.62).add(0.042)), ink, metal.mul(0.8))
-    let shine = sky.mul(mirror).mul(gloss.mul(gloss)).add(sun.pow(gloss.mul(110).add(8)).mul(gloss.pow(3)).mul(1.5)).add(sun.pow(420).mul(gloss.pow(6)).mul(3)).mul(clean).add(sky.mul(edge.mul(0.6).add(0.07)).add(sun.pow(40).mul(0.35)).mul(wet)).mul(open.mul(0.7).add(0.3)).mul(floor.mul(0.9).oneMinus())
+    const mirror = mix(vec3(edge.mul(mix(float(0.62), float(0.8), isPaint)).add(mix(float(0.042), float(0.06), isPaint)).add(isLens.mul(0.34))), ink, metal.mul(0.8))
+    let shine = sky.mul(mirror).mul(gloss.mul(gloss)).add(sun.pow(gloss.mul(110).add(8)).mul(gloss.pow(3)).mul(1.5)).add(sun.pow(420).mul(gloss.pow(6)).mul(3)).add(swirl).mul(clean).add(sky.mul(edge.mul(0.6).add(0.07)).add(sun.pow(40).mul(0.35)).mul(wet)).mul(open.mul(0.7).add(0.3)).mul(floor.mul(0.9).oneMinus())
     let base = mix(ink.mul(metal.mul(0.45).oneMinus()), mix(color('#4a3422'), color('#7a5b3c'), spots.g), film)
     base = mix(mix(base, soil.mul(1.05), dust), soil.mul(spots.g.mul(0.35).add(0.38)).mul(damp.mul(0.45).oneMinus()), mud)
     base = mix(base, vec3(0.8, 0.85, 0.92).mul(grain.g.mul(0.18).add(0.86)), snow).mul(open.mul(0.8).add(0.2))
@@ -284,7 +304,9 @@ export const getCarMaterial = (positionNode = null, hasShell = false, isClear = 
         base = base.mul(mix(float(1), high.mul(0.1).add(0.66), near))
         shine = shine.mul(near.mul(0.6).oneMinus()).add(fog.color.mul(mix(float(0.75), float(1.35), high)).mul(coat))
     }
-    const made = new MeshDefaultMaterial({ colorNode: (positionNode && !hasShell ? base.mul(old.mul(1.1).add(1)) : base).add(shine).add(ink.mul(look.w).mul(clean.max(0.6)).mul(1.2)), hasWater: false, ...hasShell || isClear ? { alphaNode: hasShell ? getShell().mul(getHoles(inside.clear)) : getHoles(float(1)) } : {} })
+    // The road throws its own light up against the sides and the sills. The one of the island has the colour of its ground, whatever map it is
+    const lit = base.mul(soil).mul(normalWorld.y.smoothstep(0.35, - 0.8)).mul(positionLocal.y.smoothstep(1.7, 0.4)).mul(0.9)
+    const made = new MeshDefaultMaterial({ colorNode: (positionNode && !hasShell ? base.mul(old.mul(1.1).add(1)) : base).add(shine).add(ink.mul(look.w).mul(clean.max(0.6)).mul(1.2)).add(lit), hasWater: false, hasLightBounce: false, ...hasShell || isClear ? { alphaNode: hasShell ? getShell().mul(getHoles(inside.clear)) : getHoles(float(1)) } : {} })
     if(positionNode)
         made.positionNode = positionNode
     else if(!isClear)

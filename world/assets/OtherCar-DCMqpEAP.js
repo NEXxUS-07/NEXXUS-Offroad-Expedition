@@ -1,0 +1,1 @@
+export{ot as OtherCar}from"./Game-DoBuYekN.js";

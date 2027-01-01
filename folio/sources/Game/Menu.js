@@ -161,14 +161,23 @@ export class Menu
         {
             if(action.active)
             {
-                this.open(this.current.prevName)
+                this.open(this.isAway && this.current.prevName === 'home' ? this.items.get('home').prevName : this.current.prevName)
             }
         })
 
     }
 
+    // Out on a trail there is no home page: it belongs to the headquarters
+    get isAway()
+    {
+        return !!this.game.world?.trail?.run
+    }
+
     open(name = null)
     {
+        const { isAway } = this, home = this.items.get('home')
+        home.navigationElement.style.display = isAway ? 'none' : ''
+
         let _name = name
 
         if(_name === null)
@@ -178,6 +187,9 @@ export class Menu
             else
                 _name = this.default.name
         }
+
+        if(isAway && _name === home.name)
+            _name = home.nextName
 
         const item = this.items.get(_name)
 

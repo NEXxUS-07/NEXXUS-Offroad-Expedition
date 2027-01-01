@@ -54,6 +54,24 @@ export const lamps = async (isPhone) =>
     })
     assert.ok(blinks.all && blinks.times >= 10 && blinks.times <= 20, JSON.stringify(blinks))
     assert.deepEqual([ blinks.lights, blinks.corners ], [ 1, [ [ 1, true ], [ - 1, true ] ] ])
+    // White behind while it goes back, and never otherwise. Every glow is on the metal of this car, not beside it in the air
+    const back = await run(() =>
+    {
+        const { trail } = game.world, { kit } = trail, seen = []
+        for(const gear of [ 'A', 'R', 'N', 'A' ])
+        {
+            test.pads = { brake: 1 }
+            test.go(1.5)
+            trail.setGear(gear)
+            test.pads = { go: gear === 'N' ? 0 : 0.5 }
+            test.go(1.5)
+            seen.push([ kit.reverse.visible, trail.box.place === 'R' ])
+        }
+        test.pads = {}
+        const { min, max } = trail.truck.body.geometry.boundingBox
+        return { seen, off: [ ...kit.front, ...kit.back ].filter(({ position: p }) => p.x > max.x + 0.06 || p.x < min.x - 0.06 || Math.abs(p.z) > max.z).length }
+    })
+    assert.ok(back.seen.every(([ light, isBack ]) => light === isBack) && back.seen[1][0] && !back.seen[3][0] && back.off === 0, JSON.stringify(back))
     await run(() => { game.view.chase.visit('interior') })
     await page.waitForFunction(() => { test.go(1 / 30); return game.world.trail.kit.cabin.isShown }, null, { timeout: 60000 })
     const tell = await run(() =>

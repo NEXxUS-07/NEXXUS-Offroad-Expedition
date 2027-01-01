@@ -87,6 +87,8 @@ import fs from 'node:fs'
 const io = new NodeIO().registerExtensions(KHRONOS_EXTENSIONS).registerDependencies({ 'draco3d.decoder': await draco3d.createDecoderModule() }), head = [], data = []
 for(const node of (await io.read(process.argv[1])).getRoot().listNodes())
 {
+    if(!node.getMesh())
+        continue
     const part = node.getMesh().listPrimitives()[0], sizes = {}
     for(const name of [ 'INDEX', 'POSITION', 'NORMAL', 'COLOR_0', 'COLOR_1' ])
     {
