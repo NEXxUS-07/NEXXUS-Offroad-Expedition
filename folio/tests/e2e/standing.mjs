@@ -100,7 +100,8 @@ export const garage = async (isPhone) =>
     await press('seat')
     await page.waitForFunction(() => game.world.trail.kit.cabin.boarding.share === 1 && game.world.trail.kit.cabin.isShown, null, { timeout: 40000 })
     await run(() => { game.view.chase.look.yaw = 3; game.view.chase.look.pitch = 2 })
-    await page.waitForTimeout(200)
+    // The next images put the head back, however long those take
+    await run(() => new Promise(resolve => { let left = 3; const tick = () => { --left || (game.ticker.events.off('tick', tick), resolve()) }; game.ticker.events.on('tick', tick) }))
     const look = await run(() => ({ yaw: game.view.chase.look.yaw, pitch: game.view.chase.look.pitch, acts: game.world.trail.kit.cabin.item.controls.map(({ act }) => act).filter(act => game.inspection.allows(act)) }))
     assert.ok(look.yaw <= 2.1 && look.pitch <= 0.4 && look.acts.includes('horn') && ![ 'gear', 'winch', 'brake', 'lock', 'tow', 'start', 'lights' ].some(act => look.acts.includes(act)), JSON.stringify(look))
     assert.deepEqual((await run(getSeen)).filter(name => name !== 'fold'), all, 'Also from the seat')

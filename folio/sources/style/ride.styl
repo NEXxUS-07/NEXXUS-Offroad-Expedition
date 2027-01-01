@@ -575,11 +575,7 @@
                 color var(--text)
 
     .count,
-    .friends,
-    .games
-        margin-top 0
-
-    .games .play:first-child
+    .friends
         margin-top 0
 
     .out > *,
@@ -587,18 +583,12 @@
         animation menu-in 0.14s ease-out
 
     &[data-page=ride]
-        .friends,
-        .games
+        .friends
             display none
 
     &[data-page=friends]
         .out > :not(.friends),
         .in > :not(.friends)
-            display none
-
-    &[data-page=games]
-        .out > :not(.games),
-        .in > :not(.games)
             display none
 
     .friends .list button.is-sure

@@ -108,6 +108,8 @@ export const browserMenu = async (map, isPhone = false) =>
         }
         seen.push(name)
     }
+    // A button that goes up counts with the next image of the game, and those may be rare
+    await run(() => new Promise(resolve => { let left = 3; const tick = () => { --left || (game.ticker.events.off('tick', tick), resolve()) }; game.ticker.events.on('tick', tick) }))
     assert.deepEqual(await active(), [], 'nothing stays pressed')
     if(map && !isPhone)
     {

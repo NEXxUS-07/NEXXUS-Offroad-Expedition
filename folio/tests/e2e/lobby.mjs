@@ -143,10 +143,13 @@ export const pad = async () =>
     await run(() =>
     {
         window.pad = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }))
-        navigator.getGamepads = () => [ { index: 0, id: 'test', connected: true, mapping: 'standard', axes: [ 0, 0, 0, 0 ], buttons: pad, timestamp: performance.now() } ]
+        window.looked = 0
+        navigator.getGamepads = () => (looked++, [ { index: 0, id: 'test', connected: true, mapping: 'standard', axes: [ 0, 0, 0, 0 ], buttons: pad, timestamp: performance.now() } ])
     })
     const [ A, B, UP, DOWN, LEFT, RIGHT ] = [ 0, 1, 12, 13, 14, 15 ]
-    const push = async (index) => { for(const pressed of [ true, false ]) { await run(([ index, pressed ]) => { pad[index] = { pressed, touched: pressed, value: +pressed } }, [ index, pressed ]); await page.waitForTimeout(140) } }
+    // Held until the game has looked at it, also where the images are rare
+    const seen = () => run(() => new Promise(resolve => { const from = looked, end = performance.now() + 5000, wait = () => looked > from + 1 || performance.now() > end ? resolve() : requestAnimationFrame(wait); wait() }))
+    const push = async (index) => { for(const pressed of [ true, false ]) { await run(([ index, pressed ]) => { pad[index] = { pressed, touched: pressed, value: +pressed } }, [ index, pressed ]); await page.waitForTimeout(140); await seen() } }
     const lit = () => run(() => document.activeElement.textContent.trim()), isMenu = () => page.waitForFunction(() => game.welcome.card.isOpen && game.welcome.card.isMenu, null, { timeout: 15000 })
     // Long enough for the game to rest
     await page.waitForFunction(() => game.rendering.awake < 0, null, { timeout: 20000 })
@@ -158,7 +161,7 @@ export const pad = async () =>
         await page.waitForTimeout(500)
         for(let n = 0; n < 14 && await lit() !== words; n++)
             await push(DOWN)
-        assert.equal(await lit(), words)
+        assert.equal(await lit(), words, JSON.stringify(await run(() => [ document.activeElement.tagName, looked, game.rendering.awake, game.inputs.mode, [ ...game.inputs.filters ], game.welcome.card.element?.className ])))
         await push(A)
         await page.waitForSelector(panel, { timeout: 20000 })
         await page.waitForTimeout(700)

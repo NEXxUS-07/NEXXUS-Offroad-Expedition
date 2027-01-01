@@ -81,10 +81,10 @@ export class FriendsList
     refresh()
     {
         const { friends, party, ui } = this
-        // Above the games, in the part of the panel that is shown
+        // In the part of the panel that is shown
         const parent = party.isOn ? party.ui.in : party.ui.out
         if(this.element.parentElement !== parent)
-            parent.querySelector('.games').before(this.element)
+            parent.append(this.element)
 
         const isNotified = !!friends.me?.isNotified
         const isApple = /iPhone|iPad/.test(navigator.userAgent) && !('PushManager' in window)

@@ -60,7 +60,7 @@ export const SHARDS = {
         'academy 2': 100, 'garage quick runner': 130,
         'cockpit ridge': 127, 'cockpit s70': 126, 'cockpit runner': 128, 'cockpit s79': 127, 'cockpit maps ridge': 134, 'cockpit maps s70': 135, 'cockpit maps runner': 134, 'cockpit maps s79': 130,
         'gears ridge': 45, 'gears runner': 45, 'gears s70': 45, 'gears s79': 45,
-        'switches ridge': 67, 'switches s70': 63, 'switches runner': 60, 'switches s79': 59, 'panels own': 58, 'turning ridge': 66, 'turning s70': 77, 'turning runner': 83, 'turning s79': 74
+        'switches ridge': 67, 'switches s70': 63, 'switches runner': 60, 'switches s79': 59, 'panels own': 58, 'panels moved': 70, 'turning ridge': 66, 'turning s70': 77, 'turning runner': 83, 'turning s79': 74
     },
     screens: {
         'browser menu redrock': 85, 'browser menu japan': 90,

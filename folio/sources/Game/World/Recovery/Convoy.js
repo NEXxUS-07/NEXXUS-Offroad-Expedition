@@ -30,6 +30,7 @@ export const DEEDS = {
     pulled: { title: 'Cars pulled free', badges: [ [ 1, 'First rescue' ], [ 5, 'Tow truck' ], [ 25, 'Guardian of the trail' ] ] },
     righted: { title: 'Cars turned over', badges: [ [ 1, 'Back on its wheels' ], [ 10, 'Heavy lifter' ] ] },
     given: { title: 'Things given', badges: [ [ 1, 'Good neighbour' ], [ 10, 'Supply line' ] ] },
+    // From when there was an empty car to practise with: whoever has it keeps it
     trained: { title: 'Trainings done', badges: [ [ 1, 'Rope licence' ] ] }
 }
 

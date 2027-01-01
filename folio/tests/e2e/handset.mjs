@@ -190,3 +190,59 @@ export const panels = async () =>
     kit.note = 'nothing opens by itself, nothing stays pressed, the clock goes on, a closed garage is a no'
     return kit
 }
+
+/**
+ * Buttons moved by hand for the car, and then home: the motorcycle there has its own in their usual places, the next car has them where they
+ * were put. Also after the page was loaded again, with what an older version saved
+ */
+export const moved = async () =>
+{
+    const kit = await open({ isPhone: true }), { page, run } = kit
+    const frames = () => run(async () => { for(let i = 0; i < 4; i++) await new Promise(resolve => requestAnimationFrame(resolve)) })
+    // On the bike as well the camera is behind it: only then there are buttons
+    const isFree = async () => { await run(() => { Object.assign(game.view.chase, { hasLeft: true }).choice.ride = true }); await page.waitForFunction(() => game.stick.isUsable && game.stick.slider.offsetWidth > 0 && game.layout.wasBike === game.layout.isBike, null, { timeout: 60000 }) }
+    const places = async () =>
+    {
+        await isFree()
+        await frames()
+        // A new pedal beats like a heart until it was used: where it is at rest
+        return run(() => document.querySelector('.ride-buttons .pedal').classList.remove('is-new') ?? document.getAnimations().forEach(animation => { animation.effect.getTiming().iterations === Infinity || animation.finish() }) ?? Object.fromEntries(Object.entries(game.layout.items).filter(([ , item ]) => item.offsetWidth > 0).map(([ name, item ]) => { const { left, top, width, height } = item.getBoundingClientRect(); return [ name, [ left, top, width, height ].map(Math.round) ] })))
+    }
+    const home = await places()
+    await kit.trail('redrock')
+    await isFree()
+    await frames()
+    await run(() => { game.layout.open() })
+    await page.waitForSelector('.layout .handle:not([hidden])')
+    assert.match(await page.textContent('.layout h2'), /Cars/)
+    for(const [ name, x, y ] of [ [ 'slider', 560, 210 ], [ 'brake', 240, 130 ], [ 'pedal', 380, 130 ] ])
+    {
+        const { x: left, y: top, width, height } = await page.locator(`.layout .handle.is-${name}`).boundingBox()
+        await page.mouse.move(left + width / 2, top + height / 2)
+        await page.mouse.down()
+        await page.mouse.move(x, y, { steps: 4 })
+        await page.mouse.up()
+    }
+    await page.click('.layout [data-do=done]')
+    const car = await places()
+    const leave = async () =>
+    {
+        await run(() => { game.world.trail.leave.open(); document.querySelector('[data-leave="headquarters"]').click() })
+        await page.waitForFunction(() => !game.worlds.current && !game.worlds.isMoving && !game.physicalVehicle.isTruck, null, { timeout: 60000 })
+    }
+    await leave()
+    assert.deepEqual(await places(), home, 'Everything at home where it was')
+    await kit.trail('safari')
+    const again = await places()
+    for(const name of [ 'slider', 'brake', 'pedal' ])
+        assert.ok(again[name].every((value, i) => Math.abs(value - car[name][i]) < 3), `${name} of the next car: ${JSON.stringify([ car, again ])}`)
+    await leave()
+    // As the last version left it
+    await run(() => { const { wide, tall } = game.layout.saved; localStorage.setItem('ride-layout', JSON.stringify({ wide, tall })) })
+    await page.reload()
+    await page.waitForFunction(() => window.game?.layout && game.warmup?.isReady, null, { timeout: 90000 })
+    const later = await run(() => ({ bike: game.layout.saved.bikeWide, car: Object.keys(game.layout.saved.wide).sort(), translate: Object.values(game.layout.items).map(item => item.style.translate).filter((value, i) => value && i < 3) }))
+    assert.deepEqual(later, { bike: {}, car: [ 'brake', 'pedal', 'slider' ], translate: [] })
+    kit.note = `${Object.keys(home).join(', ')} at home`
+    return kit
+}

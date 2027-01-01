@@ -18,7 +18,8 @@ const NAMES = { slider: 'Slider', boost: 'Nitro', brake: 'Brake', jump: 'Jump', 
 
 /**
  * Touch buttons where the visitor wants them. Kept as a part of the screen, once for each way of holding the phone,
- * so they stay in place on full screen. Without a change everything is where the style sheet puts it.
+ * so they stay in place on full screen. Without a change everything is where the style sheet puts it. The cars and the motorcycle have other
+ * buttons, so each has places of its own: what was moved in a drive changes nothing at the headquarters
  */
 export class Layout
 {
@@ -26,11 +27,11 @@ export class Layout
     {
         this.game = Game.getInstance()
         this.isOpen = false
-        this.saved = { wide: {}, tall: {} }
+        this.saved = { wide: {}, tall: {}, bikeWide: {}, bikeTall: {} }
         try
         {
             const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? {}
-            for(const way of [ 'wide', 'tall' ])
+            for(const way in this.saved)
                 for(const name in NAMES)
                 {
                     const { x, y, size } = saved[way]?.[name] ?? {}
@@ -52,6 +53,12 @@ export class Layout
         let left = 0
         this.game.ticker.events.on('tick', () =>
         {
+            // Out of the car, or into one
+            if(this.isBike !== this.wasBike)
+            {
+                this.wasBike = this.isBike
+                this.apply()
+            }
             // The time first: asking for the size of a button makes the browser lay out the page, for every image
             if((left -= this.game.ticker.delta) > 0 || !this.isSettled)
                 return
@@ -262,10 +269,12 @@ export class Layout
         }
     }
 
+    get isBike() { return !this.game.physicalVehicle?.isTruck }
+
     get places()
     {
         const { width, height } = this.game.viewport
-        return this.saved[width > height ? 'wide' : 'tall']
+        return this.saved[this.isBike ? width > height ? 'bikeWide' : 'bikeTall' : width > height ? 'wide' : 'tall'] ??= {}
     }
 
     // On the trail the accelerator has the place of the nitro
@@ -304,7 +313,10 @@ export class Layout
         if(!place || !element.offsetWidth)
             return
         element.style.scale = place.size
+        // Measured at rest: a new pedal beats, and a button that was just let go is still on its way
+        element.style.animation = element.style.transition = 'none'
         const box = this.getBox(name)
+        element.style.animation = element.style.transition = ''
         // Never out of reach, whatever the screen
         let x = clamp(place.x * width, box.width / 2 + 4, width - box.width / 2 - 4)
         const y = clamp(place.y * height, box.height / 2 + 4, height - box.height / 2 - 4)
@@ -368,7 +380,7 @@ export class Layout
         element.className = 'layout'
         element.innerHTML = /* html */`
             <div class="bar" role="dialog" aria-label="Move your buttons">
-                <h2>Move your buttons</h2>
+                <h2>Move your buttons · ${this.isBike ? 'Motorcycle' : 'Cars'}</h2>
                 <p></p>
                 <div class="tools sizes" role="group" aria-label="Size of all">${Object.entries(SIZES).map(([ name, text ]) => `<button data-size="${name}">${text}</button>`).join('')}</div>
                 <div class="tools"><button data-do="less" aria-label="Smaller">−</button><output></output><button data-do="more" aria-label="Larger">+</button><button data-do="reset">Reset</button><button data-do="done" class="is-main">Done</button></div>

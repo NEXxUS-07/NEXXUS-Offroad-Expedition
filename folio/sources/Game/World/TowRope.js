@@ -8,7 +8,6 @@ import { BYTES, Pull, SILENT } from './Recovery/Pull.js'
 import { RopeView } from './Recovery/RopeView.js'
 import { creakSound, hookSound, Motor, snapSound } from './Recovery/sounds.js'
 import { TowPanel } from './Recovery/TowPanel.js'
-import { Dummy } from './Recovery/Dummy.js'
 import { Convoy } from './Recovery/Convoy.js'
 
 const OVER = 0.6                // Metres a rope is lifted by a stone it lies on
@@ -110,7 +109,6 @@ export class TowRope
     {
         const { position } = this.game.player, { run } = this.kit.trail, list = []
         list.push(...this.getRiders())
-        this.dummy && list.push(this.dummy.end)
         if(!list.length && run?.state === 'running' && !run.isTogether && !this.rest)
             for(const bot of run.bots)
                 if(bot.rider.mesh.visible)
@@ -200,8 +198,6 @@ export class TowRope
 
     getEnd(id)
     {
-        if(this.dummy?.end.id === id)
-            return this.dummy.end
         const rider = this.party?.riders.get(id)
         if(rider)
             return rider.isTruck && !rider.isFlying ? this.getRider(rider) : null
@@ -544,7 +540,6 @@ export class TowRope
         this.asked && this.cancel()
         this.request && this.answer(false)
         this.convoy.answer(false)
-        this.dummy?.remove()
         this.panel.close()
         this.wired = STILL
         this.tellWires()
@@ -591,14 +586,6 @@ export class TowRope
             this.stray = performance.now() + 500
             this.party?.link.say({ e: 'tow', a: 'off', k: view.getUint16(0), to: id, r: 3 })
         }
-    }
-
-    // Somebody for training, when nobody else is there
-    practise(isOver = false)
-    {
-        this.dummy?.remove()
-        this.dummy = new Dummy(this, isOver)
-        this.tell(isOver ? 'Hook on to its sill and pull it over' : 'It is stuck. Hook on and pull it out')
     }
 
     /**
@@ -648,7 +635,6 @@ export class TowRope
             for(const item of own)
                 this.checkWay(item)
         }
-        this.dummy?.update()
         for(const wait of [ this.asked, this.request ])
         {
             if(!wait || (wait.left -= delta) > 0)

@@ -133,9 +133,9 @@ export class Party
         const element = this.element = document.createElement('div')
         element.className = 'party'
         element.innerHTML = /* html */`
-            <div class="sheet" role="dialog" aria-label="Riders online">
+            <div class="sheet nexxus-menu-43" role="dialog" aria-label="Riders online">
                 <button class="close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
-                <div class="tabs" role="tablist"><button data-tab="ride" role="tab">Ride</button><button data-tab="friends" role="tab">Friends<b></b></button><button data-tab="games" role="tab">Games</button></div>
+                <div class="tabs" role="tablist"><button data-tab="ride" role="tab">Ride</button><button data-tab="friends" role="tab">Friends<b></b></button></div>
                 <div class="out">
                     <p class="count"></p>
                     <form>
@@ -145,36 +145,19 @@ export class Party
                     <div class="more"><button class="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SCAN}</svg><span>Scan code</span></button><button class="private">Private room</button><form class="by-number"><input name="room" inputmode="numeric" pattern="[1-9][0-9]{4}" maxlength="5" placeholder="Friend's number" aria-label="Number of a friend's room"><button type="submit">Join</button></form></div>
                     <p class="error" role="alert"></p>
                     <ul class="list"></ul>
-                    <div class="games">
-                        <button class="every">See all games</button>
-                        <div class="play"><div><strong>Off-road</strong><span>Four maps, four cars</span></div><button data-game="trail">Drive</button></div>
-                        <div class="play"><div><strong>Endless Canyon</strong><span>Beat the list of your friends</span></div><button data-world-game="canyon">Ride</button></div>
-                        <div class="play"><div><strong>Motocross Championship</strong><span>Six tracks, five rivals, one cup</span></div><button data-game="moto">Race</button></div>
-                        <div class="play"><div><strong>Crown Chase</strong><span>Try it now against computer riders</span></div><button data-game="crown">Play</button></div>
-                        <div class="play"><div><strong>Midnight drag race</strong><span>One button, 360 metres</span></div><button data-game="drag">Race</button></div>
-                    </div>
                     <p class="note">Riders in your room see your name and where you are. The devices connect directly, so another rider's device can see your internet address.</p>
                 </div>
                 <div class="in">
                     <div class="room"><canvas class="qr" role="img" aria-label="QR code to join this room"></canvas><div><p class="kind"></p><p class="number"></p><div class="more"><button class="copy">Copy the link</button><button class="leave">Leave the room</button></div></div></div>
                     <p class="hint">Friends scan the code, or type the number.</p>
                     <ul class="list"></ul>
-                    <div class="games">
-                        <div class="play"><div><strong>Off-road</strong><span>Four maps, up to 8 drivers</span></div><button data-game="trail" class="is-main">Race</button></div>
-                        <div class="play"><div><strong>Motocross Championship</strong><span>Six tracks against each other and the rivals</span></div><button data-game="moto" class="is-main">Race</button></div>
-                        <div class="play"><div><strong>Crown Chase</strong><span>Keep the crown for 40 seconds while all hunt you</span></div><button data-game="crown" class="is-main">Play</button></div>
-                        <div class="play"><div><strong>Midnight drag race</strong><span>Start at green, change gear at the right moment</span></div><button data-game="drag" class="is-main">Race</button></div>
-                        <div class="play"><div><strong>Canyon race</strong><span>First around the fire canyon</span></div><button class="race">Race</button></div>
-                    </div>
                 </div>
             </div>
             <div class="emojis" aria-label="Send an emoji">${EMOJIS.map((emoji, i) => `<button data-emoji="${i}" aria-label="Send ${emoji}">${emoji}</button>`).join('')}</div>`
         this.game.domElement.append(element)
         const get = (selector) => element.querySelector(selector)
-        this.ui = { sheet: get('.sheet'), out: get('.out'), in: get('.in'), count: get('.count'), error: get('.error'), name: get('[name="name"]'), room: get('[name="room"]'), number: get('.number'), kind: get('.kind'), qr: get('.qr'), copy: get('.copy'), race: get('.race'), who: get('.out .list'), members: get('.in .list'), emojis: get('.emojis') }
+        this.ui = { sheet: get('.sheet'), out: get('.out'), in: get('.in'), count: get('.count'), error: get('.error'), name: get('[name="name"]'), room: get('[name="room"]'), number: get('.number'), kind: get('.kind'), qr: get('.qr'), copy: get('.copy'), who: get('.out .list'), members: get('.in .list'), emojis: get('.emojis') }
         this.ui.name.value = this.name || getName()
-        for(const button of element.querySelectorAll('[data-world-game]'))
-            button.addEventListener('click', () => { button.blur(); this.hide(); this.game.worlds.enter(button.dataset.worldGame) })
         // Taps stay on the panel
         for(const type of [ 'pointerdown', 'touchstart', 'wheel' ])
             element.addEventListener(type, (event) => { event.stopPropagation() }, { passive: true })
@@ -190,10 +173,6 @@ export class Party
         get('.private').addEventListener('click', () => { this.join({ isPrivate: true }) })
         get('.leave').addEventListener('click', () => { this.leave() })
         this.ui.copy.addEventListener('click', () => { this.share() })
-        get('.every').addEventListener('click', async () => { this.hide(); (await import('../GamesPanel.js')).GamesPanel.show() })
-        for(const button of element.querySelectorAll('[data-game]'))
-            button.addEventListener('click', () => { this.play(button.dataset.game) })
-        this.ui.race.addEventListener('click', () => { this.callRace() })
         this.ui.emojis.addEventListener('click', (event) =>
         {
             const button = event.target.closest('button')
@@ -408,7 +387,6 @@ export class Party
         ui.number.textContent = room
         ui.kind.textContent = isPrivate === '1' ? 'Private room' : 'Room'
         this.refreshList()
-        ui.race.disabled = !!this.race || !link.peers.size
         // New riders on the island
         for(const peer of link.peers.values())
             this.addRider(peer)

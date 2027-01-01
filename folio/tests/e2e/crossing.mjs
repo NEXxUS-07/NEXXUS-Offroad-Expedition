@@ -358,7 +358,7 @@ export const together = async () =>
         const look = (page) => page.evaluate(() =>
         {
             const { player: { position: { x, y, z } }, worlds, overlay, terrain, world: { trail } } = game, friend = [ ...game.party.riders.values() ][0]
-            return { x, y, z, ground: terrain.getHeight(x, z), land: worlds.current?.item.name, isDark: overlay.mesh.visible, darks: window.darks, run: trail.run && [ trail.run.map, trail.run.state, trail.run.isTogether ], card: document.querySelector('.js-world-card').classList.contains('is-visible'), friend: friend && { isKnown: friend.isKnown, isTruck: friend.isTruck, gap: Math.hypot(friend.position.x - x, friend.position.z - z) } }
+            return { end: window.end, speed: game.physicalVehicle.xzSpeed, brake: game.player.braking, x, y, z, ground: terrain.getHeight(x, z), land: worlds.current?.item.name, isDark: overlay.mesh.visible, darks: window.darks, run: trail.run && [ trail.run.map, trail.run.state, trail.run.isTogether ], card: document.querySelector('.js-world-card').classList.contains('is-visible'), friend: friend && { isKnown: friend.isKnown, isTruck: friend.isTruck, gap: Math.hypot(friend.position.x - x, friend.position.z - z) } }
         })
         // Along the middle, slower than 40 km/h, as far as "window.end"
         const go = (page, z, end) => page.evaluate(([ z, end ]) =>

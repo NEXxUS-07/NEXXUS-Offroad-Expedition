@@ -139,7 +139,6 @@ export class TowPanel
             unmark: () => { convoy.unmark() },
             allow: () => { tow.setAllowed(value) },
             block: () => { tow.block(value) },
-            train: () => { tow.practise(value === 'over'); this.open('tow') },
             invite: () => { this.close(); document.querySelector('.js-party-trigger')?.click() }
         }
         acts[name]?.()
@@ -243,8 +242,6 @@ export class TowPanel
     {
         const { tow, tab } = this, { convoy, kit: { trail } } = tow, other = this.getChosen()
         const button = (act, value, text, more = '') => `<button data-do="${act}" data-value="${clean(value)}" ${more}>${text}</button>`
-        // An empty car to practise with stands only in Japan
-        const training = trail.run?.map === 'japan' ? `<div class="switch">${button('train', 'stuck', 'Stuck in mud')}${button('train', 'over', 'On its side')}</div>` : ''
         if(tab === 'talk')
             return `<div class="grid">${PHRASES.map((text, i) => button('say', i, text)).join('')}</div>${tow.party ? '' : '<p>Nobody hears it yet. Ride together first.</p>'}`
         if(tab === 'mark')
@@ -256,8 +253,7 @@ export class TowPanel
             const members = convoy.getMembers()
             return `${members.length ? members.map(({ id, name, away, state, carName, rider }) => `<div class="row"><i style="background:${rider.tint}"></i><b>${clean(name)}</b><small>${carName} · ${away < 1000 ? `${Math.round(away / 5) * 5} m` : `${(away / 1000).toFixed(1)} km`} · ${state}</small>${button('block', id, BLOCK, `title="Block: no ropes, no voice" aria-label="Block ${clean(name)}"`)}</div>`).join('') : '<p>Nobody else is in a car here.</p>'}${button('invite', '', 'Invite with a code', 'class="wide"')}
                 <p>Who may ask for a rope</p><div class="switch">${Object.entries(ALLOWED).map(([ name, title ]) => button('allow', name, title, `class="${tow.allowed === name ? 'is-on' : ''}"`)).join('')}</div>
-                ${training && `<p>Training car</p>${training}`}
-                <ul>${Object.entries(DEEDS).map(([ name, { title } ]) => `<li>${title}<b>${convoy.deeds[name]}</b></li>`).join('')}</ul>`
+                <ul>${Object.entries(DEEDS).filter(([ name ]) => name !== 'trained' || convoy.deeds[name]).map(([ name, { title } ]) => `<li>${title}<b>${convoy.deeds[name]}</b></li>`).join('')}</ul>`
         }
         // Tow
         if(tow.asked)
@@ -267,7 +263,7 @@ export class TowPanel
         if(other)
             this.chosen ??= other.id
         if(!other)
-            return `<p class="is-none">No nearby vehicles</p>${training}`
+            return `<p class="is-none">No nearby vehicles</p>`
         const problem = (mine, theirs) => tow.getProblem({ who: tow.me, hook: mine }, { who: other.id, hook: theirs }, this.type)
         const car = (act, chosen, test) => `<div class="hooks" role="group" aria-label="${act === 'mine' ? 'My hook' : 'Their hook'}" style="background-image:url(ui/cars/${act === 'mine' ? tow.car : other.car}.webp)">${HOOKS.map(({ name }, i) => button(act, i, '', `style="${this.getSpot(act === 'mine' ? tow.car : other.car, i)}" class="${chosen === i ? 'is-on ' : ''}${test(i) ? 'is-bad' : ''}" title="${name}" aria-label="${name}"`)).join('')}<small>${act === 'mine' ? 'Mine' : 'Theirs'}: ${HOOKS[chosen].name}</small></div>`
         const wrong = problem(this.mine, this.theirs)
@@ -343,6 +339,12 @@ export class TowPanel
     {
         const { tow, ui: { lines } } = this, { own } = tow
         const key = own.map(item => item.key).join()
+        // Below whatever the game says at the top: a hint, the task, a message
+        if(own.length)
+        {
+            const under = [ ...document.querySelectorAll('.trail .quest:not([hidden]), .crew .log:not([hidden])') ].reduce((low, item) => { const { bottom, width } = item.getBoundingClientRect(); return width && bottom < innerHeight * 0.5 ? Math.max(low, bottom) : low }, 0)
+            this.under !== under && lines.style.setProperty('--under', `${this.under = under}px`)
+        }
         if(key !== this.linesKey)
         {
             this.linesKey = key
@@ -384,11 +386,6 @@ export class TowPanel
             const { phrase } = other.rider, isSaid = phrase && phrase.until > now && other.away < FAR
             if(isSaid || other.away < 24 && !isRoped)
                 list.push({ id: other.id, x: other.position.x, y: other.position.y + 1.5, z: other.position.z, text: isSaid ? phrase.text : `${CARS[other.car].title} · ${Math.round(other.away)} m · ${tow.getState(other)}`, kind: isSaid ? 'is-phrase' : tow.getState(other) === 'Ready' ? '' : 'is-need' })
-        }
-        if(tow.dummy)
-        {
-            const { end } = tow.dummy
-            list.push({ id: end.id, x: end.position.x, y: end.position.y + 1.9, z: end.position.z, text: `Training car · ${Math.round(end.position.distanceTo(game.player.position))} m`, kind: '' })
         }
         for(const [ id, mark ] of convoy.marks)
         {

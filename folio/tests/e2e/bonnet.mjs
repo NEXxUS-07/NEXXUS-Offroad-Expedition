@@ -424,6 +424,11 @@ export const quick = async (isPhone, ...cars) =>
             button('bonnet').click()
             test.go(0.2)
             mend()
+            // The files come in their own time. Pictures meanwhile only take it from them
+            const from = performance.now()
+            while(!hood.isOn && performance.now() - from < 60000)
+                await new Promise(resolve => setTimeout(resolve, 20))
+            out.took = Math.round(performance.now() - from)
             out.came = await soon(() => hood.isOn && hood.bay.bonnet.isOpen)
             hood.shut()
             out.shut = await soon(() => hood.isShut)

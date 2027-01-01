@@ -46,7 +46,7 @@ import { lock } from './lock.mjs'
 import { touch } from './touch.mjs'
 import { roadFeel, env, visitors } from './env.mjs'
 import { cabins as brokenCabins, missing, ride as brokenRide, saves as brokenSaves } from './faults.mjs'
-import { panels, turning } from './handset.mjs'
+import { moved, panels, turning } from './handset.mjs'
 import { fit, thumbs } from './fit.mjs'
 import { reverse } from './reverse.mjs'
 import { wildlife } from './wildlife.mjs'
@@ -423,10 +423,10 @@ const rescueMenu = async (isPhone) =>
             game.world.trail.run.map = own
             return { ...out, box: [ width, height ].map(Math.round), isIn: left >= 0 && right <= innerWidth && bottom <= innerHeight, cars: rope.others.length }
         }, map)
-        assert.deepEqual([ seen.team.train, seen.tow.train ], map === 'japan' ? [ 2, 2 ] : [ 0, 0 ], map)
+        assert.deepEqual([ seen.team.train, seen.tow.train ], [ 0, 0 ], map)
         assert.ok(seen.isIn && seen.cars === 0, JSON.stringify(seen))
         assert.match(seen.tow.text, /No nearby vehicles/, map)
-        assert.doesNotMatch(seen.tow.text, map === 'japan' ? /No car within/ : /Stuck in mud|On its side|empty car/, map)
+        assert.doesNotMatch(seen.tow.text, /No car within|Stuck in mud|On its side|empty car|Training/, map)
     }
     assert.deepEqual(problems, [])
     return kit
@@ -1227,7 +1227,7 @@ export const SECTIONS = {
     lock, winch, recovery, 'convoy panel': convoyPanel, 'convoy lobby': lobby, 'assist laptop': () => assist(false), 'assist phone': () => assist(true, 'ridge'), 'rollover again': rolledAgain, 'road feel': roadFeel, 'menus pad': padMenus, 'menus quick laptop': () => quickMenus(false), 'menus quick phone': () => quickMenus(true), worker, dashboard, memory,
     ...Object.fromEntries(CARS.flatMap(car => [ [ `screen laptop ${car}`, () => screenLaptop(car) ], [ `screen phone ${car}`, () => screenPhone(car) ] ])),
     ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock' ].map(map => [ `env ${map}`, () => env(map) ])), 'env visitors': visitors,
-    'faults ride': brokenRide, 'faults saves': brokenSaves, 'faults files': brokenCabins, 'faults missing': missing, 'panels own': panels, ...Object.fromEntries(CARS.map((car, i) => [ `turning ${car}`, () => turning(car, MAPS[i], i % 2 === 1) ])),
+    'faults ride': brokenRide, 'faults saves': brokenSaves, 'faults files': brokenCabins, 'faults missing': missing, 'panels own': panels, 'panels moved': moved, ...Object.fromEntries(CARS.map((car, i) => [ `turning ${car}`, () => turning(car, MAPS[i], i % 2 === 1) ])),
     ...Object.fromEntries(MAPS.flatMap(map => [ [ `ways ${map}`, () => waysPlaces(map) ], [ `points ${map}`, () => points(map) ] ])), 'ways split': split, 'ways voices': voices,
     ...Object.fromEntries(LANDS.map(map => [ `wildlife ${map}`, () => wildlife(map) ])),
     'contacts normals': normals,

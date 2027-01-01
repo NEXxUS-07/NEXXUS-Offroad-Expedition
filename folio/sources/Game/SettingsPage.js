@@ -20,7 +20,7 @@ export class SettingsPage
         this.rows = [ ...this.element.querySelectorAll('tr[data-group]') ]
         this.group = 'graphics'
         this.setBars()
-        this.game.menu.events.on('open', () => { for(const name of [ 'is-settings', 'nexxus-menu-43' ]) this.root.classList.toggle(name, this.game.menu.current === this.item) })
+        this.game.menu.events.on('open', () => { this.root.classList.toggle('is-settings', this.game.menu.current === this.item) })
         this.item.events.on('open', () => { this.before = this.take(); this.keep(); this.find(''); this.tell() })
         this.item.events.on('close', () => { this.forget() })
         // Left by the driver: what was chosen stays, as always. Only a page that dies brings back the old

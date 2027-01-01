@@ -144,7 +144,7 @@ crew-glass()
     .lines
         position absolute
         left 50%
-        top calc(166px + env(safe-area-inset-top))
+        top unquote('max(calc(166px + env(safe-area-inset-top)), calc(var(--under, 0px) + 10px))')
         transform translateX(-50%)
         display flex
         gap 8px
@@ -392,7 +392,7 @@ crew-glass()
 
         .lines
             // Not over the cars and their rope
-            top calc(58px + env(safe-area-inset-top))
+            top unquote('max(calc(58px + env(safe-area-inset-top)), calc(var(--under, 0px) + 6px))')
 
             @media (orientation: portrait)
                 top calc(262px + env(safe-area-inset-top))
