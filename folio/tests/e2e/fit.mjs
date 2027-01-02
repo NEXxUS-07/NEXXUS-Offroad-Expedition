@@ -95,7 +95,7 @@ export const fit = async (kind, map, car) =>
                 all.push(`${state} ${width} × ${height}: ${bad}`)
         }
     }
-    assert.deepEqual(all, [])
+    assert.deepEqual(all, [], all.join(' | '))
     assert.deepEqual(problems, [])
     kit.note = `${Object.keys(states).length} states on ${SCREENS[kind].length} screens`
     return kit

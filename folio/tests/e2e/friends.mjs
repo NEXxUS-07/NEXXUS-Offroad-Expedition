@@ -662,8 +662,9 @@ export const shown = async ({ isSlow = false, map = 'redrock', most = [ 0.6, 1.6
             continue
         const a = real[j], b = real[j + 1], k = (place[0] - a[0]) / Math.max(1, b[0] - a[0])
         offs.push(away(place, a.map((value, n) => value + (b[n] - value) * k)))
-        if(i && place[0] - looked[i - 1][0] > 8)
-            leap = Math.max(leap, away(place, looked[i - 1]) / (place[0] - looked[i - 1][0]) * 1000)
+        // What is read here was worked out with the image before: its way belongs to that time. A quick image after a slow one is no leap
+        if(i > 1 && place[0] - looked[i - 1][0] > 8)
+            leap = Math.max(leap, away(place, looked[i - 1]) / Math.max(place[0] - looked[i - 1][0], looked[i - 1][0] - looked[i - 2][0]) * 1000)
     }
     real.forEach((place, i) => { way += i ? away(place, real[i - 1]) : 0 })
     offs.sort((a, b) => a - b)

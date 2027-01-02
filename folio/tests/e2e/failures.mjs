@@ -28,7 +28,7 @@ export const getError = (error) =>
 // The place in the tests, for the terminal
 export const getPlace = (error) => /tests\/e2e\/((?!run\.mjs|kit\.mjs)[\w-]+\.mjs:\d+)/.exec(error?.stack ?? '')?.[1] ?? ''
 
-export const getShort = (error) => `${getPlace(error)}  ${String(error?.message ?? error).split('\n').filter(line => line.trim()).slice(0, 3).join(' | ').slice(0, 300)}`.trim()
+export const getShort = (error) => `${getPlace(error)}  ${String(error?.message ?? error).split('\n').filter(line => line.trim()).slice(0, 30).join(' | ').slice(0, 2500)}`.trim()
 
 export const save = (section, what) =>
 {

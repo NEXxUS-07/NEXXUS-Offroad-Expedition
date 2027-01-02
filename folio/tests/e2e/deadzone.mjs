@@ -285,10 +285,17 @@ export const assist = async (car, network = {}, isCanyon = false) =>
             await stop(B)
             // The drum winds 0.06 metres in a second under such a load, see getDrumSpeed(): up to seven metres of cable take two minutes
             let isUp = false, rounds = 0, a, b
+            const pulls = []
             while(!isUp && rounds < 3)
             {
                 rounds++
                 await hook(friend)
+                // It slid down at the first pull: as on a real recovery its other winch holds it back from now on
+                if(rounds > 1)
+                {
+                    await A.evaluate(() => { const { trail } = game.world; const { x, z } = trail.getPlace(trail.metres + 11, - 1); trail.winch.isOn || trail.pull({ x, y: game.terrain.getHeight(x, z), z, isGround: true }, true) })
+                    await A.waitForFunction(() => game.world.trail.winch.isOn && game.world.trail.winch.out === 1, null, { timeout: 15000, polling: 100 })
+                }
                 await reel(true)
                 await go(B, 1.4, 0.6)
                 // A light car is drawn towards a heavy one: once it has slid down to the gully it lets go, backs up on its own wheels and pulls again
@@ -297,17 +304,18 @@ export const assist = async (car, network = {}, isCanyon = false) =>
                 const isOver = await Promise.race([ until(B, () => game.world.trail.metres > 3625.5, null, 150000), slid ])
                 ;[ a, b ] = await Promise.all(both.map(look))
                 isUp = isOver === true
+                pulls.push([ b.metres, a.metres ])
                 await reel(false)
                 await stop(B)
                 if(isUp || a.metres > 3630.5)
                     break
-                await A.evaluate(() => rope.release())
+                await A.evaluate(() => { rope.release(); game.world.trail.release(true) })
                 await Promise.all(both.map(page => page.waitForFunction(() => !rope.own.length)))
                 await A.evaluate(() => { const { trail } = game.world; trail.kit.park(false); trail.setGear('R'); window.drive = { go: 0.8, steer: 0, brake: 0 } })
                 await A.waitForFunction(() => game.world.trail.metres > 3635, null, { timeout: 30000, polling: 100 })
                 await A.evaluate(() => { const { trail } = game.world; window.drive = { go: 0, steer: 0, brake: 1 }; trail.setGear('L-'); trail.kit.park(true) })
             }
-            assert.ok(isUp && a.up > 0.7 && b.up > 0.7 && b.damage < 0.3, `${car} pulls ${other}: ${JSON.stringify([ alone, a, b ])}`)
+            assert.ok(isUp && a.up > 0.7 && b.up > 0.7 && b.damage < 0.3, `${car} pulls ${other}: ${JSON.stringify([ pulls, alone, a, b ])}`)
             notes.push(`${other} from ${alone.metres.toFixed(0)}${rounds > 1 ? ` in ${rounds} pulls` : ''}`)
             await A.evaluate(() => rope.release())
             await Promise.all(both.map(page => page.waitForFunction(() => !rope.own.length)))

@@ -99,7 +99,7 @@ test('A failure is kept whole', async () =>
     const other = JSON.parse(fs.readFileSync(path.join(folder, 'circle.json'), 'utf8'))
     assert.equal(other.seconds, 4)
     assert.match(other.error, /Circular/)
-    assert.ok(getShort(new Error('x'.repeat(5000))).length <= 420)
+    assert.ok(getShort(new Error('x'.repeat(5000))).length <= 2620)
     assert.ok(isSaved('circle'))
     forget('circle')
     assert.ok(!isSaved('circle'))

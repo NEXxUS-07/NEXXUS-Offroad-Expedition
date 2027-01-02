@@ -164,7 +164,7 @@ export const viaduct = async (car) =>
         const { x, z } = game.player.position
         return { ...look(), left: Math.hypot(last[0] - x, last[1] - z), stage: trail.run?.stage }
     })
-    assert.ok(on.left < 8 && on.run?.map === 'deadzone' && !on.darks, `Gate Seven is not reached: ${tell(on)}`)
+    assert.ok(on.left < 8 && on.run?.map === 'deadzone' && !on.darks, `Gate Seven is not reached: ${tell({ sent: on.sent, left: on.left, ...on })}`)
     await settle(kit, 'home')
     const then = await kit.run(() => look()), back = await drive(kit, 'home')
     check(back, 'home', then)

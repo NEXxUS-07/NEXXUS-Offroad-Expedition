@@ -98,7 +98,7 @@ export const garage = async (isPhone) =>
 
     // In the seat and out, the head within its limits
     await press('seat')
-    await page.waitForFunction(() => game.world.trail.kit.cabin.boarding.share === 1 && game.world.trail.kit.cabin.isShown, null, { timeout: 40000 })
+    await page.waitForFunction(() => game.world.trail.kit.cabin.boarding.share === 1 && game.world.trail.kit.cabin.isShown, null, { timeout: 40000 }).catch(async (error) => { throw new Error(`Not in the seat: ${JSON.stringify(await run(() => { const { cabin } = game.world.trail.kit; return { share: cabin.boarding.share, isShown: cabin.isShown, hasItem: !!cabin.item, phase: game.inspection.phase, seat: game.inspection.seat, view: game.view.chase.carView } }))}. ${error.message}`) })
     await run(() => { game.view.chase.look.yaw = 3; game.view.chase.look.pitch = 2 })
     // The next images put the head back, however long those take
     await run(() => new Promise(resolve => { let left = 3; const tick = () => { --left || (game.ticker.events.off('tick', tick), resolve()) }; game.ticker.events.on('tick', tick) }))

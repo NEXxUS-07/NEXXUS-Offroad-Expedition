@@ -15,9 +15,11 @@ export const restore = async (isPhone) =>
     assert.ok(first.isOn && first.stage === 0 && first.ratio < first.full && first.detail.light === 2, `It starts with Low: ${JSON.stringify(first)}`)
     // Images without drawing are quick here: the order counts, the speed doesn't
     await page.waitForFunction(() => !game.start.isOn, null, { timeout: 40000 })
-    const last = await run(look), log = await run(() => ({ log: game.start.log, seen: game.start.state.seen }))
+    const last = await run(look), log = await run(() => ({ log: game.start.log, seen: game.start.state.seen, slow: game.start.state.slow }))
     assert.ok(Math.abs(last.ratio - last.full) < 0.01 && Math.abs(last.ratio / await run(() => devicePixelRatio) - 0.75) < 0.02, `The chosen sharpness: ${JSON.stringify(last)}`)
-    assert.ok(last.shadows === await run(() => game.quality.settings.shadows) && log.seen > 3 && log.log.length >= (log.log[0][1] === 5 ? 1 : 5), JSON.stringify([ last, log ]))
+    // One after the other. Only after ten slow seconds all that is left comes at once, see data/start.js
+    const isInOrder = log.log.length > 0 && log.log.every(([ , stage ], i) => stage === i + 1 || stage === 5 && i === log.log.length - 1 && log.slow >= 10)
+    assert.ok(last.shadows === await run(() => game.quality.settings.shadows) && log.seen > 3 && isInOrder && log.log.at(- 1)[1] === 5, JSON.stringify([ log, last ]))
     assert.equal(await run(() => { const { choice, preset, sharp } = JSON.parse(localStorage.getItem('ride-graphics')); return [ choice, preset, sharp ].join() }), [ isPhone ? 0 : 1, isPhone ? 'balanced' : 'high', 0.75 ].join(), 'The choice is as it was')
     kit.note = `${first.ratio.toFixed(2)} > ${last.ratio.toFixed(2)}, shadows ${first.shadows} > ${last.shadows}, steps ${log.log.map(([ , stage ]) => stage).join(' ')}`
     return kit
