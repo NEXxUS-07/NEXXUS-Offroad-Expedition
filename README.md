@@ -6,7 +6,7 @@
 
 </div>
 
-# NEXXUS Offroad Expedition
+<h1><img src="docs/readme/title.svg" alt="NEXXUS Offroad Expedition" width="560"></h1>
 
 Kaushik DB's portfolio started as a web page. Then it became a museum you could ride a dirt bike through. Today you can bring friends, pick a 4x4 and drive **over 50 km of trails** in your browser. The portfolio is still on the island.
 
