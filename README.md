@@ -69,7 +69,7 @@ Open the bonnet, sit inside or look below. Each truck has its own springs, balan
 
 ## Stuck? Use the winch
 
-![Hook up, take up the slack, then pull slowly](docs/readme/winch.svg)
+![An S70 Expedition hooks its cable up on Red Rock and winches itself up the trail, with the cable length and load](docs/readme/winch.webp)
 
 There is a winch at each end, and both can hold at once. The cable hooks on to trees, rocks, posts and the ground. Two repair kits and two spare fuel cans come along on every drive, and a truck on its roof can be winched back on to its wheels.
 
@@ -121,7 +121,9 @@ There is more to find on the way: motocross, an endless canyon, a train heist, a
 
 ## Engine and car physics
 
-![Power flows from the engine to the tyres, the torque curve, and a tyre that climbs over a stone](docs/readme/physics.svg)
+![A Ridge Crawler drives out of a river and up the rocks on Safari, with its engine speed, torque, gear and the load on each tyre](docs/readme/physics.webp)
+
+*Filmed in the game on Safari. The numbers are what the physics worked out during this drive.*
 
 Nothing sets the speed of a truck. It moves only by the forces at its four tyres, so wheelspin, a stall on a steep step or rolling back all come out of the same sums.
 
