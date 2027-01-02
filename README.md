@@ -1,122 +1,220 @@
 <div align="center">
 
+[![NEXXUS Offroad Expedition 4.5. Play in your browser](docs/readme/hero.svg)](https://nexxus-expedition.vercel.app/)
+
+**[PLAY NOW](https://nexxus-expedition.vercel.app/) · [ISLAND FILM](docs/preview.mp4) · [PORTFOLIO](https://nexxus-expedition.vercel.app/reading.html) · [ENGINE NOTES](NEXX_CORE_ENGINE.md)**
+
+</div>
+
 # NEXXUS Offroad Expedition
 
-**A portfolio that grew into a multiplayer off-road game, right in the browser.**
+Kaushik DB's portfolio started as a web page. Then it became a museum you could ride a dirt bike through. Today you can bring friends, pick a 4x4 and drive **over 50 km of trails** in your browser. The portfolio is still on the island.
 
-[![One film of everything: the island, three off-road maps, the games and the portfolio](docs/preview.webp)](https://nexxus-expedition.vercel.app)
+![A 4x4 drives along the story, from the first web page to Dead Zone](docs/story.svg)
 
-[Watch it in HD](docs/preview.mp4)
+## 4.5 / Dead Zone
 
-### [▶ Ride it live: nexxus-expedition.vercel.app](https://nexxus-expedition.vercel.app)
+[![Dead Zone at night, a wet cliff road lit by orange lamps](docs/readme/dead-zone.webp)](https://nexxus-expedition.vercel.app/)
 
-[Quick read](https://nexxus-expedition.vercel.app/reading.html) · [Resume](https://nexxus-expedition.vercel.app/assets/Kaushik-DB.pdf) · [LinkedIn](https://linkedin.com/in/kaushikdb) · [Email](mailto:kaushikdb2004@gmail.com)
+Cross the bridge from Japan after dark. On the other side, **The Last Bus** takes you through six stages of flooded roads, stream crossings and towing missions. The story has two endings.
 
-</div>
+On the 17 km Extreme run, the line you take matters as much as your speed. Before winching up a ledge, look along the cable. An anchor to one side can pull your truck into the bank.
 
-## The story
+**Also new in 4.5**
 
-<div align="center">
+- **Water that pushes back.** Streams rise in a storm, the current pulls at the truck, and deep water can float it. Depth posts show what you are driving into, and there are higher ways around.
+- **Friends where they really are.** Scanning a room code joins at once, and friends stay smooth on a slow connection.
+- **Steadier on every map.** The game adjusts its sharpness to your phone and gives memory back after each trail.
 
-![A 4x4 drives along the story: web page, 3D museum, dirt bike, friends, 4x4s with three maps, Red Rock](docs/story.svg)
+<details>
+<summary><b>What came before, 4.0 to 4.4</b></summary>
 
-</div>
-
-It started on 19 December 2026 as a **normal portfolio page**. Three days later it was a 3D museum, and the next day a **dirt bike** could ride through it all: an island built on Bruno Simon's open source folio-2025, with the projects, career and certificates as places on the way.
-
-Then **friends** could join by scanning a code, and riding alone turned into races, chases and voice chat. The first mountain, NEXX Peak, was made for the bike. Four **4x4s** followed, with real gears, soft tyres, winches and tow ropes, and every new map got longer: the Amazon, the Safari, Red Rock.
-
-Eight days and more than 100 updates after the first page, the portfolio had become **NEXXUS Offroad Expedition**. The portfolio is still inside: ride up to it.
-
-## What's inside
-
-| | |
+| Version | What it brought |
 | --- | --- |
-| 🏔️ **Four trails** | NEXX Peak 2 km · Amazon 3.29 km · Safari 7 km · Red Rock 9 km |
-| 🚙 **Four 4x4s** | Tyre pressure, low range, diff lock, damage by part, fuel, two winches |
-| 🤝 **Up to 8 friends** | Rooms, voice, invites, tow ropes, rejoin after a lost connection |
-| 🔥 **Extreme Expedition** | The whole trail in one attempt, no tow truck |
-| 🏍️ **The island** | Motocross, canyon, train heist, story mode, stunts, plane, drone |
-| 💼 **The portfolio** | Projects as small worlds, career road, 60-second tour, Visitor Wall |
-
-<details>
-<summary><b>Everything in detail</b></summary>
-
-- **Off-road:** drive one of four cars with real grip, tyre pressure, low gear, diff lock, fuel, damage and a winch. Four maps, four stages each, every stage steeper and muddier than the one before. Camps give half a tank, and damage counts by part: a bent steering pulls to its side, a worn wheel rocks and slides, a hit engine loses power.
-  - **Extreme Expedition** on NEXX Peak, the Amazon and Red Rock: the whole trail in one attempt, gates in order, no tow truck. Winch and friends are allowed, and there is a practice without a limit.
-  - **Three ways to drive:** a race against rivals and the clock, an expedition without either, and a technical trail with points for clean driving.
-  - **Physics:** each wheel has its own load, grip, slip and ruts. The differentials lock in steps, soft tyres flatten and can puncture, and the ruts stay for everyone behind. Every car has its own springs, sway bars, balance and centre of gravity: the crawler folds over a stone, the tall wagon leans, the light one lifts a wheel. Axles tilt with their wheels, hits dent the metal where they land, and a repair beats it out. The road itself is a bed of stones, roots and ripples, and each tyre climbs over the very ones you see.
-  - **Like a real car:** choose solo or together, the map and the car, then a drone flies over the trail to your car and the engine starts. Handbrake, horn, fog lights and high beam, night drives, live radio from free stations (the red dot is the next one), a view over the bonnet, and a camera that turns all the way around.
-  - **Sights and sounds:** scanned rocks, trunks and bark, exhaust puffs in the rhythm of the engine, flames on the overrun, spray, dust and clods for each kind of ground, and recordings of gravel, mud, water, springs, planks and tyre valves. Trees and animals are modelled in Blender, and each map has its own birds, insects and calls by day and by night.
-  - **Ropes:** a winch at each end hooks on to trees, rocks and the ground, both at once if needed, and a post at the first start teaches it. Two spare fuel cans are offered when the tank is nearly empty.
-  - **Rescue friends:** ask another player for a tow rope, a kinetic strap or the winch (`O`). They have 15 seconds to accept. A new rope hangs slack until one of you pulls, and the drum winds slower the harder it pulls. Both cars stay on their own wheels, the rope only pulls, tears when it is too much, and turns a car on its side back on its wheels. The same panel has 18 short phrases, fuel cans and repair kits to give away, marks on the trail, who may ask for a rope, and a training car.
-  - **Punctures:** two repair kits for each drive (`K`). The driver opens the door, gets out, plugs the tyre and climbs back in.
-  - **Reasons to go on:** chains for clean driving, 40 gold wheels on each map, small goals and ranks. Nothing is lost by taking a break.
-  - **Garage:** swipe between Ridge Crawler (crawler gear, long springs), S70 Expedition (tank, air pump, winch), Trail Runner (light and quick) and S79 Overland (strong lockers). Each one is tuned differently and wears differently.
-  - **NEXX Peak (2 km):** mud, rock steps and ice, with snowballs, rockfalls and burning trees, up to a bike station with a summit book.
-  - **Amazon (3.29 km):** a jungle all around the island, on the same map: swamps, rivers and ruins between falling trunks, an anaconda, jaguars, monkeys, macaws and river dolphins.
-  - **Safari (7 km):** the hardest one, a ring of African savanna and desert around the jungle, on the same map. 20 kinds of animals live there, from elephants to meerkats, and there are stampedes, a charging rhino, elephants that roll a car that comes too close and sandstorms. Eight missions on the way: the gate of the reserve, a flat tyre, a photo of the elephants, a missing patrol, a convoy through the sand, a collapsing mine, a crystal cave and medicine for the elders. It ends at old caves with drawings of the visitors, a fire and a piece of meat.
-  - **Red Rock (9 km):** the last and longest one, sandstone along the coast: fins, ledges, a crossed-up alley, arches, a basin with a pool and a road along the rim. Seven missions follow June's old trail log to a short film at the end, and three dares (two bowls and a dome) can only be climbed on one side.
-- **Play together:** up to 8 riders in a room, with live voice chat, invites, a friends list and a scanner for the room code of a friend. An invite arrives within seconds and names the map, so a friend goes straight to the car. Friends show on the map as helmets: join their drive, or go along in the ghost view. Off-road, motocross, drag race, Crown Chase, canyon race or free ride.
-  The room says who came, who disconnected and who is back. After a lost connection or a reload, `Rejoin` puts you back in the same room, map and place.
-  Cars are solid to each other, wear the paint their driver chose, and are drawn where they are now, not where the last message saw them.
-- **All games in one panel:** the orange controller at the top right. Pick *With friends* or *Solo* and tap a picture. With friends a room opens first, with its number, a code to scan, a link and your friends list, and everybody starts together.
-- **More games:** Motocross Championship, Endless Canyon, train heist, story mode with a boss, daily challenge and missions.
-- **Map in 3D:** turn and tilt the whole world, see where you are, your trail, your friends and a picture of the place. One tap makes it flat again.
-- **Portfolio:** career road, projects as small playable worlds, skills, certificates, a 60-second tour and a Visitor Wall to sign.
-- **The ride:** bike upgrades, stunts, a garage, a plane, a drone, photo mode, a city below the sea, and weather.
+| **4.4** | New paint, lamps and details on all four trucks, and a parking brake on a double tap of Space |
+| **4.3** | New menus, a full-screen world map, searchable settings |
+| **4.2** | Weather that moves through, real rollovers, Driving Academy, Trail Assist |
+| **4.1** | Driving in real time, a six-speed gearbox, Japan in its final look |
+| **4.0** | Japan and *The Last Signal* |
 
 </details>
 
+## Choose a trail
+
+| Trail | Distance | Stages | What to watch for |
+| --- | ---: | --- | --- |
+| **NEXX Peak** | 2 km | Valley, Forest, Cliffs, Snow line | Ice and falling rocks on the climb |
+| **Amazon** | 3.29 km | River bank, Deep jungle, Waterfall, Lost temple | Riverbanks, fallen trees and steep winch pulls |
+| **Safari** | 7 km | Grass plains, Water holes, Sand sea, Old caves | Loose sand, poor visibility and stampedes |
+| **Red Rock** | 9 km | Ember Fins, Axle Alley, Arch Basin, Rim Return | Sandstone steps and narrow ridges under the arches |
+| **Japan** | 12 km | Mill Village, Bamboo Hollow, Lantern Falls, Old Railway, Cedar Washout, Cloud Observatory | Forks, blocked roads and the story of *The Last Signal* |
+| **Dead Zone** | 17 km | Gate Seven, Blackwater Wood, The Suspended Line, Drowned District, Reactor Canyon, Platform 17 | Floodwater, night navigation and vehicle recovery |
+
+Every trail can be driven as a **race** against rivals and the clock, an **expedition** without either, or a **technical** run with points for clean driving. **Extreme** is the whole trail in one attempt, with no tow truck. It waits on every trail but Safari.
+
+**First drive?** Start with the 20 lessons in Driving Academy. Turn on Trail Assist to see where your tyres will go and whether the chassis will clear the next rock.
+
+## Inside the garage
+
+[![Ridge Crawler, S70 Expedition, S79 Overland and Trail Runner](docs/readme/garage.svg)](https://nexxus-expedition.vercel.app/)
+
+| Truck | Pick it for |
+| --- | --- |
+| **Ridge Crawler** | Long suspension travel and crawler gears |
+| **S70 Expedition** | A big tank, an air pump and a strong winch |
+| **S79 Overland** | Strong differential locks |
+| **Trail Runner** | Low weight and speed. Repeated bumps add up, so slow down before a rough ledge |
+
+Open the bonnet, sit inside or look below. Each truck has its own springs, balance and way to wear out. A bent steering pulls to its side, a hit engine loses power, and a repair beats the dents out again.
+
+## Stuck? Use the winch
+
+![Hook up, take up the slack, then pull slowly](docs/readme/winch.svg)
+
+There is a winch at each end, and both can hold at once. The cable hooks on to trees, rocks, posts and the ground. Two repair kits and two spare fuel cans come along on every drive, and a truck on its roof can be winched back on to its wheels.
+
 <details>
-<summary><b>Controls</b></summary>
+<summary><b>Driving, winches and recovery controls</b></summary>
 
-| Action | Key | Action | Key |
-| --- | --- | --- | --- |
-| Ride | `W` `A` `S` `D` / arrows | Camera / drone | `C` / `V` |
-| Boost / jump | `Shift` / `Space` | Map / plane | `M` / `L` |
-| Trick / bomb | `Q` / `X` | Garage / photo | `G` / `P` |
-| Interact / respawn | `Enter` / `R` | Music, in a car the live radio | `N` |
-| Car: handbrake / horn | `Space` / `H` | Car: lights / tow rope | `J` / `O` |
-| Off-road: winch / low range | `Z` / `U` | Off-road: diff lock / tyres | `X` / `,` `.` |
-| Off-road: repair kit, spare fuel | `K` | Look around | Drag |
-| Car: engine / camera | `I` / `C` | Off-road: fold the tilt panel | `Y` |
-| Winch: next / front, rear | `G` / `F` | Winch on: in / out / unhook | `Z` / `X` / `C` |
-| Car: next / last gear, reverse / forward, low range | `Shift` + wheel, `[` / `]`, `U` | Map: closer / move | Wheel or two fingers / drag |
+| Action | Keyboard or mouse |
+| --- | --- |
+| Drive and steer | `W` `A` `S` `D` or arrow keys |
+| Engine, lights, horn | `I`, `J`, `H` |
+| Handbrake | Hold `Space`, or tap twice to set the parking brake |
+| Change range | `U` |
+| Reverse or forward | `[` or `]` |
+| Shift gears | `Shift` + mouse wheel |
+| Differential lock | `X` with the winch inactive |
+| Adjust tyre pressure | `,` or `.` |
+| Camera or world map | `C` or `M` |
+| Choose winch anchor or switch ends | `G` or `F` |
+| Winch in, pay out, detach | `Z`, `X`, `C` with the winch active |
+| Request a tow | `O` |
+| Repair kit or spare fuel | `K` |
+| Radio | `N` |
 
-Cars have a real gearbox. `A` is automatic, up to 66 km/h on a trail. `L+`, `L` and `L-` are low range, up to about 38, 23 and 9 km/h: more pull, and the engine holds the car downhill. `N` rolls freely. `S` only brakes: to go back, stop, put in `R` and press the gas. Reverse and low range go in when the car almost stands. Hill hold (up to 8°) and roll help can be switched off under Menu → Options. The door icon leaves a trail for the landing or the lighthouse, or brings the car back to the last camp for one tow.
+Low range gives you more control on steep descents. Neutral lets the truck roll freely. When the winch is active, `X` and `C` control the cable.
 
-Phones have a slider that listens to its whole half of the screen (the other half turns the camera), buttons, tilt or a thumb stick, and gamepads work too. Frame rate (Auto 60, Medium 70, High 90) and graphics are under Menu → Options. Add [`#check`](https://nexxus-expedition.vercel.app/#check) to the address for a speed check.
+**On the bike:** `Shift` boosts, `Space` jumps, `Q` does a trick, `V` starts the drone, `L` the plane, `P` takes a photo and `Enter` opens what is in front of you.
+
+On a phone, choose touch buttons, a slider, tilt or a thumb stick. The in-game controls guide covers gamepads and the other layouts.
 
 </details>
 
-<details>
-<summary><b>Run it and how it is built</b></summary>
+## Bring a friend
 
-Three.js, Rapier, GSAP, Howler and Vite, hosted on Vercel.
+![Friends at the start line, motocross and the island](docs/readme/friends.jpg)
+
+Create a room in Multiplayer and share the QR code or room number. Up to eight players can ride together. If a friend gets stuck, press `O` to offer a tow. Once they accept, take up the slack slowly before pulling.
+
+Lost the connection? **Rejoin** puts you back in the same room, map and place.
+
+Voice starts muted. Direct peer connections can reveal your IP address to other players in the room.
+
+## The portfolio
+
+[![Riding along the career road on the island](docs/readme/portfolio.webp)](https://nexxus-expedition.vercel.app/)
+
+The island is where it all started. Ride the career road, step into projects built as small worlds, look at skills and certificates, and sign the Visitor Wall. In a hurry? Take the 60-second tour or the [quick read](https://nexxus-expedition.vercel.app/reading.html).
+
+There is more to find on the way: motocross, an endless canyon, a train heist, a city below the sea, a plane, a drone and a garage for the bike.
+
+## Engine and car physics
+
+![Power flows from the engine to the tyres, the torque curve, and a tyre that climbs over a stone](docs/readme/physics.svg)
+
+Nothing sets the speed of a truck. It moves only by the forces at its four tyres, so wheelspin, a stall on a steep step or rolling back all come out of the same sums.
+
+### From the pedal to the ground
+
+| Part | What is calculated |
+| --- | --- |
+| **Engine** | The pedal gives fuel, and fuel gives torque along a curve that is flat from 1,700 to 2,800 turns a minute. It idles at 700, and a governor holds it at about 4,300 |
+| **Turbo** | In three of the four trucks. It lives from what is burnt, so the pressure comes a moment later |
+| **Torque converter** | Slips at a standstill and multiplies the torque up to 1.7 times there, then a clutch locks it once the truck rolls |
+| **Gearbox** | Six automatic gears and reverse. It changes by turns, load and hill, and keeps a low gear on the way down so the engine can brake |
+| **Transfer case** | Low range turns the wheels about 2.5 times slower, with that much more pull |
+| **Differentials** | Open ones send every wheel the same torque, so one wheel in the air ends the pull. Lock the centre, then the rear, then all of them |
+| **Heat** | Coolant and gearbox oil warm up with the work, and wind and a fan cool them. First comes a warning, then less power until they are cool again |
+| **Fuel** | Follows the load of the engine, not only the distance |
+
+### Where the tyre meets the trail
+
+- **Contact.** Nine rays along each tyre, and more at its edges, find the stones, roots and ruts it stands on. The edge of a rock pushes back and up, as it does on a round wheel.
+- **Grip.** Load, ground, tread and water decide what a tyre holds. Pulling and steering share one limit, so too much gas in a bend costs side grip. Twice the load gives a little less than twice the grip.
+- **Pressure.** From 7 to 36 psi. A soft tyre lies flatter, wraps around edges and sinks less. On rocks a very soft one also punctures at a smaller blow.
+- **Soft ground.** It gives way before it holds. Rolling packs it, spinning digs it out, rain fills the ruts, and the next truck drives in them.
+
+### Body, springs and brakes
+
+- **Suspension.** Each wheel has its own spring and damper, and sway bars tie left and right together. Springs get harder towards the end of their travel, and a hard blow there costs damage.
+- **Balance.** Each truck has its own mass, centre of gravity and share of weight on the front axle. It leans, squats, lifts a wheel, and can really roll over.
+- **Steering.** The inner wheel turns further than the outer one, and the rack takes a moment from side to side.
+- **Brakes.** Worked out wheel by wheel, with anti-lock. Long braking downhill makes the discs hot and weaker, and water softens the first bite. Hill hold keeps the truck standing on slopes of up to about 8 degrees.
+- **Water.** What each corner pushes away lifts the truck, and the current takes hold of its side. Broadside to the stream, it is carried away sooner.
+- **Air, ropes and damage.** Drag grows with the square of the speed. Winch cables and tow ropes only pull, and stretch before they hold. Bent steering, tired axles and a hurt engine change how the truck drives.
+
+### The four trucks in numbers
+
+| Truck | Best torque | Turbo | Mass | Weight on the front axle | Tank |
+| --- | ---: | :---: | ---: | ---: | ---: |
+| **Ridge Crawler** | 353 N·m | | 2.1 t | 54 % | 85 l |
+| **S70 Expedition** | 430 N·m | yes | 2.7 t | 47 % | 138 l |
+| **S79 Overland** | 430 N·m | yes | 2.4 t | 52 % | 85 l |
+| **Trail Runner** | 398 N·m | yes | 1.8 t | 55 % | 68 l |
+
+These are the values the game uses. They follow real vehicles of each class and are partly estimated, so they are no maker's specifications.
+
+The physics runs in fixed steps 60 times a second, and each truck is worked out in smaller steps inside them. That way it drives the same on a 30 Hz phone and a 144 Hz screen. The code is in [Drivetrain.js](folio/sources/Game/World/Drivetrain.js), [Gearbox.js](folio/sources/Game/World/Gearbox.js) and [CarPhysics.js](folio/sources/Game/Physics/CarPhysics.js).
+
+## Under the bonnet
+
+The [NEXX Core Engine](NEXX_CORE_ENGINE.md) prepares terrain in a worker and concentrates physics work near the player. Each wheel tracks its own load, grip and slip. You can see the effect when one tyre lifts off a rock and the others have to carry the truck.
+
+| System | Tools |
+| --- | --- |
+| Rendering and motion | Three.js, WebGL 2, WebGPU, GSAP |
+| Vehicle simulation | Rapier WASM and a custom vehicle solver |
+| Audio and multiplayer | Howler, WebRTC, server relay and jsQR |
+| Models and sound | Blender, Python |
+| Build and testing | Vite, Node.js, Playwright and GitHub Actions |
+
+<details>
+<summary><b>Run locally, test and build</b></summary>
+
+With Git, Node.js and npm installed, open a terminal and run
 
 ```bash
-cd folio
+git clone https://github.com/NEXxUS-07/NEXXUS-Offroad-Expedition.git
+cd NEXXUS-Offroad-Expedition/folio
 npm install --force
 npm run dev
 ```
 
-`npm test` checks the numbers, `npm run test:game` plays the real game, also with two players on this computer (that needs `redis-server`). `VITE_GAME_PUBLIC= npm run build` writes `index.html` and `world/assets/`. Commit both: Vercel has no build step. The build also writes `world/lock.json`, a number for every file, and `npm run lock` tells whether something was changed since. GitHub Actions runs all of it on every push.
+Open the local URL printed by Vite. Run the following commands from `folio/`.
 
-| Path | What it is |
+| Command | Purpose |
 | --- | --- |
-| `folio/` | Source of the 3D world. Text and links are in `folio/sources/data/` |
-| `world/` | Models, sounds, images and the built bundle |
-| `admin/`, `api/` | Owner dashboard ([setup](docs/admin.md)) with the tuning of the four cars inside safe limits, leaderboard, whispers, visitor wall, daily challenge, canyon list, summit book, speed check and multiplayer |
-| `reading.html`, `assets/` | Portfolio as a page (its back button returns to the same place on the map), resume and fonts |
+| `npm test` | Run unit tests |
+| `npm run test:game` | Run browser checks. Local two-player tests require `redis-server` |
+| `npm run bench` | Run benchmarks |
+| `VITE_GAME_PUBLIC= npm run build` | Generate the production site, its assets and `world/lock.json` |
+| `npm run lock` | Tell whether a file was changed since the build |
 
-Under it runs the [NEXX Core Engine](NEXX_CORE_ENGINE.md): a worker for the ground of the maps, physics only for what is near, a heat plan for phones, repairs after errors, tests of the whole game and a diagnostics page (`F3`, on phones `#dashboard`).
+Commit `index.html` and `world/` after a build: Vercel has no build step. Open the [frame diagnostics](https://nexxus-expedition.vercel.app/#fps) to inspect performance on your own device.
 
-The speed is watched twice: slowly for sharpness and rhythm, and every half second for shadows, dust and small things far away. `#fps` at the end of the address shows both.
-
-Riders in a room connect directly, so their devices can see each other's internet address. Voice goes the same way, and the microphone stays off until you tap it.
+- [Game source](folio/) includes the portfolio content in [sources/data](folio/sources/data/).
+- [World assets](world/) include models, sounds, textures and the built bundle.
+- [Admin setup](docs/admin.md) covers the dashboard and supporting APIs.
+- [Checks](docs/checks.md) lists what runs before a release.
 
 </details>
+
+## Project references
+
+- [Bruno Simon's folio-2025](https://github.com/brunosimon/folio-2025) provided the foundation for the interactive island. See the [original licence](folio/license.md).
+- [Three.js examples](https://threejs.org/examples/) show how browser scenes handle lighting, materials and terrain.
+- [Rapier](https://rapier.rs/) documents the physics engine used by the vehicle simulation.
 
 <details>
 <summary><b>Credits and licences</b></summary>
@@ -125,6 +223,12 @@ The car radio plays live streams straight from the stations: the list comes from
 
 The score of the Last Signal and the sounds of Japan are computed by `folio/scripts/signalsounds.py`: no recording and no library of anybody is in them.
 
-Barlow Condensed by Jeremy Tribby and Space Grotesk by Florian Karsten, both SIL Open Font License, also for the words of the menus. The boards of Japan are written with Yuji Syuku and Zen Kaku Gothic New, SIL Open Font License, see scripts/japansigns.py. The NEXXUS29 bike, the off-road cars, the fire canyon, NEXX Peak, the Amazon, the Safari, Red Rock, the games and the content are made for this portfolio by Kaushik. The home island and the engine are built on open source code under the [MIT license](folio/license.md). Music by Kounine, CC0, and Neon Rider, Full Throttle and Deep Packet, made for this site by `folio/scripts/music.py`. City signs drawn with Dela Gothic One and Reggae One (SIL Open Font License). Engine recordings by [martian](https://freesound.org/s/148868/), [craigsmith](https://freesound.org/s/675214/), [Alex_hears_things](https://freesound.org/s/379914/) and [Mihacappy](https://freesound.org/s/827860/), switches and levers of the cabins by [TheTechTinkerer](https://freesound.org/s/795663/), [vulkanbruder](https://freesound.org/s/850472/), [shdwtek](https://freesound.org/s/679204/), [microman502](https://freesound.org/s/818295/), [microman502](https://freesound.org/s/865239/), [mrmccormack](https://freesound.org/s/116598/), [greatsoundstube](https://freesound.org/s/629301/) and [NHumphrey](https://freesound.org/s/200975/), road, tyre and winch recordings by [TRP](https://freesound.org/s/577504/), [walthamstow_walker](https://freesound.org/s/543930/), [macdaddyno1](https://freesound.org/s/321594/), [NeoSpica](https://freesound.org/s/426174/), [mpuffenbarger](https://freesound.org/s/683806/), [flumpytripod](https://freesound.org/s/828794/), [dilsun](https://freesound.org/s/508279/), [DeqstersLab](https://freesound.org/s/819656/), [jakubp.jp](https://freesound.org/s/560886/), [modusmogulus](https://freesound.org/s/797835/), [SamuelGremaud](https://freesound.org/s/457443/), [soneproject](https://freesound.org/s/185515/) and [lmbubec](https://freesound.org/s/118804/), crowd recordings by [FoolBoyMedia](https://freesound.org/s/397434/), [benfree](https://freesound.org/s/130568/) and [itmightgetloud](https://freesound.org/s/829453/), nature and car recordings by [craigsmith](https://freesound.org/s/675264/), [celadon_noise](https://freesound.org/s/399449/), [craigsmith](https://freesound.org/s/480042/), [pblzr](https://freesound.org/s/512874/), [Vrymaa](https://freesound.org/s/770112/), [elonen](https://freesound.org/s/478389/), [Sonicquinn](https://freesound.org/s/528422/), [editor_adp](https://freesound.org/s/162116/), [Sclolex](https://freesound.org/s/177958/), [RealSquink](https://freesound.org/s/826443/), [kyles](https://freesound.org/s/454092/), [alberto_cendra_woodman](https://freesound.org/s/737513/), [SarahAGGross](https://freesound.org/s/737477/), [Nox_Sound](https://freesound.org/s/515055/), [sengjinn](https://freesound.org/s/175020/), [quality83](https://freesound.org/s/546159/), [zachrau](https://freesound.org/s/812933/), [agarwalkunal](https://freesound.org/s/163115/), [felix.blume](https://freesound.org/s/504988/), [TheKingOfGeeks360](https://freesound.org/s/879960/), [Filmscore](https://freesound.org/s/869003/), [okaywhatever444](https://freesound.org/s/885934/), [ikbenraar](https://freesound.org/s/819668/), [sounagix](https://freesound.org/s/680844/), [cmp1](https://freesound.org/s/759858/) and [AntumDeluge](https://freesound.org/s/188041/), all CC0. Scanned stones, wood and ground from [Poly Haven](https://polyhaven.com), CC0. Icons on the dashboard from [Material Design Icons](https://pictogrammers.com/library/mdi/), Apache 2.0. Room codes are read with [jsQR](https://github.com/cozmo/jsQR), Apache 2.0.
+Barlow Condensed by Jeremy Tribby and Space Grotesk by Florian Karsten, both SIL Open Font License, also for the words of the menus. The boards of Japan are written with Yuji Syuku and Zen Kaku Gothic New, SIL Open Font License, see scripts/japansigns.py. The NEXXUS29 bike, the off-road cars, the fire canyon, NEXX Peak, the Amazon, the Safari, Red Rock, Japan, Dead Zone, the games and the content are made for this portfolio by Kaushik. The home island and the engine are built on open source code under the [MIT license](folio/license.md). Music by Kounine, CC0, and Neon Rider, Full Throttle and Deep Packet, made for this site by `folio/scripts/music.py`. City signs drawn with Dela Gothic One and Reggae One (SIL Open Font License). Engine recordings by [martian](https://freesound.org/s/148868/), [craigsmith](https://freesound.org/s/675214/), [Alex_hears_things](https://freesound.org/s/379914/) and [Mihacappy](https://freesound.org/s/827860/), switches and levers of the cabins by [TheTechTinkerer](https://freesound.org/s/795663/), [vulkanbruder](https://freesound.org/s/850472/), [shdwtek](https://freesound.org/s/679204/), [microman502](https://freesound.org/s/818295/), [microman502](https://freesound.org/s/865239/), [mrmccormack](https://freesound.org/s/116598/), [greatsoundstube](https://freesound.org/s/629301/) and [NHumphrey](https://freesound.org/s/200975/), road, tyre and winch recordings by [TRP](https://freesound.org/s/577504/), [walthamstow_walker](https://freesound.org/s/543930/), [macdaddyno1](https://freesound.org/s/321594/), [NeoSpica](https://freesound.org/s/426174/), [mpuffenbarger](https://freesound.org/s/683806/), [flumpytripod](https://freesound.org/s/828794/), [dilsun](https://freesound.org/s/508279/), [DeqstersLab](https://freesound.org/s/819656/), [jakubp.jp](https://freesound.org/s/560886/), [modusmogulus](https://freesound.org/s/797835/), [SamuelGremaud](https://freesound.org/s/457443/), [soneproject](https://freesound.org/s/185515/) and [lmbubec](https://freesound.org/s/118804/), crowd recordings by [FoolBoyMedia](https://freesound.org/s/397434/), [benfree](https://freesound.org/s/130568/) and [itmightgetloud](https://freesound.org/s/829453/), nature and car recordings by [craigsmith](https://freesound.org/s/675264/), [celadon_noise](https://freesound.org/s/399449/), [craigsmith](https://freesound.org/s/480042/), [pblzr](https://freesound.org/s/512874/), [Vrymaa](https://freesound.org/s/770112/), [elonen](https://freesound.org/s/478389/), [Sonicquinn](https://freesound.org/s/528422/), [editor_adp](https://freesound.org/s/162116/), [Sclolex](https://freesound.org/s/177958/), [RealSquink](https://freesound.org/s/826443/), [kyles](https://freesound.org/s/454092/), [alberto_cendra_woodman](https://freesound.org/s/737513/), [SarahAGGross](https://freesound.org/s/737477/), [Nox_Sound](https://freesound.org/s/515055/), [sengjinn](https://freesound.org/s/175020/), [quality83](https://freesound.org/s/546159/), [zachrau](https://freesound.org/s/812933/), [agarwalkunal](https://freesound.org/s/163115/), [felix.blume](https://freesound.org/s/504988/), [TheKingOfGeeks360](https://freesound.org/s/879960/), [Filmscore](https://freesound.org/s/869003/), [okaywhatever444](https://freesound.org/s/885934/), [ikbenraar](https://freesound.org/s/819668/), [sounagix](https://freesound.org/s/680844/), [cmp1](https://freesound.org/s/759858/) and [AntumDeluge](https://freesound.org/s/188041/), all CC0. Scanned stones, wood and ground from [Poly Haven](https://polyhaven.com), CC0. Icons on the dashboard from [Material Design Icons](https://pictogrammers.com/library/mdi/), Apache 2.0. Room codes are read with [jsQR](https://github.com/cozmo/jsQR), Apache 2.0.
+
+Live weather by [Open-Meteo](https://open-meteo.com/).
 
 </details>
+
+---
+
+**Kaushik DB** / [Quick read](https://nexxus-expedition.vercel.app/reading.html) · [Resume](https://nexxus-expedition.vercel.app/assets/Kaushik-DB.pdf) · [LinkedIn](https://linkedin.com/in/kaushikdb) · [Email](mailto:kaushikdb2004@gmail.com)
