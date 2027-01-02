@@ -4,7 +4,7 @@ import { Game } from './Game.js'
 import gsap from 'gsap'
 import { remapClamp, smallestAngle } from './utilities/maths.js'
 import * as THREE from 'three/webgpu'
-import { getJapanShore, isInJapan } from '../data/lands.js'
+import { getDeadzoneShore, isInDeadzone, isInJapan } from '../data/lands.js'
 import { Inputs } from './Inputs/Inputs.js'
 import { clamp } from 'three/src/math/MathUtils.js'
 
@@ -732,7 +732,7 @@ export class Player
 
         // Sea achievement
         const terrain = this.game.terrain
-        if(terrain.getRadius(this.position.x, this.position.z) > terrain.whole.radius + 4 && (!isInJapan(this.position.x, this.position.z) || getJapanShore(this.position.x, this.position.z) < - 30) && !this.game.worlds?.isAway && !this.game.worlds?.isMoving)
+        if(terrain.getRadius(this.position.x, this.position.z) > terrain.whole.radius + 4 && !isInJapan(this.position.x, this.position.z) && (!isInDeadzone(this.position.x, this.position.z) || getDeadzoneShore(this.position.x, this.position.z) < - 30) && !this.game.worlds?.isAway && !this.game.worlds?.isMoving)
             this.game.achievements.setProgress('sea', 1)
 
         // Go high achievements

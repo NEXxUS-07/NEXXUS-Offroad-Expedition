@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, color, Fn, If, max, mix, normalWorldGeometry, positionWorld, sin, texture, time, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { float, attribute, cameraPosition, color, Fn, If, max, mix, normalWorldGeometry, positionWorld, sin, texture, time, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { World } from './World.js'
 import { buildProp, props } from '../World/Props.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
@@ -54,7 +54,7 @@ export class Land extends World
         await Promise.all([ this.loadMore(), loadPictures(), loadBodies(name).catch(() => loadBodies(name)).catch((error) => { this.game.core.errors.add('animals', error) }), loadCars(this.game.world.trail?.records.choice.car ?? 'ridge') ])
         const { trailTexture } = await this.game.resourcesLoader.load([ [ 'trailTexture', files.trail, 'texture', (resource) => { resource.flipY = false; resource.generateMipmaps = false; resource.minFilter = THREE.LinearFilter } ] ])
         this.trailTexture = trailTexture
-        this.heights = Float32Array.from(packed, value => value / 500 - 10)
+        this.heights = Float32Array.from(packed, value => value / (this.spec.unit ?? 500) - 10)
         this.base = files.soils ? await this.readPicture(files.soils) : null
         // It is built during the ride: a few milliseconds of each picture
         let last = performance.now()
@@ -132,8 +132,8 @@ export class Land extends World
         const { STEP } = this.steps
         const { rows, half, data, soils, dry = 0.12, isBare = false } = this.spec
         const work = {
-            size: { rows, half, step: STEP }, h: this.heights, points: data.points, river: data.river ?? null, pools: data.pools ?? [], dry, isBare, base: this.base,
-            parts: data.parts.map(([ name, from, to ]) => ({ soil: soils[name] ?? (isBare ? null : [ dry, 0 ]), from, to })).filter(({ soil }) => soil)
+            size: { rows, half, step: STEP }, h: this.heights, points: data.points, river: data.river ?? null, streams: data.waters?.filter(({ points }) => points) ?? null, pools: data.pools ?? [], dry, isBare, base: this.base,
+            parts: (this.spec.grounds ?? data.parts).map(([ name, from, to ]) => ({ soil: soils[name] ?? (isBare ? null : [ dry, 0 ]), from, to })).filter(({ soil }) => soil)
         }
         let shape = await this.game.core.workers.getGround(work)
         if(!shape)
@@ -168,7 +168,7 @@ export class Land extends World
         const colour = paint ? paint({ p, away, soil, side: normalWorldGeometry }) : wildGround({ p, away, wet: soil.x, stone: soil.y, sand: soil.z, colours, side: normalWorldGeometry })
         // The sand of the island where they meet, and the colours of its sea below the water
         const { gradientTexture } = this.game.terrain, y = positionWorld.y
-        const { strength } = this.game.fog, share = max(soil.w, y.smoothstep(- 0.1, - 0.4))
+        const { strength } = this.game.fog, share = this.spec.glow ? float(0) : max(soil.w, y.smoothstep(- 0.1, - 0.4))
         const shore = Fn(() =>
         {
             const deep = y.remap(- 0.25, - 1.5, 0, 1).clamp(0, 1)
@@ -194,7 +194,8 @@ export class Land extends World
             })
             return result
         })()
-        const material = new MeshDefaultMaterial({ colorNode: ground, hasWater: false, hasLightBounce: false, shadowNode: this.game.wind.cloudNode(p) })
+        const material = new MeshDefaultMaterial({ colorNode: ground, hasWater: false, hasLightBounce: false, shadowNode: this.game.wind.cloudNode(p), ...this.spec.fades ? { alphaNode: this.spec.fades() } : {}, ...this.spec.glow?.(soil) })
+        const getGlow = this.getGlow?.()
 
         const side = CELLS + 1, index = []
         for(let j = 0; j < CELLS; j++)
@@ -204,6 +205,43 @@ export class Land extends World
                 index.push(a, d, b, b, d, e)            // The same diagonal as in the physics
             }
         const indices = new THREE.BufferAttribute(new Uint16Array(index), 1)
+        const make = () =>
+        {
+            const geometry = new THREE.BufferGeometry(), count = side * side
+            geometry.setIndex(indices)
+            geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+            geometry.setAttribute('normal', new THREE.BufferAttribute(new Int16Array(count * 4), 4, true))
+            geometry.setAttribute('soil', new THREE.BufferAttribute(new Uint8Array(count * 4), 4, true))
+            const mesh = new THREE.Mesh(geometry, this.groundMaterial ?? material)
+            mesh.isGround = true
+            mesh.receiveShadow = true
+            mesh.matrixAutoUpdate = !this.spec.isLaid
+            this.group.add(mesh)
+            return mesh
+        }
+        // Each around its own middle: so the closest is drawn first, and hides the others before they cost anything
+        const fill = (mesh, u, v) =>
+        {
+            const middle = [ (u + 0.5) * CELLS * STEP - HALF, (v + 0.5) * CELLS * STEP - HALF ], { geometry } = mesh, { position: { array: position }, normal: { array: normal }, soil: { array: soil } } = geometry.attributes
+            for(let j = 0; j < side; j++)
+                for(let i = 0; i < side; i++)
+                {
+                    const at = (v * CELLS + j) * R + u * CELLS + i, to = (j * side + i) * 3
+                    position[to] = (u * CELLS + i) * STEP - HALF - middle[0]
+                    position[to + 1] = h[at]
+                    position[to + 2] = (v * CELLS + j) * STEP - HALF - middle[1]
+                    const item = to / 3 * 4
+                    soil[item + 3] = getGlow ? getGlow(position[to] + middle[0], h[at], position[to + 2] + middle[1]) * 255 : trail.away[at] < 8 ? 0 : this.getBeach(position[to] + middle[0], position[to + 2] + middle[1]) * 255
+                    for(let k = 0; k < 3; k++)
+                    {
+                        normal[item + k] = normals[at * 3 + k]
+                        soil[item + k] = soils[at * 3 + k]
+                    }
+                }
+            mesh.position.set(middle[0], 0, middle[1])
+        }
+        this.squares = []
+        this.laying = this.spec.isLaid ? { make, fill, free: [], count: 0 } : null
         for(let v = 0; v < CHUNKS; v++)
             for(let u = 0; u < CHUNKS; u++)
             {
@@ -215,36 +253,24 @@ export class Land extends World
                         most = Math.max(most, h[(v * CELLS + j) * R + u * CELLS + i])
                 if(most < 2)
                     continue
-                // Each around its own middle: so the closest is drawn first, and hides the others before they cost anything
-                const middle = [ (u + 0.5) * CELLS * STEP - HALF, (v + 0.5) * CELLS * STEP - HALF ]
-                const position = new Float32Array(side * side * 3), normal = new Int16Array(side * side * 4), soil = new Uint8Array(side * side * 4)
-                for(let j = 0; j < side; j++)
-                    for(let i = 0; i < side; i++)
-                    {
-                        const at = (v * CELLS + j) * R + u * CELLS + i, to = (j * side + i) * 3
-                        position[to] = (u * CELLS + i) * STEP - HALF - middle[0]
-                        position[to + 1] = h[at]
-                        position[to + 2] = (v * CELLS + j) * STEP - HALF - middle[1]
-                        const item = to / 3 * 4
-                        soil[item + 3] = trail.away[at] < 8 ? 0 : this.getBeach(position[to] + middle[0], position[to + 2] + middle[1], h[at]) * 255
-                        for(let k = 0; k < 3; k++)
-                        {
-                            normal[item + k] = normals[at * 3 + k]
-                            soil[item + k] = soils[at * 3 + k]
-                        }
-                    }
-                const geometry = new THREE.BufferGeometry()
-                geometry.setIndex(indices)
-                geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-                geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true))
-                geometry.setAttribute('soil', new THREE.BufferAttribute(soil, 4, true))
-                const mesh = new THREE.Mesh(geometry, material)
-                mesh.isGround = true
-                mesh.position.set(middle[0], 0, middle[1])
-                mesh.receiveShadow = true
-                this.group.add(mesh)
-                ;(this.squares ??= []).push({ mesh, x: ORIGIN[0] - ((u + 0.5) * CELLS * STEP - HALF), z: ORIGIN[2] - ((v + 0.5) * CELLS * STEP - HALF) })
+                const x = ORIGIN[0] - ((u + 0.5) * CELLS * STEP - HALF), z = ORIGIN[2] - ((v + 0.5) * CELLS * STEP - HALF)
+                // A very large land only has the squares around the eye, see lay(). The others are filled once
+                if(this.spec.isLaid)
+                    this.squares.push({ mesh: null, x, z, u, v })
+                else
+                {
+                    const mesh = make()
+                    fill(mesh, u, v)
+                    this.squares.push({ mesh, x, z })
+                }
             }
+        // One of them is there from the start: with it the shader of the ground is made before anybody sees it
+        if(this.laying)
+        {
+            const [ first ] = this.squares
+            fill(first.mesh = make(), first.u, first.v)
+            this.laying.count++
+        }
     }
 
     // A graphics chip that cannot build the ground gets one without any detail, instead of a hole
@@ -255,8 +281,9 @@ export class Land extends World
         this.isPlain = true
         const { grass: [ first ], earth: [ , second ] } = this.spec.colours ?? { grass: [ this.spec.paint ? '#8f4a30' : GRASS[0] ], earth: [ null, this.spec.paint ? '#c27a52' : '#a37d57' ] }, soil = attribute('soil', 'vec4')
         const material = new MeshDefaultMaterial({ colorNode: mix(color(first), color(second), soil.y.mul(0.5).add(soil.z.mul(0.5)).add(0.35).clamp(0, 1)), hasWater: false, hasLightBounce: false })
-        for(const { mesh } of this.squares)
-            mesh.material = material
+        this.groundMaterial = material
+        for(const mesh of [ ...this.squares.map(({ mesh }) => mesh), ...this.laying?.free ?? [] ])
+            mesh && (mesh.material = material)
     }
 
     async setFloor(rest)
@@ -285,20 +312,24 @@ export class Land extends World
         const { trail } = this
         for(const [ type, ...place ] of getExtras(this.item.name, data.points))
             (data.plants[type] ??= []).push(place)
-        const waterAt = (x, z) => (data.river ?? data.pools).reduce((best, place) => { const away = (place[0] - x) ** 2 + (place[1] - z) ** 2; return away < best.away ? { away, y: place[2] } : best }, { away: Infinity }).y
+        const waterAt = (x, z) => (data.river ?? data.waters?.flatMap(({ points = [] }) => points).concat(data.pools) ?? data.pools).reduce((best, place) => { const away = (place[0] - x) ** 2 + (place[1] - z) ** 2; return away < best.away ? { away, y: place[2] } : best }, { away: Infinity }).y
         const places = getPlaces(this.item.name, data, (x, z) => this.sample(x, z))
         for(const type in data.plants)
         {
             data.plants[type] = data.plants[type].filter(([ x, z ]) => !isCleared(this.item.name, places, type, x, z))
+            // Nothing lies on a wall. "steepest": metres up for a metre along
+            if(this.spec.steepest?.[type])
+                data.plants[type] = data.plants[type].filter(([ x, z ]) => Math.hypot(this.sample(x + 1, z) - this.sample(x - 1, z), this.sample(x, z + 1) - this.sample(x, z - 1)) / 2 < this.spec.steepest[type])
             if(type === 'puddle' || !data.plants[type].length)
                 continue            // The ground draws its own water
-            const list = data.plants[type], model = this.getModel(type), prop = { ...kinds[type], ...model?.prop, isWild: true }, count = list.length, isScan = !model && isScanned(type), tree = buildTree(type), distant = tree && buildTree(`${type}_far`), own_ = this.spec.materials ?? {}
-            const geometry = model ? model.geometry : isScan ? buildScan(type, { safari: 'savanna', redrock: 'redrock', japan: 'japan' }[this.item.name] ?? 'jungle') : tree?.wood ?? buildProp(type, prop)
+            const list = data.plants[type], model = this.getModel(type), prop = { ...kinds[type], ...model?.prop, isWild: true }, count = list.length, isScan = !model && isScanned(type), own_ = this.spec.materials ?? {}, shape = this.spec.shapes?.[type] ?? type, tree = buildTree(shape), distant = tree && buildTree(`${shape}_far`), isOne = shape !== type
+            const made = model ? model.geometry : isScan ? buildScan(type, { safari: 'savanna', redrock: 'redrock', japan: 'japan', deadzone: 'deadzone' }[this.item.name] ?? 'jungle') : tree?.wood ?? buildProp(type, prop)
+            const geometry = this.spec.finish?.[type]?.(made) ?? made
             const tint = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3)
             geometry.setAttribute('tint', tint)
             geometry.computeBoundingSphere()
             let reach = geometry.boundingSphere.center.length() + geometry.boundingSphere.radius
-            const mesh = new THREE.InstancedMesh(geometry, model ? model.material : isScan ? getScanMaterial() : prop.isStone ? (own_.stone ?? getRockMaterial)() : prop.isCulm ? own_.culm() : getWoodMaterial(), count)
+            const mesh = new THREE.InstancedMesh(geometry, own_[type] ? own_[type]() : model ? model.material : isScan ? getScanMaterial() : prop.isStone ? (own_.stone ?? getRockMaterial)() : prop.isCulm ? own_.culm() : isOne ? own_.plants() : getWoodMaterial(), count)
             mesh.castShadow = !prop.flat && !small.includes(type)
             mesh.receiveShadow = true
             mesh.frustumCulled = false
@@ -342,7 +373,7 @@ export class Land extends World
                 (this.trees ??= {})[type] = { wood: tree?.wood ?? geometry, matrices, count }
             // The leaves are of another material, on the same places
             const meshes = [ mesh ]
-            if(prop.leaves)
+            if(prop.leaves && !isOne)
             {
                 const leaves = tree?.leaves ?? prop.leaves()
                 leaves.setAttribute('tint', tint)
@@ -368,7 +399,7 @@ export class Land extends World
                 })
                 const back = this.game.culling.add(parts.map(mesh => ({ mesh, attribute: mesh.instanceMatrix })), matrices, item.radii, [ tone ])
                 back.zone = item.zone
-                item.to = back.from = (prop.near ?? 34) * (this.game.quality.isMobile ? 0.62 : 1)
+                item.to = back.from = (isOne ? 30 : prop.near ?? 34) * (this.game.quality.isMobile ? 0.62 : 1)
                 meshes.push(...parts)
             }
             this.game.scene.add(...meshes)
@@ -473,14 +504,52 @@ export class Land extends World
     {
         const { view, fog } = this.game, { place: eye } = view
         const far = fog.far.value + 80
+        this.laying && this.lay(eye, far)
         for(const { mesh, x, z } of this.squares)
-            mesh.visible = Math.hypot(x - eye.x, z - eye.z) < far
+            if(mesh)
+                mesh.visible = Math.hypot(x - eye.x, z - eye.z) < far
         this.animals.update(delta)
         this.tick = (this.tick ?? 0) + delta
         if(this.game.plane.isActive || this.tick < 0.05)
             return
         this.tick = 0
         this.updateFires(eye)
+    }
+
+    /**
+     * The ground around the eye, for a land with thousands of squares: who is left far behind is filled again for what comes. So the memory for it,
+     * here and on the card, is as large as one sees and no larger, however long the drive is. Two in each picture, and at once what is close
+     */
+    lay(eye, far)
+    {
+        const { laying: { make, fill, free } } = this
+        let budget = 2
+        for(const square of this.squares)
+            if(square.mesh && Math.hypot(square.x - eye.x, square.z - eye.z) > far + 50)
+            {
+                square.mesh.visible = false
+                free.push(square.mesh)
+                square.mesh = null
+            }
+        for(const square of this.squares)
+        {
+            if(square.mesh)
+                continue
+            const away = Math.hypot(square.x - eye.x, square.z - eye.z)
+            // Nobody sees it come: it is filled in the mist behind what is shown
+            if(away > far + 30 || away > far - 50 && budget <= 0)
+                continue
+            budget--
+            const isUsed = free.length > 0, mesh = square.mesh = free.pop() ?? (this.laying.count++, make())
+            fill(mesh, square.u, square.v)
+            mesh.updateMatrix()
+            mesh.updateMatrixWorld(true)
+            const { geometry } = mesh
+            geometry.computeBoundingSphere()
+            if(isUsed)
+                for(const name in geometry.attributes)
+                    geometry.attributes[name].needsUpdate = true
+        }
     }
 
     updateFires(eye)

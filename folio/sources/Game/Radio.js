@@ -24,7 +24,8 @@ export class Radio
         { name: 'Full Throttle', by: 'NEXXUS29', path: 'sounds/musics/FullThrottle.mp3', gain: 0.4, isLoop: true },
         { name: 'Deep Packet', by: 'NEXXUS29', path: 'sounds/musics/DeepPacket.mp3', gain: 0.45, isLoop: true },
         { name: 'First Light', by: 'NEXXUS29', path: 'sounds/musics/FirstLight.mp3', gain: 0.62, isLoop: true },
-        { name: 'The Last Signal', by: 'NEXXUS29', path: 'sounds/musics/LastSignal.mp3', gain: 0.6, isLoop: true }
+        { name: 'The Last Signal', by: 'NEXXUS29', path: 'sounds/musics/LastSignal.mp3', gain: 0.6, isLoop: true },
+        { name: 'Last Bus', by: 'NEXXUS29', path: 'sounds/musics/LastBus.mp3', gain: 0.6, isLoop: true }
     ]
 
     // Station of each situation. "open": how clear it sounds at rest, from 0 to 1. "wait": seconds before it starts
@@ -45,7 +46,8 @@ export class Radio
         amazon: { station: 2, open: 0.3, wait: 0 },
         safari: { station: 0, open: 0.35, wait: 0 },
         redrock: { station: 1, open: 0.35, wait: 0 },
-        japan: { station: 7, open: 0.6, wait: 0 }
+        japan: { station: 7, open: 0.6, wait: 0 },
+        deadzone: { station: 3, open: 0.22, wait: 0 }
     }
 
     constructor()

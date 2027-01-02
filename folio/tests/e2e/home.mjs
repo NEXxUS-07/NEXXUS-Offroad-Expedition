@@ -83,7 +83,7 @@ export const back = async (map) =>
     assert.ok(await run(() => game.upgrades.coins ?? 0) >= coins, 'What was earned stays')
 
     // Lost, where there is an attempt to lose. Else left in the middle with the box, pressed more than once
-    const isExtreme = [ 'peak', 'amazon', 'redrock', 'japan' ].includes(map)
+    const isExtreme = [ 'peak', 'amazon', 'redrock', 'japan', 'deadzone' ].includes(map)
     await start(kit, map, CARS[1], isExtreme ? 'extreme' : 'explore')
     if(isExtreme)
     {
@@ -94,6 +94,21 @@ export const back = async (map) =>
     else
         await run(() => { const { leave } = game.world.trail; leave.open(); const button = document.querySelector('[data-leave="headquarters"]'); for(let i = 0; i < 5; i++) button.click() })
     await isHome(kit, `${map}, ${isExtreme ? 'lost' : 'left'}`)
+
+    // What the box offers: on with the drive, the last checkpoint, and home. Nothing else, and every choice can be touched
+    await start(kit, map, CARS[0])
+    const box = await run(() =>
+    {
+        game.world.trail.leave.open()
+        const element = document.querySelector('.js-leave'), { left, top, right, bottom } = element.getBoundingClientRect(), seen = [ ...element.querySelectorAll('button') ].filter(button => button.getClientRects().length)
+        const found = { names: seen.map(button => button.dataset.leave), words: element.textContent, isInside: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight, small: Math.min(...seen.map(button => button.offsetHeight)), focus: document.activeElement.dataset.leave }
+        document.querySelector('[data-leave="headquarters"]').click()
+        return found
+    })
+    assert.deepEqual(box.names, [ 'stay', 'recover', 'headquarters' ], `${map}: the choices`)
+    assert.ok(/Back to headquarters/.test(box.words) && !/Landing|Lighthouse/.test(box.words), `${map}: ${box.words}`)
+    assert.ok(box.isInside && box.small >= 44 && box.focus === 'stay', `${map}: ${JSON.stringify(box)}`)
+    await isHome(kit, `${map}, by the button of the box`)
 
     // In the seat, gas and steering held, the horn, the lamps on, the winch out: all of it goes
     await start(kit, map, CARS[2])

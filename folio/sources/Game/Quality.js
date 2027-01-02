@@ -9,12 +9,14 @@ import { judge } from '../data/pressure.js'
 // Seconds to settle, and gap between two images of a fast screen
 const SETTLE = { time: 20, fast: 1 / 85 }
 const SCREENS = [ 48, 60, 72, 75, 90, 100, 120, 144, 165 ]        // What a screen may change to, images per second
-const RETRY = 3 * 24 * 3600 * 1000      // Milliseconds
+const RETRY = 24 * 3600 * 1000          // Milliseconds. Only where a visit begins: what was too much is tried again during the ride
 // Milliseconds. "wait": how long other pixels wait for a quiet moment, "turn": how much longer while the driver steers or brakes hard,
 // "apart": between two of them that the driver may feel, "vain": before fewer pixels are tried again where they changed nothing
 // Seconds. Fewer images than 60 on a fast screen are no choice for days: "first" after so much smooth riding all of them are tried again,
 // "times" later each time it was too early, up to "most". "learn": the details get so long to give way, "look": then it has to be even
 const AGAIN = { first: 20, soon: 8, times: 3, most: 600, learn: 6, look: 4 }
+// Seconds of smooth riding before something that was taken away is tried again: "first", then "times" as long after each time it was too early
+const BACK = { first: 30, times: 2, most: 600, soon: 25 }
 const STOP = { wait: 2200, turn: 1500, apart: 15000, vain: 60000 }
 
 // How much the graphics cost. Each step has a budget of pixels, and the picture is scaled inside that budget.
@@ -123,6 +125,8 @@ export class Quality
         const { saver } = saved
         this.saver = saver && Object.hasOwn(GRAPHICS, saver.preset) && (saver.target === 70 || Quality.RATES.includes(saver.target)) ? { preset: saver.preset, target: saver.target } : null
         this.isLimited = false
+        this.limits = new Map()                     // What each place needed, in this visit
+        this.backs = {}
         this.canRise = true
         this.rest = 20                              // Seconds before trying all the images again, longer each time
 
@@ -175,7 +179,26 @@ export class Quality
 
     get graphics()
     {
-        return getGraphics(this.preset, this.custom)
+        return getGraphics(this.preset, this.custom, this.isMobile)
+    }
+
+    // Details first, and no more pixels for a phone that is hot
+    get isQuietLoad()
+    {
+        const { load } = this.game
+        return load.level <= Math.max(1, this.graphics.least) && !(performance.now() < load.hotUntil) && load.warm.sharp >= 1
+    }
+
+    // Was the last step to more sharpness too much? It is tried again, later each time
+    get canRise()
+    {
+        return performance.now() >= (this.riseFrom ?? 0)
+    }
+
+    set canRise(isOn)
+    {
+        this.riseWait = isOn ? BACK.first : Math.min(BACK.most, (this.riseWait ?? BACK.first) * BACK.times)
+        this.riseFrom = isOn ? 0 : performance.now() + this.riseWait * 1000
     }
 
     get usualMost()
@@ -429,9 +452,16 @@ export class Quality
      */
     goTo(name)
     {
-        const { places } = this
+        const { places, limits } = this
         if(places.name === name)
             return
+        // A heavy map doesn't slow the next one down, and is found as it was left
+        limits.set(places.name, { divider: this.divider, light: this.light, isHeavy: this.isHeavy })
+        const { divider = 1, light = 0, isHeavy = false } = limits.get(name) ?? {}
+        this.setDivider(divider)
+        this.light = light
+        this.isHeavy = isHeavy
+        this.recheck()
         const scale = Math.min(places.go(name, this.scale, Date.now()), Math.max(this.scale, this.most))
         this.later = this.state = null
         this.vain = this.vainUntil = 0
@@ -536,6 +566,7 @@ export class Quality
         if(!this.isMobile || this.light >= 2 || !this.isBusy)
             return false
         this.light++
+        this.wasTooEarly('light')
         this.date = Date.now()
         this.save()
         return true
@@ -617,6 +648,80 @@ export class Quality
         this.state.deltas.length = 0
         this.state.slow = 0
         this.state.wait = 0.8
+    }
+
+    // Another map, back after a while, the phone turned, friends gone or back: what was too much before may be right now. Nothing is given back
+    // at once, but all of it is tried again soon
+    recheck()
+    {
+        this.isSteady = this.isLimited = false
+        this.canRise = true
+        this.rest = 20
+        this.again = AGAIN.soon
+        this.isShy = false
+        this.backs = {}
+        this.vain = this.vainUntil = 0
+        this.state = null
+        if(this.game.load)
+            this.game.load.patience = 10
+        this.gaps && (this.gaps.length = 0)
+    }
+
+    // One thing that was taken away is given back after a smooth while with work to spare. Was that too early, it waits longer the next time
+    mayReturn(name, time, hasRoom)
+    {
+        const back = this.backs[name] ??= { wait: BACK.first, calm: 0, at: - Infinity }
+        back.calm = hasRoom ? back.calm + time : 0
+        if(back.calm < back.wait)
+            return false
+        back.calm = 0
+        back.at = performance.now()
+        return true
+    }
+
+    wasTooEarly(name)
+    {
+        const back = this.backs[name]
+        if(!back)
+            return
+        back.calm = 0
+        if(performance.now() - back.at < BACK.soon * 1000)
+            back.wait = Math.min(BACK.most, back.wait * BACK.times)
+    }
+
+    giveBack(time, late)
+    {
+        const { period = 1 / 60 } = this, isEven = late <= 0.04
+        // Milliseconds of calculation that the wanted rhythm leaves to a phone
+        if(this.light && this.mayReturn('light', time, isEven && this.work < (this.rhythm || period) * 1000 * 0.34))
+        {
+            this.light--
+            this.date = this.light || this.divider > 1 ? this.date : null
+            this.save()
+        }
+        if(this.isHeavy && this.target && this.mayReturn('heavy', time, isEven && this.work < Math.min(5, 420 / Math.min(this.target, this.hertz))))
+        {
+            this.isHeavy = false
+            this.state = null
+            this.save()
+            this.events.trigger('change')
+        }
+    }
+
+    // Why fewer images or fewer pixels are drawn than were asked for, in words. Nothing: nothing is held back
+    get reason()
+    {
+        const { load } = this.game, list = []
+        this.isIdle && list.push('nobody is riding')
+        load?.warm.isCalm && list.push('the phone is warm')
+        this.isSteady && list.push('too slow for more than 30 images')
+        this.isHeavy && list.push('calculation too long for the chosen images per second')
+        this.divider > this.getDivider(Quality.AUTO) && list.push(`one of ${this.divider} images of the screen`)
+        this.light && list.push('small things far away left out')
+        load?.level > this.graphics.least && list.push(`details: step ${load.level}`)
+        this.sharp === null && this.scale < this.most - 0.01 && list.push(`sharpness ${Math.round(this.scale * 100)} of ${Math.round(this.most * 100)} %`)
+        load?.warm.sharp < 1 && list.push('less sharp against the heat')
+        return list.join(', ') || null
     }
 
     setDivider(divider)
@@ -743,6 +848,7 @@ export class Quality
         if(this.isMobile && this.target && !this.isHeavy && (this.work > 6 || state.tries >= 2 || this.scale < 0.6 || this.sharp !== null))
         {
             this.isHeavy = true
+            this.wasTooEarly('heavy')
             this.date = Date.now()
             state.wait = 0.6
             state.last = null
@@ -897,6 +1003,13 @@ export class Quality
         {
             const { later } = this
             later.isPressed = later.isBack || frame > usual * 1.05
+            // More sharpness was waiting, and now it is slow
+            if(later.scale > this.scale && !later.isBack && later.isPressed)
+            {
+                this.later = state.tried = null
+                this.canRise = false
+                return
+            }
             state.calmLater = later.scale < this.scale && !later.isPressed ? (state.calmLater ?? 0) + 1 : 0
             if(state.calmLater >= 4)
             {
@@ -994,7 +1107,8 @@ export class Quality
                 this.next = { tier: this.tier - 1, scale: 1 }
                 this.save()
             }
-            if(this.canBlur)
+            // The calculation alone is longer than the image may take: fewer pixels can't help
+            if(this.canBlur && this.work < usual * 1000 * 0.95)
             {
                 // One step, and then a look at what it was good for
                 state.probe = { sharp: this.scale, frame, late: share, count: 0, sum: 0, lates: 0 }
@@ -1011,7 +1125,8 @@ export class Quality
         if(state.tried && state.calm > 3)
             state.tried = null
 
-        // A bit sharper: at the start while the bike rests, or for the next visit after a long smooth ride
+        this.giveBack(time, wrong)
+        // A bit sharper: at the start while the bike rests, and after a long smooth ride with all details back
         if(this.sharp !== null || this.scale >= this.most || !this.canRise)
             return
         const isResting = (this.game.physicalVehicle?.xzSpeed ?? 0) < 1
@@ -1019,6 +1134,13 @@ export class Quality
         {
             state.tried = this.scale
             change(this.tier, Math.min(this.most, this.scale + 0.15))
+        }
+        else if(!isSettling && state.calm > BACK.first && this.isQuietLoad)
+        {
+            state.tried = this.scale
+            state.calm = 0
+            const scale = Math.min(this.most, this.scale + 0.1)
+            this.isQuiet ? change(this.tier, scale) : this.setLater(this.tier, scale, 0)
         }
         else if(!isSettling && !this.next && state.calm > 60)
         {

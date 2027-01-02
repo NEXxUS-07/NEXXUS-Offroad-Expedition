@@ -10,6 +10,7 @@ import { getSequences } from '../../data/events.js'
 import { createRandom, plan } from '../../data/hazards.js'
 import { getClimbs } from '../../data/tracks.js'
 import { Sequences } from './Events/Sequences.js'
+import { Waters } from './Waters.js'
 import { getLightning, getWeather, hasWeather, SKIES } from '../../data/weather.js'
 
 const ROCKS = 7
@@ -65,6 +66,7 @@ export class Hazards
         this.meshes = [ this.ball, this.tree, this.trunk, ...this.rocks.map(rock => rock.mesh), ...this.nuts.map(nut => nut.mesh), ...this.snake ]
         // The large ones of an expedition, each at its own place
         this.sequences = new Sequences(this)
+        this.waters = new Waters(this)
         this.reset()
     }
 

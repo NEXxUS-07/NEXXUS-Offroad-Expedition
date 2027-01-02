@@ -43,7 +43,11 @@ export class DayCycles extends Cycles
         if(trail?.isWild)
             this.mix(mountainLight, 0.92)
         if(trail?.dark > 0)
-            this.mix(moonLight, trail.dark * 0.96)
+        {
+            // A land where it is always night has all of its own, and nothing of the sky at home
+            const night = this.game.worlds?.night
+            this.mix(night ?? moonLight, night ? Math.min(1, trail.dark * 1.07) : trail.dark * 0.96)
+        }
         this.game.worlds?.forCover((light, amount) => { this.mix(light, amount) })
     }
 

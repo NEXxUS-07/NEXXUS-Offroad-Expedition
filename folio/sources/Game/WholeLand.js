@@ -4,14 +4,14 @@ import { attribute, interleavedGradientNoise, mix, positionWorld, screenCoordina
 import { Game } from './Game.js'
 import { uniform } from './utilities/uniform.js'
 import { clamp } from './utilities/maths.js'
-import { getJapanDepth, isInJapan, JAPAN } from '../data/lands.js'
+import { DEADZONE, getDeadzoneDepth, getJapanDepth, isInDeadzone, isInJapan, JAPAN } from '../data/lands.js'
 
 const ROWS = 229        // Points from edge to edge of ui/map/heights.png
 const INNER = 243       // Metres around the island where its own ground is seen
 const SEA = - 0.42
 
 /**
- * All lands around the island as they look from far above: the heights and the pictures of the map, two meshes in all. The real ones are built
+ * All lands around the island as they look from far above: the heights and the pictures of the map, three meshes in all. The real ones are built
  * for somebody who stands in them, thirty times as heavy, and only where the visitor has been; from three kilometres nobody can tell.
  * Read when the plane starts, given back when it has landed
  */
@@ -34,9 +34,10 @@ export class WholeLand
             return this.loading
         const turn = ++ this.turn, { center, whole } = this.game.terrain
         const lands = [
-            { heights: 'heights', picture: 'whole-day.webp?cb=2', size: whole.size, x: center.x, z: center.z, scale: 0.37, low: - 1, isIn: (x, z) => Math.hypot(x - center.x, z - center.z) > INNER - 12 && !isInJapan(x, z) },
+            { heights: 'heights', picture: 'whole-day.webp?cb=2', size: whole.size, x: center.x, z: center.z, scale: 0.37, low: - 1, isIn: (x, z) => Math.hypot(x - center.x, z - center.z) > INNER - 12 && !isInJapan(x, z) && !isInDeadzone(x, z) },
             // Below the border the two overlap: it runs through the middle of the channel
-            { heights: 'japan-heights', picture: 'japan-day.webp?cb=3', size: JAPAN.picture, x: JAPAN.x, z: JAPAN.z, scale: 0.47, low: - 1.3, isIn: (x, z) => getJapanDepth(x, z) > - 9 }
+            { heights: 'japan-heights', picture: 'japan-day.webp?cb=3', size: JAPAN.picture, x: JAPAN.x, z: JAPAN.z, scale: 0.47, low: - 1.3, isIn: (x, z) => getJapanDepth(x, z) > - 9 && getDeadzoneDepth(x, z) < 9 },
+            { heights: 'deadzone-heights', picture: 'deadzone-day.webp?cb=1', size: DEADZONE.picture, x: DEADZONE.x, z: DEADZONE.z, scale: 0.9, low: - 1.3, isIn: (x, z) => getDeadzoneDepth(x, z) > - 9 }
         ]
         return this.loading = Promise.all(lands.map(land => this.build(land))).then(meshes =>
         {
@@ -119,7 +120,7 @@ export class WholeLand
     {
         const { center } = this.game.terrain, away = positionWorld.xz.sub(vec2(center.x, center.z)).length()
         const deep = vec3(0.018, 0.085, 0.145), shallow = vec3(0.035, 0.19, 0.24)
-        const mesh = new THREE.Mesh(new THREE.CircleGeometry(16000, 48).rotateX(- Math.PI / 2), this.buildMaterial(mix(shallow, deep, away.smoothstep(900, 2600)), away.greaterThan(INNER - 6)))
+        const mesh = new THREE.Mesh(new THREE.CircleGeometry(16000, 48).rotateX(- Math.PI / 2), this.buildMaterial(mix(shallow, deep, away.smoothstep(1500, 3200)), away.greaterThan(INNER - 6)))
         mesh.position.set(center.x, SEA, center.z)
         mesh.frustumCulled = false
         return mesh
@@ -129,9 +130,9 @@ export class WholeLand
     buildRanges()
     {
         const { center } = this.game.terrain, parts = []
-        for(const [ away, high, seed, near ] of [ [ 2350, 430, 1.7, 0.6 ], [ 2950, 700, 4.1, 0.4 ], [ 3700, 980, 9.3, 0.24 ] ])
+        for(const [ away, high, seed, near ] of [ [ 3150, 480, 1.7, 0.6 ], [ 3800, 760, 4.1, 0.4 ], [ 4600, 1060, 9.3, 0.24 ] ])
         {
-            const count = 260, wide = 11000, position = [], tone = [], index = []
+            const count = 260, wide = 13500, position = [], tone = [], index = []
             for(let i = 0; i <= count; i++)
             {
                 // A line of mountains in the north: groups of them with open water between, each with its own ridge

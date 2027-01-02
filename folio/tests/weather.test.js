@@ -6,15 +6,28 @@ import { getLightning, getLoose, getOpen, getSky, getWeather, hasWeather, NAMES,
 
 const SEEDS = [ 1, 7, 4242, 999999999, 123456 ], END = 11999
 
+// The Dead Zone has five of its own, all at night
+const DARK = [ 'cloudnight', 'fognight', 'rainnight', 'stormnight', 'windnight' ]
+
 test('every weather comes once on the way up, in every drive', () =>
 {
     for(const seed of SEEDS)
-    {
-        const seen = new Set()
-        for(let metres = 0; metres <= END; metres += 10)
-            seen.add(getSky('japan', seed, metres, metres / 6).name)
-        assert.deepEqual([ ...seen ].sort(), Object.keys(SKIES).sort(), String(seed))
-    }
+        for(const [ map, end, all ] of [ [ 'japan', END, Object.keys(SKIES).filter(name => !DARK.includes(name)) ], [ 'deadzone', 16999, DARK ] ])
+        {
+            const seen = new Set()
+            for(let metres = 0; metres <= end; metres += 10)
+                seen.add(getSky(map, seed, metres, metres / 6).name)
+            assert.deepEqual([ ...seen ].sort(), all.sort(), `${map} ${seed}`)
+        }
+})
+
+test('it is night all the way through the Dead Zone, and it rains at the blocked culvert in every drive', () =>
+{
+    assert.ok(DARK.every(name => SKIES[name].dark >= 0.9))
+    for(const seed of SEEDS)
+        for(let time = 0; time < 3000; time += 100)
+            for(let metres = 3450; metres <= 3800; metres += 50)
+                assert.equal(getSky('deadzone', seed, metres, time).name, 'rainnight', `${seed} ${time} ${metres}`)
 })
 
 test('friends have the same weather, another drive has another one', () =>

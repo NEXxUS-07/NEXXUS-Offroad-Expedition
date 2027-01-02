@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three/webgpu'
 import { follow, getSent } from '../sources/Game/Party/Lead.js'
+import { Path, readPath } from '../sources/Game/Party/Path.js'
 
 // The same numbers every time
 const getRandom = (seed) => () => { seed = seed * 16807 % 2147483647; return (seed - 1) / 2147483646 }
@@ -81,4 +82,94 @@ test('a car that stops hard stands still, also when news come late, twice or in 
 {
     const seen = watch({ delay: 100, shake: 40, loss: 0.03, stop: 20 })
     assert.ok(seen.rest < 1e-6 && seen.stamps > 0, JSON.stringify(seen))
+})
+
+// Over the server: a letter every quarter of a second with the last stretch of the drive. It waits there until this device asks, four times a second
+const watchSlow = ({ trip, shake = 0, loss = 0, fps = 60, stop = Infinity, seconds = 40 }) =>
+{
+    const random = getRandom(7), path = new Path(), box = [], start = drive(0), rider = { samples: [], position: start.position.clone(), quaternion: start.quaternion.clone(), isTruck: 'ridge', isByPath: true }
+    let seen = { off: 0, most: 0, back: 0, step: 0, rest: 0 }, news = null, asked = 0, sent = 0, count = 0
+    const last = rider.position.clone(), way = new THREE.Vector3(), answers = []
+    for(let time = 0; time < seconds; time += 1 / fps)
+    {
+        const now = drive(Math.min(time, stop)), isLost = random() < loss
+        path.add(time, now)
+        if(time >= sent)
+        {
+            sent = time + 0.25
+            path.add(time, now, true)
+            isLost || box.push({ at: time + trip / 2 + random() * shake, text: path.write(time, 2, 9) })
+        }
+        if(time >= asked)
+        {
+            asked = time + 0.25
+            answers.push({ look: time + trip / 2, at: time + trip + random() * shake })
+        }
+        while(answers[0]?.at <= time)
+        {
+            const { look } = answers.shift(), there = box.filter(({ at }) => at <= look).at(- 1)
+            if(!there || there.text === news)
+                continue
+            news = there.text
+            const { stamp, items } = readPath(news), when = getSent(rider, stamp, (time - (look - there.at)) * 1000, true)
+            for(const { age, place, turn } of when === null ? [] : items)
+                if(!(rider.clock.sent / 1000 - age - rider.samples.at(- 1)?.at < 0.015))
+                    rider.samples.push({ time: when - age, at: rider.clock.sent / 1000 - age, position: new THREE.Vector3(...place), quaternion: new THREE.Quaternion(...turn).normalize() })
+        }
+        if(!rider.samples.length)
+            continue
+        follow(rider, time, 1 / fps, trip)
+        way.subVectors(rider.position, last)
+        last.copy(rider.position)
+        assert.ok(Number.isFinite(rider.position.lengthSq() + rider.quaternion.lengthSq()))
+        if(time < 3)
+            continue
+        const off = now.position.distanceTo(rider.position), angle = time * 0.3
+        seen.off += off
+        count++
+        seen.most = Math.max(seen.most, off)
+        seen.step = Math.max(seen.step, way.length() * fps)
+        time < stop && (seen.back = Math.min(seen.back, (way.x * - Math.sin(angle) + way.z * Math.cos(angle)) * fps))
+        time > stop + 3 && (seen.rest = Math.max(seen.rest, way.length()))
+    }
+    return { ...seen, off: seen.off / count }
+}
+
+for(const [ trip, shake, loss, mean, most ] of [ [ 0.1, 0, 0, 0.3, 1 ], [ 0.2, 0.06, 0, 0.8, 1.8 ], [ 0.3, 0.1, 0.05, 1.2, 3.5 ] ])
+    for(const fps of [ 30, 60 ])
+        test(`a friend over the server, ${trip * 1000} ms there and back at ${fps} pictures: ${mean} m beside its place at 12 m/s, no leap`, () =>
+        {
+            const seen = watchSlow({ trip, shake, loss, fps })
+            assert.ok(seen.off < mean && seen.most < most, JSON.stringify(seen))
+            assert.ok(seen.back === 0 && seen.step < 22, JSON.stringify(seen))
+        })
+
+test('over the server a car that stops stands still', () =>
+{
+    const seen = watchSlow({ trip: 0.2, shake: 0.08, stop: 20 })
+    assert.ok(seen.rest < 1e-3, JSON.stringify(seen))
+})
+
+test('the last stretch of a drive: what is written is what is read, one place for who stands, nothing for rubbish', () =>
+{
+    const path = new Path()
+    for(let i = 0; i < 40; i++)
+        path.add(i / 60, drive(i / 60))
+    const text = path.write(39 / 60, 130, 251), { stamp, flags, progress, items } = readPath(text)
+    assert.ok(text.length < 520 && /^[-0-9.,;]+$/.test(text), text)
+    assert.deepEqual([ stamp, flags, progress ], [ 650, 130, 251 ])
+    assert.ok(items.length >= 5 && items.every(({ age }, i) => !i || age < items[i - 1].age))
+    const { age, place } = items[0], real = drive(0.65 - age).position
+    assert.ok(Math.hypot(place[0] - real.x, place[1] - real.y, place[2] - real.z) < 0.03)
+    const still = new Path()
+    for(let i = 0; i < 20; i++)
+        still.add(i / 10, drive(1))
+    assert.equal(readPath(still.write(1.9, 2, 0)).items.length, 1)
+    // At the edge of the world with every sign: it still fits into what the server takes
+    const far = new Path()
+    for(let i = 0; i < 12; i++)
+        far.add(i / 10, { position: { x: - 2999.99, y: - 499.99, z: - 2990 - i * 0.77 }, quaternion: { x: - 0.577, y: - 0.577, z: - 0.577, w: - 0.111 } })
+    assert.ok(far.write(1.1, 255, 251).length <= 520, String(far.write(1.1, 255, 251).length))
+    for(const bad of [ '', ';', '1,2;3', '1,2,3;0,1,2,3,4,5,6', 'a,b,c;0,1,2,3,0,0,0,1000', '1,2,3;0,9999,2,3,0,0,0,1000', '1,2,3;0,1,2,3,0,0,0,0', '70000,2,3;0,1,2,3,0,0,0,1000' ])
+        assert.equal(readPath(bad), null, bad)
 })

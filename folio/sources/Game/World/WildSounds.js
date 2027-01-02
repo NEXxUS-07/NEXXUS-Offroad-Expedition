@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { clamp } from '../utilities/maths.js'
+import { personal } from '../Personal.js'
 
 const random = (min, max) => min + Math.random() * (max - min)
 const pick = (list) => list[Math.floor(Math.random() * list.length)]
@@ -11,18 +12,28 @@ const MAPS = {
     safari: { day: 'safariDay', night: 'safariNight', wind: 0.18, far: [ { day: 'vulture', night: 'hyena', every: [ 22, 55 ], loud: 0.13 }, { night: 'lion', every: [ 45, 110 ], loud: 0.12 } ] },
     // No insects and no hyenas in this desert: at night the wind over the stone, and the crickets every place of the game has
     redrock: { day: null, night: null, wind: 0.42, far: [ { day: 'hawk', every: [ 18, 48 ], loud: 0.14 } ] },
-    japan: { day: 'japanDay', night: 'japanNight', wind: 0.2, far: [ { day: 'hawk', every: [ 40, 95 ], loud: 0.08 }, { day: 'temple', night: 'temple', every: [ 70, 150 ], loud: 0.2, from: 3300, to: 4500, at: 4396 } ], bamboo: [ 1500, 3501 ] }
+    japan: { day: 'japanDay', night: 'japanNight', wind: 0.2, far: [ { day: 'hawk', every: [ 40, 95 ], loud: 0.08 }, { day: 'temple', night: 'temple', every: [ 70, 150 ], loud: 0.2, from: 3300, to: 4500, at: 4396 } ], bamboo: [ 1500, 3501 ] },
+    // Nearly silent: the wind, wires that hum, steel far away, and seldom the cry of a fox from somewhere. Who is near calls from where it stands
+    deadzone: {
+        day: 'deadNight', night: 'deadNight', wind: 0.3,
+        far: [ { day: 'metal', night: 'metal', every: [ 40, 110 ], loud: 0.14 }, { day: 'scream', night: 'scream', every: [ 170, 420 ], loud: 0.2, isSudden: true } ],
+        voices: {
+            fox: [ 'fox', 42, 0.42, 30, 80 ], sika: [ 'stag', 60, 0.36, 50, 130 ], boar: [ 'grunt', 32, 0.4, 14, 40 ], owl: [ 'hoot', 48, 0.3, 24, 70 ], wolf: [ 'wolf', 100, 0.42, 45, 110 ], crow: [ 'crow', 60, 0.34, 7, 22 ]
+        }
+    }
 }
 // Who is heard when near: the recording, how far away, how loud, and the seconds until it calls again
 const VOICES = {
     lion: [ 'lion', 55, 0.6, 14, 40 ], lioness: [ 'lion', 40, 0.4, 20, 50 ], elephant: [ 'elephant', 60, 0.5, 12, 34 ], hyena: [ 'hyena', 45, 0.4, 12, 34 ], hippo: [ 'hippo', 45, 0.5, 8, 24 ],
     zebra: [ 'zebra', 38, 0.4, 12, 32 ], buffalo: [ 'buffalo', 28, 0.42, 7, 20 ], rhino: [ 'buffalo', 28, 0.5, 8, 22 ], monkey: [ 'howler', 40, 0.34, 16, 45 ], toucan: [ 'toucan', 40, 0.34, 8, 22 ]
 }
-const COUNT = { gear: 3, low: 1, brake: 2, plank: 3, log: 3, branch: 2, twig: 2, drip: 3, howler: 1, toucan: 2, macaw: 2, lion: 2, elephant: 2, hyena: 1, hippo: 1, zebra: 1, buffalo: 2, vulture: 1, hawk: 2, bamboo: 3, temple: 1, radio: 3, cable: 3 }
-const LOOPS = [ 'river', 'wind', 'cave', 'scrub', 'frogs', 'amazonDay', 'amazonNight', 'safariDay', 'safariNight', 'japanDay', 'japanNight', 'falls' ]
+const COUNT = { gear: 3, low: 1, brake: 2, plank: 3, log: 3, branch: 2, twig: 2, drip: 3, howler: 1, toucan: 2, macaw: 2, lion: 2, elephant: 2, hyena: 1, hippo: 1, zebra: 1, buffalo: 2, vulture: 1, hawk: 2, bamboo: 3, temple: 1, radio: 3, cable: 3, fox: 2, scream: 1, stag: 2, grunt: 2, wolf: 2, crow: 3, hoot: 1, metal: 3 }
+// What is written for who can't hear it. Only where that is switched on
+const WORDS = { fox: 'Fox bark', scream: 'Fox cry', stag: 'Stag bellows', grunt: 'Boar grunts', hoot: 'Owl', wolf: 'Wolves, far away', crow: 'Crows', metal: 'Metal creaks', lion: 'Lion roars', hyena: 'Hyena', elephant: 'Elephant', hippo: 'Hippo', zebra: 'Zebra', buffalo: 'Buffalo', howler: 'Howler monkey', toucan: 'Toucan', macaw: 'Macaw', hawk: 'Hawk', vulture: 'Vulture' }
+const LOOPS = [ 'deadNight', 'river', 'wind', 'cave', 'scrub', 'frogs', 'amazonDay', 'amazonNight', 'safariDay', 'safariNight', 'japanDay', 'japanNight', 'falls' ]
 const OWN = [ 'gear', 'low', 'brake', 'plank', 'log', 'branch', 'twig', 'radio', 'cable' ]
 const AWAY = 60                      // Metres to a voice that belongs to nobody in sight: only its direction is heard
-const WATER = new Set([ 'River', 'Creek', 'Spillway' ]), WET = new Set([ 'Swamp', 'Mud hole', 'Clay hole' ])
+const WATER = new Set([ 'River', 'Creek', 'Spillway', 'Culvert', 'Flooded street', 'Flooded track' ]), WET = new Set([ 'Swamp', 'Mud hole', 'Clay hole' ])
 
 /**
  * Around the car: river, wind, insects, frogs, the animals that stand near, and the last noises of the car itself: the lever, the brakes,
@@ -37,7 +48,7 @@ export class WildSounds
         this.isOn = false
         this.look = this.rested = 0
         this.wanted = Object.fromEntries(LOOPS.map(name => [ name, 0 ]))
-        this.rests = Object.fromEntries(Object.keys(VOICES).map(name => [ name, random(2, 12) ]))
+        this.rests = Object.fromEntries([ ...Object.keys(VOICES), ...Object.keys(MAPS.deadzone.voices) ].map(name => [ name, random(4, 24) ]))
         this.wait = { brake: 0, branch: 0, plank: 0, drip: 0, bamboo: 0, far: [ 0, 0 ] }
         this.wasOnLog = false
         this.pace = 0
@@ -59,6 +70,23 @@ export class WildSounds
     play(name, loud, source = null)
     {
         pick(this.game.audio.groups.get(`wild-${name}`).items).play(loud, source)
+    }
+
+    // Somebody of this land calls: as loud as the visitor wants the animals, and in letters for who asked for that
+    call(name, loud, source)
+    {
+        this.play(name, loud * personal.get('wildlife'), source)
+        if(!personal.get('calls') || !WORDS[name] || !source)
+            return
+        const { player, physicalVehicle: { forward } } = this.game, x = (source.lastX ?? source.x) - player.position.x, z = (source.lastZ ?? source.z) - player.position.z, ahead = x * forward.x + z * forward.z, right = z * forward.x - x * forward.z
+        this.trail.warn(`[${WORDS[name]} \u2022 ${Math.abs(right) > Math.abs(ahead) * 0.6 ? right > 0 ? 'right' : 'left' : ahead > 0 ? 'ahead' : 'behind'}]`, 'gust')
+    }
+
+    // Nobody calls into a voice on the radio or the noise of the winch
+    get isBusy()
+    {
+        const { trail } = this
+        return !!trail.winch?.isOn || !!this.game.worlds.current?.errands?.isTalking
     }
 
     // An animal that walks on takes its voice along
@@ -260,13 +288,14 @@ export class WildSounds
 
         // The nearest of each kind may call
         const kinds = land?.animals?.kinds
-        if(kinds)
-            for(const kind in VOICES)
+        const voices = map.voices ?? VOICES, { isBusy } = this
+        if(kinds && !isBusy)
+            for(const kind in voices)
             {
                 rests[kind] -= delta
                 if(rests[kind] > 0 || !kinds[kind])
                     continue
-                const [ sound, far, loud, least, most ] = VOICES[kind]
+                const [ sound, far, loud, least, most ] = voices[kind]
                 let away = Infinity, source = null
                 for(const spot of kinds[kind].near ?? [])
                     if(spot.near < away && (!spot.isRunner || spot.state))
@@ -274,7 +303,14 @@ export class WildSounds
                 if(away > far)
                     continue
                 rests[kind] = random(least, most)
-                this.play(sound, loud * (1 - away / far) ** 0.8 + 0.02, source)
+                this.call(sound, loud * (1 - away / far) ** 0.8 + 0.02, source)
+                // One at a time in a land that is nearly silent
+                if(map.voices)
+                {
+                    for(const other in voices)
+                        rests[other] = Math.max(rests[other], random(5, 12))
+                    break
+                }
             }
         map.far.forEach((voice, i) =>
         {
@@ -286,7 +322,10 @@ export class WildSounds
             // One that belongs to a place comes from there
             if(voice.at && (trail.metres < voice.from || trail.metres > voice.to))
                 return
-            sound && cave < 0.3 && this.play(sound, voice.loud * random(0.5, 1), voice.at ? trail.getPlace(voice.at) : this.getFar())
+            if(!sound || cave >= 0.3 || voice.isSudden && (isBusy || !personal.get('sudden')))
+                return
+            const place = voice.at ? trail.getPlace(voice.at) : this.getFar()
+            WORDS[sound] ? this.call(sound, voice.loud * random(0.5, 1), place) : this.play(sound, voice.loud * random(0.5, 1), place)
         })
     }
 }

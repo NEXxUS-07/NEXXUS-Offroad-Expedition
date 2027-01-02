@@ -1,4 +1,4 @@
-import { isInJapan } from '../data/lands.js'
+import { isInDeadzone, isInJapan } from '../data/lands.js'
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
 import MeshGridMaterial, { MeshGridMaterialLine } from './Materials/MeshGridMaterial.js'
@@ -19,8 +19,8 @@ export class Terrain
         this.maxHeight = 6
         // All of the map, with the lands around the island. "near" is the part up to the Amazon
         this.whole = { size: 1830, near: 840, radius: 893 }
-        // With Japan around them: the square of the big map
-        this.all = { size: 2700 }
+        // With Japan and the Dead Zone around them: the square of the big map
+        this.all = { size: 3640 }
 
         if(this.game.debug.active)
         {
@@ -69,6 +69,8 @@ export class Terrain
         // Around all the others
         if(isInJapan(x, z))
             return worlds?.getLand('japan')?.getHeight(x, z) ?? - 3.3
+        if(isInDeadzone(x, z))
+            return worlds?.getLand('deadzone')?.getHeight(x, z) ?? - 3.3
         const radius = this.getRadius(x, z)
         let height = this.getIslandHeight(x, z)
         if(worlds && radius > 215)

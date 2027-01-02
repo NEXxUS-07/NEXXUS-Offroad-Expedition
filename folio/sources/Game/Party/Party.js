@@ -19,11 +19,21 @@ import { clamp } from '../utilities/maths.js'
 import { Link } from './Link.js'
 import { FriendsList } from './FriendsList.js'
 import { getName, SCAN } from './names.js'
+import { Path, readPath } from './Path.js'
 import { Plates } from './Plates.js'
 import { getSeat, getSeatDrive, keepSeat, takeSeat } from './Seat.js'
 import { claimTab } from './tab.js'
 import { Watch } from './Watch.js'
+import { drop } from '../utilities/drop.js'
 
+const ROW_ICONS = {
+    watch: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',
+    save: '<circle cx="9.500" cy="8" r="3.500"/><path d="M3 19.500c.6-3.600 3.200-5.500 6.500-5.500s5.900 1.900 6.500 5.500M19 7v6M16 10h6"/>',
+    saved: '<circle cx="9.500" cy="8" r="3.500"/><path d="M3 19.500c.6-3.600 3.200-5.500 6.500-5.500s5.900 1.900 6.500 5.500M16 10l2.200 2.200L22 8"/>',
+    mute: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/>',
+    muted: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>',
+    ride: '<path d="M4 12h14M12.500 6l6 6-6 6"/>'
+}
 const COLOURS = [ '#ff5a3c', '#3aa0ff', '#ffc52e', '#b46bff', '#29c7a0', '#ff6fb1', '#f5f0e6', '#7bd13b' ]
 const EMOJIS = [ '👋', '😂', '🔥', '❤️', '👍', '😎', '🏁', '😮' ]
 const STORAGE_KEY = 'ride-party'
@@ -35,7 +45,7 @@ const GONE = 4.5                        // Seconds without a word on a direct li
 const QUIET = 8                         // Seconds without a word: the rider has left, or is back under a new number
 const FLYING = 1
 const TRUCK = 2, NAMES = Object.keys(CARS)          // Which of the four cars is in the two bits after it
-const WAIT = { peak: 40, amazon: 45, safari: 50, redrock: 50, japan: 55 }      // Seconds to choose a car after an invitation. The others drive meanwhile
+const WAIT = { peak: 40, amazon: 45, safari: 50, redrock: 50, japan: 55, deadzone: 60 }      // Seconds to choose a car after an invitation. The others drive meanwhile
 const PLACES = { scanner: 720, camera: 940, vault: 1160, rooftop: 1400, crown: 1640, drag: 1900, sea: 1770, canyon: 3300, ...Object.fromEntries(WORLD_NAMES.map((name, i) => [ name, MOTO_PLACES[i][2] ])) }      // Small worlds, from their origin
 
 const escape = (text) => String(text).replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`)
@@ -94,7 +104,8 @@ export class Party
             bulk: (id, view) => { this.game.convoy?.hearRuts(id, view) },
             message: (id, message, late) => { this.hear(id, message, late) },
             voice: (id, track, receiver) => { this.voice.hear(id, track, receiver) }
-        }, () => this.getSlowState())
+        }, (isSlow) => this.getSlowState(isSlow))
+        this.path = new Path()
 
         this.crown = new Crown(this)
         this.drag = new Drag(this)
@@ -208,8 +219,12 @@ export class Party
         if(!this.isOn)
         {
             this.look()
-            if(room && this.name)
+            // Who reads a code wants to be in the room, not to fill in a form first: the name can be changed there
+            if(room)
+            {
+                this.ui.name.value ||= getName()
                 this.join({ room })
+            }
             else if(!this.name && this.game.inputs.mode !== 3)
                 this.ui.name.focus()
         }
@@ -336,10 +351,11 @@ export class Party
     async drawCode(room, qr = this.ui.qr, game = '')
     {
         const { default: qrcode } = await import('qrcode-generator')
-        const code = qrcode(0, 'M')
+        // A screen has no scratches: fewer and larger squares are read from further away
+        const code = qrcode(0, 'L')
         code.addData(this.getUrl(room, game))
         code.make()
-        const count = code.getModuleCount(), unit = 8, border = 3
+        const count = code.getModuleCount(), unit = 8, border = 4
         qr.width = qr.height = (count + border * 2) * unit
         const context = qr.getContext('2d')
         context.fillStyle = '#ffffff'
@@ -349,6 +365,41 @@ export class Party
             for(let x = 0; x < count; x++)
                 if(code.isDark(y, x))
                     context.fillRect((x + border) * unit, (y + border) * unit, unit, unit)
+        if(qr.onclick)
+            return
+        qr.tabIndex = 0
+        qr.title = 'Tap to enlarge'
+        qr.setAttribute('role', 'button')
+        qr.setAttribute('aria-label', 'QR code to join this room. Enlarge')
+        qr.onclick = () => { this.enlarge(qr) }
+        qr.onkeydown = (event) => { if([ 'Enter', 'Space' ].includes(event.code)) { event.preventDefault(); this.enlarge(qr) } }
+    }
+
+    // As large as the screen allows, for a camera across the table
+    enlarge(qr)
+    {
+        const element = document.createElement('div'), copy = document.createElement('canvas'), text = document.createElement('p')
+        element.className = 'party-code'
+        element.tabIndex = - 1
+        element.setAttribute('role', 'dialog')
+        element.setAttribute('aria-label', 'Code of this room. Close with a tap')
+        copy.width = copy.height = qr.width
+        copy.getContext('2d').drawImage(qr, 0, 0)
+        text.textContent = `Room ${this.link.me?.room ?? ''}`
+        element.append(copy, text)
+        const end = () => { removeEventListener('keydown', onKey, true); element.remove(); qr.focus() }
+        const onKey = (event) =>
+        {
+            event.stopPropagation()
+            if([ 'Escape', 'Enter', 'Space' ].includes(event.code))
+                event.preventDefault(), end()
+        }
+        for(const type of [ 'pointerdown', 'touchstart', 'wheel' ])
+            element.addEventListener(type, (event) => { event.stopPropagation() }, { passive: true })
+        element.addEventListener('click', end)
+        addEventListener('keydown', onKey, true)
+        this.game.domElement.append(element)
+        element.focus()
     }
 
     async share(game = '')
@@ -404,29 +455,53 @@ export class Party
             return [ peer, place, this.friendsList.getState(peer.id), this.voice.isMuted(peer.id), !!rider?.status?.drive, this.watch.canWatch(rider), peer.isMine ]
         })
         const missing = this.getMissing()
-        const key = JSON.stringify([ items.map(([ peer, ...rest ]) => [ peer.id, ...rest ]), missing.map(([ name ]) => name) ])
+        const key = JSON.stringify([ items.map(([ peer, , ...rest ]) => [ peer.id, ...rest ]), missing.map(([ name ]) => name) ])
+        // Only the metres changed: the buttons stay the same ones, so a tap that began on one of them still counts
         if(key === this.listKey)
+        {
+            for(const [ peer, place ] of items)
+            {
+                const text = this.places.get(peer.id)
+                text && text.textContent !== place && (text.textContent = place)
+            }
             return
+        }
         this.listKey = key
+        this.places = new Map()
+        // Small, with a picture each. The name of what they do is read out, and written where there is room
+        const getButton = (kind, label, title, action) =>
+        {
+            const button = document.createElement('button'), text = document.createElement('b')
+            button.type = 'button'
+            button.className = kind
+            button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ROW_ICONS[kind]}</svg>`
+            text.textContent = label
+            button.append(text)
+            button.title = title
+            button.setAttribute('aria-label', title)
+            button.addEventListener('click', () => { button.blur(); action() })
+            return button
+        }
         ui.members.replaceChildren(this.getRow(`${link.me.name} (you)`, link.me.colour, ''), ...items.map(([ peer, place, state, isMuted, drive, canWatch, isMine ]) =>
         {
-            const row = this.getRow(isMine ? `${peer.name} (your other screen)` : peer.name, peer.colour, place, drive ? 'Join' : 'Ride to', () => { this.joinRider(peer.id) })
-            if(canWatch)
-            {
-                const watch = document.createElement('button')
-                watch.className = 'watch'
-                watch.textContent = 'Watch'
-                watch.setAttribute('aria-label', `Watch ${peer.name}`)
-                watch.addEventListener('click', () => { this.watch.start(peer.id) })
-                row.lastChild.before(watch)
-            }
-            const mute = document.createElement('button')
-            mute.className = 'mute'
-            mute.textContent = isMuted ? 'Unmute' : 'Mute'
-            mute.setAttribute('aria-label', `${mute.textContent} ${peer.name}`)
-            mute.addEventListener('click', () => { this.voice.mute(peer.id); this.refreshList() })
+            const row = this.getRow(isMine ? `${peer.name} (your other screen)` : peer.name, peer.colour, place), acts = document.createElement('div')
+            acts.className = 'acts'
+            canWatch && acts.append(getButton('watch', 'Watch', `Watch ${peer.name}`, () => { this.watch.start(peer.id) }))
             // Nobody is asked to be friends with themselves
-            row.lastChild.before(...isMine ? [] : [ this.friendsList.getSave(peer, state) ], mute)
+            if(!isMine)
+            {
+                const save = this.friendsList.getSave(peer, state), { textContent: label } = save
+                save.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${state === 'new' ? ROW_ICONS.save : ROW_ICONS.saved}</svg><b></b>`
+                save.lastChild.textContent = label
+                save.title = save.getAttribute('aria-label')
+                acts.append(save)
+            }
+            const mute = getButton(isMuted ? 'muted' : 'mute', isMuted ? 'Unmute' : 'Mute', `${isMuted ? 'Unmute' : 'Mute'} ${peer.name}`, () => { this.voice.mute(peer.id); this.refreshList() })
+            mute.classList.add('mute')
+            acts.append(mute, getButton('ride', drive ? 'Join' : 'Ride to', `${drive ? 'Join' : 'Ride to'} ${peer.name}`, () => { this.joinRider(peer.id) }))
+            row.append(acts)
+            row.classList.add('is-rider')
+            this.places.set(peer.id, row.querySelector('span'))
             return row
         }), ...missing.map(([ name, { colour, place } ]) =>
         {
@@ -468,6 +543,7 @@ export class Party
         const rider = { id, name, tint: main, group, mesh, plate: this.plates.add(name), emoji: makeLabel(128, 128, 1.7), emojiTime: 0, samples: [], position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), lean: 0, isKnown: false, isFlying: false, progress: null, finish: null }
         this.game.scene.add(group)
         this.riders.set(id, rider)
+        this.game.quality.recheck()
         new Warmup().draw([ mesh, rider.emoji.label ])
         mesh.visible = rider.emoji.label.visible = false
         isQuiet || this.greet(id, name)
@@ -594,9 +670,10 @@ export class Party
         if(!rider)
             return
         this.riders.delete(id)
+        this.game.quality.recheck()
         this.game.map?.removeFriend?.(id)
         rider.group.removeFromParent()
-        rider.mesh.geometry.dispose()
+        drop(rider.mesh)
         rider.car?.dispose()
         this.voice.remove(id)
         rider.plate.element.remove()
@@ -707,10 +784,13 @@ export class Party
         return { position: isFlying ? plane.position : player.position, quaternion: physicalVehicle.quaternion, flags: (isFlying ? FLYING : 0) | (this.game.world.trail?.truck.isOn ? TRUCK | NAMES.indexOf(this.game.world.trail.truck.name) << 2 | (this.game.world.trail.kit.lights & 3) << 4 | (this.game.world.trail.kit.isBraking ? 64 : 0) | (this.game.world.trail.kit.isRunning ? 0 : 128) : 0), progress: this.game.world.trail?.run ? this.game.world.trail.getProgress() : this.race?.state === 'running' ? Math.round(this.race.progress / this.race.length * 250) : this.race?.state === 'done' ? 251 : this.moto.world ? this.moto.getProgress() : 255 }
     }
 
-    getSlowState()
+    // The place alone, for the lists, and the last stretch for those who can only be reached over the server
+    getSlowState(isSlow = false)
     {
-        const { position, quaternion, flags, progress } = this.getState()
-        return [ ...position.toArray().map(value => value.toFixed(1)), ...quaternion.toArray().map(value => value.toFixed(2)), flags, progress ].join(',')
+        const { position, quaternion, flags, progress } = this.getState(), time = this.now ?? performance.now() / 1000
+        isSlow && this.path.add(time, { position, quaternion }, true)
+        const state = [ ...position.toArray().map(value => value.toFixed(1)), ...quaternion.toArray().map(value => value.toFixed(2)), flags, progress ].join(',')
+        return { state, path: isSlow ? this.path.write(time, flags, progress) : undefined }
     }
 
     // "age": seconds the server had it
@@ -720,6 +800,9 @@ export class Party
         if(!rider)
             return
         const isSlow = typeof data === 'string'
+        if(isSlow && data.includes(';'))
+            return this.receivePath(rider, data, age)
+        rider.isByPath = false
         // The rope between two cars, see World/Recovery/Pull.js
         if(!isSlow && data.byteLength === 38)
             return this.game.world.trail?.kit.rope.receive(id, data)
@@ -733,21 +816,64 @@ export class Party
         if(quaternion.lengthSq() < 0.1)
             return
         const last = rider.samples.at(- 1)
+        this.hearFrom(rider)
+        if(isSlow && last?.position.distanceTo(position) < 0.05 && rider.isKnown)
+            return
+        // Overtaken on the way: its lights and its car are old too
+        if(!this.addSample(rider, position, quaternion.normalize(), isSlow ? LATE_SLOW : null, isSlow ? null : data.getUint16(22), age))
+            return
+        this.setLook(rider, values[7], values[8])
+    }
+
+    // Over the server: the last stretch of the drive in one letter
+    receivePath(rider, text, age)
+    {
+        const path = readPath(text)
+        if(!path)
+            return
+        // The same news once more: the server answers also while the other one is quiet
+        if(rider.isByPath && rider.clock?.stamp === path.stamp)
+            return
+        if(!rider.isByPath)
+        {
+            rider.isByPath = true
+            rider.clock = null
+            rider.late = 0
+            rider.samples.length = 0
+        }
+        // How long it lay there the server says itself. So the clock of the other one is known however seldom this device asks
+        const sent = getSent(rider, path.stamp, performance.now() - age * 1000, true)
+        if(sent === null)
+            return
+        this.hearFrom(rider)
+        for(const { age: before, place, turn } of path.items)
+        {
+            const time = sent - before, at = rider.clock.sent / 1000 - before, last = rider.samples.at(- 1)
+            if(last && at - last.at < 0.015)
+                continue
+            rider.samples.push({ time, at, position: new THREE.Vector3(...place), quaternion: new THREE.Quaternion(...turn).normalize() })
+        }
+        rider.samples.splice(0, rider.samples.length - 40)
+        rider.isKnown = true
+        this.setLook(rider, path.flags, path.progress)
+    }
+
+    hearFrom(rider)
+    {
         rider.heard = performance.now()
         rider.isAway && this.comeBack(rider)
         // Somebody who came back has a new number: the old one still stands where they were
         for(const other of this.riders.values())
             if(other !== rider && other.isKnown && other.name === rider.name && rider.heard - other.heard > 2500)
                 this.lose(other)
-        if(isSlow && last?.position.distanceTo(position) < 0.05 && rider.isKnown)
-            return
-        // Overtaken on the way: its lights and its car are old too
-        if(!this.addSample(rider, position, quaternion.normalize(), isSlow ? LATE_SLOW : null, isSlow ? null : data.getUint16(22), age))
-            return
-        rider.isFlying = !!(values[7] & FLYING)
-        rider.lights = values[7]
-        this.setTruck(rider, values[7] & TRUCK ? NAMES[values[7] >> 2 & 3] : null)
-        rider.progress = values[8] <= 251 ? Math.min(1, values[8] / 250) : null
+    }
+
+    setLook(rider, flags, progress)
+    {
+        rider.isFlying = !!(flags & FLYING)
+        rider.lights = flags
+        this.setTruck(rider, flags & TRUCK ? NAMES[flags >> 2 & 3] : null)
+        rider.progress = progress <= 251 ? Math.min(1, progress / 250) : null
     }
 
     // Gone from the world, the maps and the ghost view, until it is heard again
@@ -953,10 +1079,13 @@ export class Party
         {
             // Only the drive that was meant: others in the room go on alone
             this.game.world.trail.hazards.sequences.tell()
+            this.game.worlds?.getLand('deadzone')?.errands?.loads.tell()
             this.game.world.trail.openRun(message.r) && this.tell(`${peer.name} drives along`, 'Right behind you', 2.5)
         }
         else if(message.e === 'trail-tree')
             this.game.world.trail.extreme.hear(message)
+        else if(message.e === 'trail-tow')
+            this.game.worlds?.getLand('deadzone')?.errands?.loads.hear(message)
         else if(message.e === 'trail-event')
             this.game.world.trail.hazards.sequences.hear(message, late)
         else if(message.e === 'trail-invite')
@@ -1005,11 +1134,11 @@ export class Party
         else if(message.e === 'drag-invite' && this.game.worlds.current?.item.name !== 'drag')
             this.invite(`${peer.name} starts a drag race`, 'Race!', () => { this.enterGame('drag') })
         else if(message.e === 'drag' || message.e === 'drag-done' || message.e === 'drag-again')
-            this.drag.hear(peer.number, message)
+            this.drag.hear(peer.number, message, late)
         else if(message.e === 'moto-invite' && !this.moto.world)
             this.invite(`${peer.name} starts the Motocross Championship`, 'Race!', () => { this.moto.join(message.k) })
         else if(typeof message.e === 'string' && message.e.startsWith('moto'))
-            this.moto.hear(peer.number, message)
+            this.moto.hear(peer.number, message, late)
         else if(message.e === 'finish' && this.race && Number.isFinite(message.t) && message.t > 5 && message.t < 3600)
         {
             rider.finish = message.t
@@ -1123,6 +1252,7 @@ export class Party
     {
         if(this.link.me?.room !== room)
         {
+            this.ui.name.value ||= getName()
             await this.join({ room })
             if(this.link.me?.room !== room)
                 return this.show()
@@ -1265,6 +1395,18 @@ export class Party
         this.link.sendState(buffer.buffer)
     }
 
+    // Only a drive needs many letters. Who waits at the start sends few
+    feelBusy(now)
+    {
+        const { position } = this.game.player
+        if((this.felt ??= position.clone()).distanceTo(position) > 0.15 || [ ...this.riders.values() ].some(({ isByPath, pace }) => isByPath && pace?.lengthSq() > 0.1))
+        {
+            this.felt.copy(position)
+            this.lastMove = now
+        }
+        this.link.setBusy(now - (this.lastMove ?? - 9) < 1.5)
+    }
+
     // Behind a panel nothing is drawn, but the friends must not think that this one is gone
     beat()
     {
@@ -1298,6 +1440,11 @@ export class Party
         {
             this.lastSent = now - this.lastSent > gap * 2 ? now : this.lastSent + gap
             this.sendPlace(this.now)
+        }
+        if(this.link.hasSlow)
+        {
+            this.path.add(this.now, { position: this.game.plane.isActive ? this.game.plane.position : this.game.player.position, quaternion: this.game.physicalVehicle.quaternion })
+            this.feelBusy(now)
         }
         if(now - (this.lastPlace ?? 0) > 2)
         {

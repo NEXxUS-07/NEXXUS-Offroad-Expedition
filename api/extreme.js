@@ -2,7 +2,7 @@
 // The review of them (12 to 18 of 100 won, after 1,000 attempts) is for whoever sets up the course. The game never reads this
 const {url,token,db,prefix,limited}=require('./_shared.js')
 // As in folio/sources/data/extreme.js
-const MAPS=['peak','amazon','redrock','japan'],LOST=['left','reset','wrecked','rolled','fuel','lost'],OUT=['practice','late','closed'],LEAST=1000,BAND=[.12,.18]
+const MAPS=['peak','amazon','redrock','japan','deadzone'],LOST=['left','reset','wrecked','rolled','fuel','lost'],OUT=['practice','late','closed'],LEAST=1000,BAND=[.12,.18]
 // All or nothing, and the same attempt only once: a report whose answer was lost comes again. KEYS: list, counters, attempt
 const COUNT="if KEYS[3] and not redis.call('SET',KEYS[3],1,'NX','EX',ARGV[3]) then return 0 end;redis.call('SADD',KEYS[1],ARGV[1]);redis.call('HINCRBY',KEYS[2],ARGV[2],1);return 1",KEEP=30*86400
 const isCount=(v,most)=>Number.isInteger(v)&&v>=0&&v<=most
@@ -34,7 +34,7 @@ module.exports=async(req,res)=>{
  if(req.method!=='POST'||req.headers.origin!=='https://'+req.headers.host||req.headers['x-studio']!=='1'||!req.headers['content-type']?.startsWith('application/json'))return send(403,{error:'Use the same HTTPS site.'})
  const {map,version,result,reason,gate,isRetry,isConvoy,id}=req.body||{}
  const isRight=result==='won'?reason==='finish':result==='lost'?LOST.includes(reason):result==='out'&&OUT.includes(reason)
- if(!MAPS.includes(map)||!isCount(version,99)||version<1||!isRight||!isCount(gate,30)||id!==undefined&&!/^[a-f0-9]{32}$/.test(id))return send(400,{error:'This attempt could not be counted.'})
+ if(!MAPS.includes(map)||!isCount(version,99)||version<1||!isRight||!isCount(gate,40)||id!==undefined&&!/^[a-f0-9]{32}$/.test(id))return send(400,{error:'This attempt could not be counted.'})
  if(await limited(req,'extreme',40))return send(429,{error:'Too many attempts. Try again in 10 minutes.'})
  const course=map+':'+version
  const keys=[prefix+'extreme',prefix+'extreme:'+course,...id?[prefix+'extreme-seen:'+id]:[]]

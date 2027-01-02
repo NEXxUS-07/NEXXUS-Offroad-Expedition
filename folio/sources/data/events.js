@@ -1,5 +1,5 @@
 /**
- * The large events of the five maps: what happens at which metre, and how it goes on once it has begun. Everything in here follows from the seed
+ * The large events of the six maps: what happens at which metre, and how it goes on once it has begun. Everything in here follows from the seed
  * of the drive and from the seconds since an event began, so that two cars, a car that comes later and a drive that is taken up again see
  * the same avalanche and the same missing planks. World/Events/ draws it and lets the car feel it. Only in an expedition, as the winch
  * lines: races, points and Extreme keep the way they always had
@@ -93,6 +93,29 @@ export const SEQUENCES = {
         {
             id: 'cloud', kind: 'storm', at: 11168, late: 11186, from: 11192, to: 11332, safe: 11166, times: [ 4, 26, 6 ], air: 'cloud',
             words: 'Cloud over the ridge. Slowly from pole to pole', signs: [], poles: { from: 11190, to: 11336, every: 14 }
+        }
+    ],
+    // "river" is the metre of one of data/deadzone.json, "high" times as high as elsewhere. Each has dry ground before it, and three of them a way around
+    deadzone: [
+        {
+            id: 'veil', kind: 'flood', at: 4112, late: 4136, from: 4182, to: 4214, safe: 4110, times: [ 8, 15, 12 ], river: 4200, high: 0.8, lines: [], bonus: 8,
+            words: 'The stream rises! Look at the white post and wait until the orange is out of the water', calm: 'The stream falls. The road is open', signs: [ [ 4156, 3.3, 'bank' ] ]
+        },
+        {
+            id: 'lowbridge', kind: 'flood', at: 8396, late: 8424, from: 8534, to: 8586, safe: 8394, times: [ 9, 20, 14 ], river: 8560, high: 0.85, lines: [], bonus: 8,
+            words: 'A wave comes down the river! Wait for it, or take the Mill lane on the right', calm: 'The river falls. The low bridge is open', signs: [ [ 8430, - 3.3, 'bridge' ], [ 8522, 3.3, 'bank' ] ]
+        },
+        {
+            id: 'lowstreet', kind: 'flood', at: 8956, late: 8980, from: 9040, to: 9180, safe: 8954, times: [ 12, 24, 20 ], river: 9110, high: 0.4, lines: [], bonus: 8,
+            words: 'The drains are full, the street fills up. The Rail bank on the left stays dry', calm: 'The water runs off', signs: [ [ 8986, 3.3, 'bank' ] ]
+        },
+        {
+            id: 'outfall', kind: 'flood', at: 10496, late: 10522, from: 10614, to: 10646, safe: 10494, times: [ 7, 15, 11 ], river: 10630, high: 0.75, lines: [], bonus: 8,
+            words: 'The outfall breaks out! Wait, or take the Wall lane on the right', calm: 'The outfall is quiet', signs: [ [ 10530, - 3.3, 'bridge' ], [ 10604, 3.3, 'bank' ] ]
+        },
+        {
+            id: 'mudslide', kind: 'slide', at: 13372, late: 13396, from: 13432, to: 13458, safe: 13370, times: [ 4, 8, 6 ],
+            words: 'The slope comes down! Wait in the pullout on the left', calm: 'It lies still. Pass on the left', signs: [ [ 13374, - 6.6, 'pullout' ], [ 13424, 3.4, 'rocks' ] ], pullout: { from: 13376, to: 13398, room: 3 }, wall: 1, lane: - 1.5, bonus: 8
         }
     ]
 }
@@ -226,7 +249,7 @@ export const getRise = (spec, age) =>
     if(age < 0)
         return 0
     const [ cue, active, rest ] = spec.times
-    return 0.38 * smooth(0, cue, age) + 0.95 * smooth(cue, cue + 4, age) - (1.33 - LEFT) * smooth(cue + active - 3, cue + active + rest - 2, age)
+    return (spec.high ?? 1) * (0.38 * smooth(0, cue, age) + 0.95 * smooth(cue, cue + 4, age) - (1.33 - LEFT) * smooth(cue + active - 3, cue + active + rest - 2, age))
 }
 export const getRush = (spec, age) => 1 + 1.3 * clamp((getRise(spec, age) - LEFT) / 1.2, 0, 1)
 

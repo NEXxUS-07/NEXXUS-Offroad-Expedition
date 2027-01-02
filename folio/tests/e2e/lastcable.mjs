@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { open } from './kit.mjs'
 
 /**
- * Extreme on Japan with real driving: every ledge stops the tyres and lets the cable up, the tree turns only when it is pulled, and the winch at
+ * Extreme on Japan and in the Dead Zone with real driving: every ledge stops the tyres and lets the cable up, the tree turns only when it is pulled, and the winch at
  * the back holds the car on the slides. "cars" one after the other, "sites": 0 or 1 for every other ledge
  */
-export const lastcable = async (cars, sites = null) =>
+export const lastcable = async (cars, sites = null, map = 'japan') =>
 {
     const kit = await open(), { run, problems } = kit, notes = []
-    await kit.trail('japan', { mode: 'extreme', isPractice: true })
+    await kit.trail(map, { mode: 'extreme', isPractice: true })
     const count = await run(() =>
     {
         test.hold()
@@ -91,9 +91,9 @@ export const lastcable = async (cars, sites = null) =>
 }
 
 // A tree that no car pushes away, and the slides
-export const lasttree = async (cars) =>
+export const lasttree = async (cars, map = 'japan') =>
 {
-    const kit = await lastcable([]), { run, problems } = kit, wrong = [], notes = []
+    const kit = await lastcable([], null, map), { run, problems } = kit, wrong = [], notes = []
     for(const car of cars)
     {
         const out = await run((car) =>

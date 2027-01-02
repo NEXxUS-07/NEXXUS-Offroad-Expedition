@@ -41,8 +41,11 @@ export class MeshDefaultMaterial extends THREE.MeshLambertNodeMaterial
 
         this._colorNode = parameters.colorNode ?? color(0xffffff)
         this._normalNode = parameters.normalNode ?? normalWorld
+        this._litNode = parameters.litNode ?? null      // How it looks to the light, where the colour works that out
         this._alphaNode = parameters.alphaNode ?? float(1)
         this._shadowNode = parameters.shadowNode ?? float(0)
+        this._beamNode = parameters.beamNode ?? this.game.lighting.beamNode
+        this._shineNode = parameters.shineNode ?? null  // What a wet surface throws back
         this.alphaTest = parameters.alphaTest ?? 0.1
 
         this.normalNode = this._normalNode // Get rid of warning
@@ -73,7 +76,7 @@ export class MeshDefaultMaterial extends THREE.MeshLambertNodeMaterial
             // outputColor.assign(vec3(0.8))
 
             // Normal orientation
-            const reorientedNormal = this._normalNode.toVar()
+            const reorientedNormal = (this._litNode ?? this._normalNode).toVar()
             if(this.isTurned && (this.side === THREE.DoubleSide || this.side === THREE.BackSide))
             {
                 If(frontFacing.not(), () => { reorientedNormal.mulAssign(-1) })
@@ -120,7 +123,9 @@ export class MeshDefaultMaterial extends THREE.MeshLambertNodeMaterial
             }
             
             // Lamp of the lighthouse
-            outputColor.addAssign(baseColor.rgb.mul(this.game.lighting.beamNode))
+            outputColor.addAssign(baseColor.rgb.mul(this._beamNode))
+            if(this._shineNode)
+                outputColor.addAssign(this._shineNode)
 
             // Fog
             if(this.hasFog)

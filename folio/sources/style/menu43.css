@@ -564,6 +564,32 @@ html:not(.is-mode-touch).input-filter-menu .notifications { top: calc(100% - 96p
 .party .nexxus-menu-43 .list li { border-color: var(--line); }
 .party .nexxus-menu-43 .list strong { font: 600 var(--t-button) / 1.2 var(--label); }
 .party .nexxus-menu-43 .number { color: var(--accent); font: 700 calc(var(--t-title) * 1.05) / 1 var(--label); letter-spacing: 0.06em; }
+@media (min-height: 501px) { .party.is-on .sheet.nexxus-menu-43 { height: auto; max-height: min(660px, calc(100% - 32px)); } .party.is-on .nexxus-menu-43 .in .more { flex-wrap: nowrap; gap: 6px; } .party.is-on .nexxus-menu-43 .in .more button { flex: 1; padding: 0 9px; white-space: nowrap; font-size: clamp(13px, 0.4vw + 0.8vh, 16px); } }
+/* A rider in the room: who and where at the left, small buttons in one line at the right. Made for the width of the list, whatever the screen */
+.party .nexxus-menu-43 .in { container: riders / inline-size; }
+.party .nexxus-menu-43 .list .is-rider { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 1px 10px; padding: 6px 0; }
+.party .nexxus-menu-43 .is-rider i { grid-row: 1 / 3; }
+.party .nexxus-menu-43 .is-rider strong { align-self: end; }
+.party .nexxus-menu-43 .is-rider span { grid-area: 2 / 2; align-self: start; margin: 0; overflow: hidden; font: 500 12.5px / 1.25 var(--body); text-overflow: ellipsis; }
+.party .nexxus-menu-43 .acts { display: flex; grid-area: 1 / 3 / 3 / 4; gap: 5px; }
+.party .nexxus-menu-43 .acts button { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; width: 36px; min-height: 36px; padding: 0; font-size: clamp(13px, 0.4vw + 0.8vh, 15px); }
+html.is-mode-touch .party .nexxus-menu-43 .acts button { width: 44px; min-height: 44px; }
+.party .nexxus-menu-43 .acts button.ride { width: auto; padding: 0 11px; }
+html.is-mode-touch .party .nexxus-menu-43 .acts button.ride { width: auto; }
+.party .nexxus-menu-43 .acts svg { flex: none; width: 18px; height: 18px; }
+.party .nexxus-menu-43 .acts b { font: inherit; white-space: nowrap; }
+.party .nexxus-menu-43 .acts .ride svg { display: none; }
+.party .nexxus-menu-43 .acts .muted { color: #ff9d8a; }
+.party .nexxus-menu-43 .acts button:disabled { opacity: 0.55; }
+.party .nexxus-menu-43 .acts button:not(.ride) b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@container riders (min-width: 600px) {
+    .party .nexxus-menu-43 .acts button, html.is-mode-touch .party .nexxus-menu-43 .acts button { width: auto; padding: 0 11px; }
+    .party .nexxus-menu-43 .acts button:not(.ride) b { position: static; width: auto; height: auto; clip-path: none; }
+}
+@container riders (max-width: 300px) {
+    .party .nexxus-menu-43 .list .is-rider { grid-template-columns: 12px minmax(0, 1fr); }
+    .party .nexxus-menu-43 .acts { grid-area: 3 / 1 / 4 / 3; margin-top: 4px; }
+}
 @media (max-height: 500px) { .party .sheet.nexxus-menu-43 { padding: 8px 14px 12px; } }
 
 

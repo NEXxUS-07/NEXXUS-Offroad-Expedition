@@ -3,6 +3,7 @@ import { abs, attribute, float, Fn, max, mod, positionGeometry, smoothstep, step
 import { uniform } from '../utilities/uniform.js'
 import { Game } from '../Game.js'
 import { personal } from '../Personal.js'
+import { gloom } from './Cars.js'
 
 const random = (min, max) => min + Math.random() * (max - min)
 
@@ -127,7 +128,7 @@ export class Effects
         mesh.visible = count > 0
         if(!count && !hadAny)
             return
-        const { x, y, z } = camera.position, dark = this.game.dayCycles.intervalEvents.get('night').inInterval ? 0.3 : 1
+        const { x, y, z } = camera.position, dark = Math.min(this.game.dayCycles.intervalEvents.get('night').inInterval ? 0.3 : 1, 1 - gloom.value * 0.72)
         right.value.setFromMatrixColumn(camera.matrixWorld, 0)
         up.value.setFromMatrixColumn(camera.matrixWorld, 1)
         for(const item of items)
@@ -354,6 +355,8 @@ export class Effects
             return
         const wind = game.weather.wind.value
         air.color.value.setRGB(3 - biome.peak * 1.4, 0.9 + biome.peak * 0.75, 0.15 + biome.peak * 1.75)       // Embers in the canyon, snowflakes on the mountain
+        if(worlds?.current?.item.name === 'deadzone')
+            air.color.value.setRGB(0.05, 0.036, 0.02)       // Dead leaves in the wind, no light of their own
         air.scale.value = 0.045 + biome.peak * 0.03
         air.time.value += delta
         air.travel.value.x += delta * (1 + wind * 3 + blown * 16)

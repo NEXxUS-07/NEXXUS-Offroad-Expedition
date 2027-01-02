@@ -1,9 +1,9 @@
 import { Game } from './Game.js'
-import { getJapanDistance, JAPAN } from '../data/lands.js'
+import { DEADZONE, getDeadzoneDistance, getJapanDistance, JAPAN } from '../data/lands.js'
 import { HELMET } from './Map.js'
 import { MapBar } from './MapBar.js'
 
-const TEXTURE = 'ui/map/whole-day.webp?cb=2', JAPAN_TEXTURE = 'ui/map/japan-day.webp?cb=3'
+const TEXTURE = 'ui/map/whole-day.webp?cb=2', FAR = [ { name: 'japan', land: JAPAN, url: 'ui/map/japan-day.webp?cb=3', getDistance: getJapanDistance }, { name: 'deadzone', land: DEADZONE, url: 'ui/map/deadzone-day.webp?cb=1', getDistance: getDeadzoneDistance } ]
 const THEMES = {
     home: { title: 'Home' },
     desert: { title: 'Fire canyon' },
@@ -11,7 +11,8 @@ const THEMES = {
     amazon: { title: 'Amazon' },
     safari: { title: 'Safari' },
     redrock: { title: 'Red Rock' },
-    japan: { title: 'Japan Expedition' }
+    japan: { title: 'Japan Expedition' },
+    deadzone: { title: 'Dead Zone' }
 }
 
 /**
@@ -164,16 +165,13 @@ export class MiniMap
             context.translate(half, half)
             context.rotate(theta)
             context.drawImage(this.picture, (terrain.center.x - terrain.whole.size / 2 - player.x) * scale, (terrain.center.z - terrain.whole.size / 2 - player.z) * scale, extent, extent)
-            // Japan has a picture of its own, read when somebody comes near
-            if(getJapanDistance(player.x, player.z) < 200)
+            // The two outer lands have pictures of their own, read when somebody comes near
+            for(const { name, land, url, getDistance } of FAR)
             {
-                if(!this.japan)
-                {
-                    this.japan = new Image()
-                    this.japan.src = JAPAN_TEXTURE
-                }
-                const wide = JAPAN.picture * scale
-                this.japan.complete && this.japan.naturalWidth && context.drawImage(this.japan, (JAPAN.x - JAPAN.picture / 2 - player.x) * scale, (JAPAN.z - JAPAN.picture / 2 - player.z) * scale, wide, wide)
+                if(getDistance(player.x, player.z) >= 200)
+                    continue
+                const far = (this.far ??= {})[name] ??= Object.assign(new Image(), { src: url }), wide = land.picture * scale
+                far.complete && far.naturalWidth && context.drawImage(far, (land.x - land.picture / 2 - player.x) * scale, (land.z - land.picture / 2 - player.z) * scale, wide, wide)
             }
             context.restore()
 

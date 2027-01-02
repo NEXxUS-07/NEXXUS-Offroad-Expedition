@@ -6,7 +6,7 @@ import { getTrackPosts, getTrackRows } from './tracks.js'
  * map harder or easier change one number of one obstacle, and raise "version", so that old and new attempts are never counted together.
  * "car": the one the course is tested with, as it stands in the garage
  */
-export const EXTREME_MAPS = [ 'peak', 'amazon', 'redrock', 'japan' ]
+export const EXTREME_MAPS = [ 'peak', 'amazon', 'redrock', 'japan', 'deadzone' ]
 export const isExtreme = (map) => EXTREME_MAPS.includes(map)
 
 export const GOAL = { won: 0.15, band: [ 0.12, 0.18 ], least: 1000 }      // Of the valid attempts of one driver alone, on each map
@@ -16,7 +16,7 @@ export const STUFF = { kits: 1, patches: 2 }
 export const PATIENCE = { over: 40, dry: 30, lost: 14 }
 
 /**
- * "ration": fuel at each gate, "cans": spare cans on the roof, both in parts of a tank. Measured:
+ * "ration": fuel at each gate, "cans": spare cans on the roof, both in parts of a tank, "kits": to repair with, where one is too few for the length. Measured:
  * a whole drive takes 1.1 to 2.3 tanks on the Peak (the most with the waiting for stones that fall, and that is what counts there), 2.1 in the Amazon, 5 on Red Rock and 9.8 in Japan. A gate cannot give more than the tank holds, so it is the
  * hardest stretch that counts: the car gets home with 1.3 times the use, on the way of the Last Signal with 1.2 times.
  * "rows" lie across the track, metres from the start: "step" a ledge from side to side, "notch" two rocks with a gap, "log" wet timber,
@@ -57,6 +57,15 @@ export const COURSES = {
         slides: [ { post: 9531, from: 9534, to: 9556 }, { post: 11001, from: 11004, to: 11026 } ],
         fallen: [ { metres: 7116, side: 3.5, long: 6.6 } ],
         narrow: [ { from: 11630, to: 11663, half: 1.85 } ]
+    },
+    // Route 17 by night. The winch in every one of its six acts, and all of what lies on the road anyway
+    deadzone: {
+        version: 1, car: 'ridge', ration: 1, cans: 2, kits: 3, final: [ 16400, 16496 ],
+        name: 'Platform step', words: 'Between the posts, then the last ledge. The shelter is behind it',
+        pulls: [ pull(723), pull(2704), pull(4495), pull(6620, 12, 0.76), pull(7750, 12, 0.84), pull(8790), pull(10372), pull(11440), pull(13160), pull(13706), pull(15261), pull(16475) ],
+        slides: [ { post: 5351, from: 5354, to: 5376 }, { post: 14153, from: 14156, to: 14178 } ],
+        fallen: [ { metres: 9490, side: 3.5, long: 6.6 } ],
+        narrow: [ { from: 16424, to: 16452, half: 1.85 } ]
     }
 }
 
@@ -88,9 +97,9 @@ export const getPace = (cell) => cell > 0.2 ? 1 : 0.45 + cell * 2.75
 // The rules, for the menu
 export const getRules = (map, isPractice = false) =>
 {
-    const { cans } = COURSES[map]
+    const { cans, kits = STUFF.kits } = COURSES[map]
     return isPractice ? 'Practice: the same trail, back to the last gate as often as you like. It does not count.'
-        : `One attempt, all gates in order. No tow truck and no way back to a gate: a reset ends it. Winch and friends are allowed. On board: 1 repair kit, ${STUFF.patches} tyre patches, ${cans} fuel can${cans === 1 ? '' : 's'}. No time limit.`
+        : `One attempt, all gates in order. No tow truck and no way back to a gate: a reset ends it. Winch and friends are allowed. On board: ${kits} repair kit${kits === 1 ? '' : 's'}, ${STUFF.patches} tyre patches, ${cans} fuel can${cans === 1 ? '' : 's'}. No time limit.`
 }
 
 /**

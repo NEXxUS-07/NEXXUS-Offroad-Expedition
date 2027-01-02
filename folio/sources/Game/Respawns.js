@@ -112,6 +112,8 @@ export class Respawns
         this.items.set('redrock', { name: 'redrock', position: new THREE.Vector3(794.6, 9.2, 73.2), rotation: 0.06 })
         // And of the Japan Expedition, beyond the bridge
         this.items.set('japan', { name: 'japan', position: new THREE.Vector3(52.2, 16.2, 836.3), rotation: - 2.98 })
+        // And of the Dead Zone, on the road from the viaduct to Gate Seven
+        this.items.set('deadzone', { name: 'deadzone', position: new THREE.Vector3(292.8, 57, - 1295.4), rotation: 0.5 })
     }
 
     getByName(name)

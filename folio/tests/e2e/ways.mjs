@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { getTrackPosts } from '../../sources/data/tracks.js'
 import { open } from './kit.mjs'
+import { EXTREME_MAPS } from '../../sources/data/extreme.js'
 
 const CARS = [ 'ridge', 's70', 'runner', 's79' ]
 // Where the ground changes, metres: in the middle of the hard place of each map
@@ -45,7 +46,7 @@ export const points = async (map) =>
     const kit = await open({ width: 320, height: 200 }), notes = []
     await kit.run(TOOLS)
     // An attempt that counts is as it was
-    if(map !== 'safari')
+    if(EXTREME_MAPS.includes(map))
     {
         await kit.trail(map, { mode: 'extreme', isPractice: true })
         assert.deepEqual(await kit.run(() => { const { aids, bed, extreme } = game.world.trail; return [ aids.items.length, aids.anchors.length, aids.point, extreme.course.pulls ? bed.rows?.length === extreme.course.pulls.length : bed.rows === (extreme.course.rows ?? null) ] }), [ 0, 0, null, true ])

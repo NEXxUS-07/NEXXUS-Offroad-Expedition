@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { open } from './kit.mjs'
 
 /**
- * The plane and its view of the whole map, from the headquarters, by somebody who has been nowhere yet: all five maps, to the last rock of
+ * The plane and its view of the whole map, from the headquarters, by somebody who has been nowhere yet: all six maps, to the last rock of
  * the coast, on the screen, with names that have room
  */
 export const whole = async (isPhone) =>
@@ -34,8 +34,8 @@ export const whole = async (isPhone) =>
 
     const { away, jolt, at } = await run(() => lift())
     assert.ok(away > 1500, `It goes up: ${away} m`)
-    // 1900 metres in two seconds, softly: a cut would be more than all of it in one image
-    assert.ok(jolt < 260, `No jump on the way: ${jolt} m/s in image ${at}`)
+    // All the way in two seconds, softly: a cut would be more than all of it in one image. As much for each metre as when it was 1900
+    assert.ok(jolt < 260 / 1900 * away, `No jump on the way: ${jolt} m/s in image ${at}`)
 
     const seen = await run(() =>
     {
@@ -56,9 +56,9 @@ export const whole = async (isPhone) =>
                 box[0] = Math.min(box[0], point.x), box[1] = Math.min(box[1], point.y), box[2] = Math.max(box[2], point.x), box[3] = Math.max(box[3], point.y)
             }
         }
-        return { box, deepest, count, lands: plane.land.group.children.length, isShown: plane.land.group.visible, isFar: plane.isFar, loaded: [ 'amazon', 'safari', 'redrock', 'japan' ].filter(name => game.worlds.items[name].loading) }
+        return { box, deepest, count, lands: plane.land.group.children.length, isShown: plane.land.group.visible, isFar: plane.isFar, loaded: [ 'amazon', 'safari', 'redrock', 'japan', 'deadzone' ].filter(name => game.worlds.items[name].loading) }
     })
-    assert.ok(seen.isShown && seen.isFar && seen.lands === 4 && seen.count > 20000, JSON.stringify(seen))
+    assert.ok(seen.isShown && seen.isFar && seen.lands === 5 && seen.count > 20000, JSON.stringify(seen))
     assert.deepEqual(seen.loaded, [], 'Not one of the real lands has to be built for it')
     assert.ok(seen.box[0] > - 0.99 && seen.box[2] < 0.99 && seen.box[1] > - 0.99 && seen.box[3] < 0.99 && seen.deepest < 1, `All of it is on the screen: ${seen.box}`)
     assert.ok(Math.max(seen.box[2] - seen.box[0], seen.box[3] - seen.box[1]) > 1.6, `And no smaller than it has to be: ${seen.box}`)
@@ -74,18 +74,20 @@ export const whole = async (isPhone) =>
         return list.map(({ name }) => name)
     }
     const high = await check()
-    for(const name of [ 'Japan Expedition', 'Red Rock', 'Safari', 'Amazon', 'NEXX Peak' ])
+    for(const name of [ 'Dead Zone', 'Japan Expedition', 'Red Rock', 'Safari', 'Amazon', 'NEXX Peak' ])
         assert.ok(high.includes(name), `${name}: ${high}`)
 
     // Nearer with the wheel, along with the hand, and back. The same at any rate
     const { width, height } = page.viewportSize()
-    await page.mouse.move(width / 2, height * 0.6)
+    // Towards the headquarters, wherever the picture has it now
+    const over = await run(() => { const { plane, view: { camera } } = game, p = plane.point.clone().set(90, 0, 60).project(camera); return [ (p.x + 1) / 2, (1 - p.y) / 2 ] })
+    await page.mouse.move(width * over[0], height * over[1])
     await page.mouse.wheel(0, - 1200)
     for(let i = 0; i < 12; i++)
         await page.mouse.wheel(0, - 120)
     await page.waitForFunction(() => game.plane.zoom.goal < 0.3, null, { timeout: 60000 })
     const near = await run(() => { const flight = fly(1.2, 144); return { ...flight, now: game.plane.zoom.now, goal: game.plane.zoom.goal } })
-    assert.ok(Math.abs(near.now - near.goal) < 0.01 && near.goal >= 0.22, JSON.stringify(near))
+    assert.ok(Math.abs(near.now - near.goal) < 0.01 && near.goal >= 0.16, JSON.stringify(near))
     const low = await check()
     assert.ok(low.filter(name => !high.includes(name)).length >= 2, `Names that had no room come: ${high}, then ${low}`)
     await page.mouse.move(width / 2, height * 0.6)

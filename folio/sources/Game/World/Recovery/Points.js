@@ -11,6 +11,7 @@ import { getClay, getTrackPosts, getTrackRows } from '../../../data/tracks.js'
 import { HALF, isWinchLine, LineCount, WINCH_LINES } from '../../../data/winchlines.js'
 import { MeshDefaultMaterial } from '../../Materials/MeshDefaultMaterial.js'
 import { texture, uv } from 'three/tsl'
+import { drop } from '../../utilities/drop.js'
 
 const ORANGE = '#ff7a2c', WHITE = '#f4efe6', STEEL = '#3a3e44'
 const FAR = 90
@@ -159,10 +160,7 @@ export class Points
     clear()
     {
         for(const { mesh } of this.items.splice(0))
-        {
-            mesh.removeFromParent()
-            mesh.geometry.dispose()
-        }
+            drop(mesh)
         this.anchors = []
         this.point = this.hard = this.count = this.all = null
         this.lines = []

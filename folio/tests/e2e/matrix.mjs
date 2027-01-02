@@ -7,9 +7,9 @@
 import fs from 'node:fs'
 import { open } from './kit.mjs'
 
-const [ file = 'matrix.csv', only = 'peak,amazon,safari,redrock,japan' ] = process.argv.slice(2), CARS = [ 'ridge', 's70', 'runner', 's79' ]
-const LOCAL = { peak: { snow: 0.6, rain: 0, dust: 0 }, amazon: { snow: 0, rain: 0.8, dust: 0 }, safari: { snow: 0, rain: 0, dust: 0.5 }, redrock: { snow: 0, rain: 0, dust: 0.7 }, japan: { snow: 0, rain: 0.8, dust: 0 } }
-const AT = { peak: 420, amazon: 200, safari: 600, redrock: 700, japan: 420 }
+const [ file = 'matrix.csv', only = 'peak,amazon,safari,redrock,japan,deadzone' ] = process.argv.slice(2), CARS = [ 'ridge', 's70', 'runner', 's79' ]
+const LOCAL = { peak: { snow: 0.6, rain: 0, dust: 0 }, amazon: { snow: 0, rain: 0.8, dust: 0 }, safari: { snow: 0, rain: 0, dust: 0.5 }, redrock: { snow: 0, rain: 0, dust: 0.7 }, japan: { snow: 0, rain: 0.8, dust: 0 }, deadzone: { snow: 0, rain: 0.8, dust: 0 } }
+const AT = { peak: 420, amazon: 200, safari: 600, redrock: 700, japan: 420, deadzone: 700 }
 const done = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(line => /,PASS,/.test(line)) : []
 fs.writeFileSync(file, [ 'map,vehicle,time,condition,input,camera,result,evidence', ...done ].join('\n') + '\n')
 let failed = 0
@@ -34,7 +34,7 @@ for(const map of only.split(','))
                 const { trail, biomes: { fronts } } = game.world, vehicle = game.physicalVehicle, { chase } = game.view
                 test.hold()
                 fronts.forced = { rain: 0, snow: 0, dust: 0, mist: 0, wind: 0.3, cloud: 0.3, drift: 0, ...local, name: local ? 'storm' : 'fair' }
-                if(map === 'japan')
+                if(map === 'japan' || map === 'deadzone')
                     trail.hazards.storm = local ? 0.8 : 0
                 trail.metres = trail.run.keep = at
                 trail.index = Math.floor(at / 3)

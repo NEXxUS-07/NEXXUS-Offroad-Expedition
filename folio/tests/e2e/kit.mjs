@@ -213,7 +213,7 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
     // nothing at all was added is a fault, and so are five in all. "what" is a function of the page as text
     kit.until = async (what, argument) =>
     {
-        await kit.run(() => { window.still = null })
+        await kit.run(() => { window.standing = null })
         const end = await page.waitForFunction(([ what, argument ]) =>
         {
             window.waited ??= {}
@@ -221,9 +221,9 @@ export const open = async ({ isPhone = false, width = 640, height = 360, address
                 return 'done'
             const { worlds, world: { trail: { run } }, physics, rendering: { renderer: { info: { memory } } } } = game
             const now = JSON.stringify([ memory.geometries, memory.textures, physics.world.colliders.len(), performance.getEntriesByType('resource').length, worlds.isMoving, worlds.isCovered, Object.values(worlds.items).map(({ world }) => [ world?.warming && world.progress, world?.isWarm ]), run?.state, Math.round((run?.left ?? 0) * 4) ])
-            if(window.still?.now !== now)
-                window.still = { now, since: performance.now() }
-            return performance.now() - window.still.since > 60000 ? now : false
+            if(window.standing?.now !== now)
+                window.standing = { now, since: performance.now() }
+            return performance.now() - window.standing.since > 60000 ? now : false
         }, [ String(what), argument ], { timeout: 300000 }).then(handle => handle.jsonValue())
         assert.equal(end, 'done', `Nothing was added for a minute: ${what}`)
     }

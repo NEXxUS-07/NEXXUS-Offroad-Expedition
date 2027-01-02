@@ -118,6 +118,17 @@ export class Sequences
         return this.items[0]?.scene.getRise?.(x, z) ?? 0
     }
 
+    // The same for a land with several waters, by the metre of the trail where one of them runs
+    getLift(metre)
+    {
+        return this.items.reduce((most, { spec, scene }) => spec.river === metre ? Math.max(most, scene.rise ?? 0) : most, 0)
+    }
+
+    getRush(metre)
+    {
+        return this.items.reduce((most, { spec, scene }) => spec.river === metre ? Math.max(most, scene.rush ?? 1) : most, 1)
+    }
+
     get rush()
     {
         return this.items[0]?.scene.rush ?? 1

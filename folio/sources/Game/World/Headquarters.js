@@ -3,7 +3,7 @@ import { texture, vertexColor } from 'three/tsl'
 import { Game } from '../Game.js'
 import { InteractivePoints } from '../InteractivePoints.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
-import { PARKED, POINTS, SITES, SOLID, toWorld } from '../../data/headquarters.js'
+import { PARKED, POINTS, SITES, SOLID, toWorld, TRAIL_STEP } from '../../data/headquarters.js'
 import { MAPS } from '../../data/offroad.js'
 import { getBoard } from '../../data/board.js'
 import { Warmup } from '../Warmup.js'
@@ -90,7 +90,7 @@ export class Headquarters
     }
 
     /**
-     * One canvas for all pictures: the four lands, two screens of the studio, and the records of the visitor. Painted when the ride has
+     * One canvas for all pictures: the lands, two screens of the studio, and the records of the visitor. Painted when the ride has
      * begun, so nothing waits for it
      */
     setBoards()
@@ -110,8 +110,11 @@ export class Headquarters
             const [ px, pz ] = toWorld(place, a, b)
             quads.push(g.rotateY(place.turn).translate(px, y, pz))
         }
-        for(let i = 0; i < 4; i++)
-            add('trails', - 3.3 + i * 2.2, 1.98, 0.125, 1.98, 1.72, [ i * 256, 0, 256, 222 ])
+        // One for each land, side by side on the board of logs, on a dark ground
+        const lands = Object.keys(MAPS).length
+        add('trails', 0, 1.98, 0.12, 9, 1.94, [ 2, 224, 4, 4 ])
+        for(let i = 0; i < lands; i++)
+            add('trails', (i - (lands - 1) / 2) * TRAIL_STEP, 1.98, 0.128, TRAIL_STEP - 0.08, 1.72, [ i * 1024 / lands, 0, 1024 / lands, 222 ])
         add('studio', - 1.45, 1.75, - 1.55, 2.6, 1.55, [ 0, 230, 512, 305 ])
         add('studio', 1.45, 1.75, - 1.55, 2.6, 1.55, [ 512, 230, 512, 305 ])
         add('records', 0, 1.85, - 0.34, 4.1, 1.7, [ 0, 545, 1024, 425 ])

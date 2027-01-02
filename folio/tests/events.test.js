@@ -8,7 +8,7 @@ import { WINCH_LINES } from '../sources/data/winchlines.js'
 import { POINTS } from '../sources/data/recovery.js'
 
 const read = (name) => JSON.parse(fs.readFileSync(new URL(`../sources/data/${name}.json`, import.meta.url)))
-const DATA = { peak: read('trail'), amazon: read('amazon'), safari: read('safari'), redrock: read('redrock'), japan: read('japan') }
+const DATA = { peak: read('trail'), amazon: read('amazon'), safari: read('safari'), redrock: read('redrock'), japan: read('japan'), deadzone: read('deadzone'), deadzone: read('deadzone') }
 const all = Object.entries(SEQUENCES).flatMap(([ map, list ]) => list.map(spec => ({ map, spec })))
 const find = (map, kind) => SEQUENCES[map].find(spec => spec.kind === kind)
 const seeds = fc.integer({ min: 0, max: 1e9 })

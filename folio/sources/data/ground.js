@@ -60,13 +60,21 @@ const getPools = (pools, reach, { rows: R, half: HALF, step: STEP }) =>
 }
 
 /**
- * "size": { rows, half, step }. "h": heights. "points": of the trail, "river": points or null, "pools": when there is no river.
+ * "size": { rows, half, step }. "h": heights. "points": of the trail, "river": points or null, "streams": several of them, "pools": when there is no river.
  * "parts": [ { soil: [ wet, stone ], from, to } ]. "base": colours of the soil as a picture of the same size, or null
  */
-export const makeGround = function*({ size, h, points, river: stream, pools, parts, dry, isBare, base })
+export const makeGround = function*({ size, h, points, river: stream, streams = null, pools, parts, dry, isBare, base })
 {
     const { rows: R, step: STEP } = size
     const trail = yield* stamp(points, 9, size), river = stream ? yield* stamp(stream, 12, size) : { away: getPools(pools, 12, size) }
+    for(const { points: bed, half } of streams ?? [])
+    {
+        const one = yield* stamp(bed, 12 + half, size)
+        for(let i = 0; i < R * R; i++)
+            if(one.away[i] < 12 + half)
+                river.away[i] = Math.min(river.away[i], Math.max(0, one.away[i] - half + 5))
+        yield
+    }
     const soils = new Uint8Array(R * R * 3), normals = new Int16Array(R * R * 3), land = new Uint16Array(R * R * 4)
     for(let j = 0; j < R; j++)
     {

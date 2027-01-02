@@ -153,7 +153,7 @@ export class Drag
         for(const peer of party.link.peers.values())
         {
             const rider = party.riders.get(peer.id)
-            if(peer.isOpen && rider?.isKnown && performance.now() / 1000 - rider.samples.at(- 1).time < 3 && !rider.isFlying && party.getWorldName(rider) === 'drag')
+            if(party.link.canReach(peer) && rider?.isKnown && performance.now() / 1000 - rider.samples.at(- 1).time < 3 && !rider.isFlying && party.getWorldName(rider) === 'drag')
                 humans.push({ number: peer.number, name: peer.name, rider })
         }
         return humans.sort((a, b) => a.number - b.number)
@@ -412,11 +412,12 @@ export class Drag
         if((this.sent -= delta) <= 0 && this.party.isOn)
         {
             this.sent = BEAT
-            this.party.link.say({ e: 'drag', p: this.phase, t: Math.round((this.phase === 'race' ? this.clock : 0) * 1000) / 1000, d: this.seed ?? 0, l: this.lanes })
+            this.party.link.say({ e: 'drag', p: this.phase, t: Math.round((this.phase === 'race' ? this.clock : 0) * 1000) / 1000, d: this.seed ?? 0, l: this.lanes }, 'drag')
         }
     }
 
-    hear(number, message)
+    // "late": seconds it was on its way over the server
+    hear(number, message, late = 0)
     {
         if(!this.world)
             return
@@ -443,7 +444,7 @@ export class Drag
             if(p === 'race' && (d !== this.seed || this.phase !== 'race'))
             {
                 this.firstFinish = null
-                this.start(d, l, t)
+                this.start(d, l, t + late)
             }
             else if(p === 'over' && this.phase === 'race' && d === this.seed)
                 this.phase = 'over'

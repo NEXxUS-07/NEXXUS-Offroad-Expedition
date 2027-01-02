@@ -40,7 +40,8 @@ const LANDS = {
     savanna: { grey: 0.12, tone: [ 1.75, 1.42, 1.18 ], moss: 0.04 },
     redrock: { grey: 0.62, tone: [ 1.8, 1.16, 0.92 ], moss: 0 },
     // Grey stone that never dries
-    japan: { grey: 0.78, tone: [ 1.2, 1.24, 1.22 ], moss: 0.62 }
+    japan: { grey: 0.78, tone: [ 1.2, 1.24, 1.22 ], moss: 0.62 },
+    deadzone: { grey: 0.84, tone: [ 0.36, 0.38, 0.4 ], moss: 0.3 }
 }
 const WOOD = { grey: 0, tone: [ 1.5, 1.42, 1.34 ], moss: 0.2 }
 

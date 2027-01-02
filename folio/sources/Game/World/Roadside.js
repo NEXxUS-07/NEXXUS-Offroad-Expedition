@@ -3,13 +3,16 @@ import { Game } from '../Game.js'
 import { clamp } from '../utilities/maths.js'
 import { jungle } from '../Worlds/jungle.js'
 import { props as red } from '../Worlds/redrocks.js'
+import { props as night } from '../Worlds/deadzoneProps.js'
 import { savanna } from '../Worlds/savanna.js'
 import { buildProp, props } from './Props.js'
 import { buildStone, getScanMaterial, getWoodMaterial, whenScans } from './Scans.js'
 import { getLeafMaterial, loadPictures } from './Wild.js'
+import { getPlantMaterial } from '../Worlds/deadzoneWoods.js'
 import { buildTree } from './WildTrees.js'
 import { Wayside } from './Wayside.js'
 import { getLeaves } from '../Worlds/japanLook.js'
+import { drop } from '../utilities/drop.js'
 
 const EVERY = 1.7                               // Metres of the trail between two places on a side
 const NEAR = 4.3, WIDE = 5.5                    // Metres from the middle of the trail, clear of every car on it
@@ -22,6 +25,7 @@ const LANDS = {
     amazon: { land: 'jungle', list: [ [ 'fern', 'leaf', 0.44, 0.7, 1.35 ], [ 'heliconia', 'leaf', 0.18, 0.55, 0.9 ], [ 'mushroom', 'wood', 0.14, 0.6, 1.1 ], [ 'stone5', 'stone', 0.24, 0.2, 0.6 ] ] },
     safari: { land: 'savanna', list: [ [ 'drygrass', 'leaf', 0.42, 0.7, 1.3 ], [ 'aloe', 'leaf', 0.16, 0.5, 0.95 ], [ 'mound', 'wood', 0.08, 0.3, 0.6 ], [ 'stone5', 'stone', 0.34, 0.2, 0.7 ] ] },
     redrock: { land: 'redrock', list: [ [ 'drygrass', 'leaf', 0.16, 0.45, 0.9 ], [ 'stone5', 'stone', 0.4, 0.2, 0.75 ] ] },
+    deadzone: { land: 'deadzone', thick: 2.6, rows: 3, list: [ [ 'dead_fern', 'tree', 0.24, 0.45, 1 ], [ 'dead_heath', 'tree', 0.34, 0.35, 0.95 ], [ 'dead_shrub', 'tree', 0.24, 0.45, 0.95 ], [ 'fallen', 'wood', 0.03, 0.3, 0.5 ], [ 'stump', 'wood', 0.02, 0.4, 0.7 ], [ 'stone5', 'stone', 0.13, 0.14, 0.6 ] ] },
     // Held back: the look of Japan is approved as it is without them
     japan: { isHeld: true, land: 'japan', thick: 2.2, rows: 3, list: [ [ 'bracken', 'tree', 0.34, 0.5, 1 ], [ 'sedge', 'tree', 0.28, 0.5, 1 ], [ 'stump', 'wood', 0.05, 0.5, 0.8 ], [ 'stone5', 'stone', 0.33, 0.2, 0.65 ] ] }
 }
@@ -47,15 +51,15 @@ export class Roadside
     {
         const { quality, scene } = this.game, most = Math.round(MOST[quality.isMobile ? 0 : 1] * (LANDS[this.map].thick ?? 1)), { land, list } = LANDS[this.map]
         this.clear()
-        const kinds = { peak: props, amazon: jungle, safari: savanna, redrock: red, japan: jungle }[this.map]
+        const kinds = { peak: props, amazon: jungle, safari: savanna, redrock: red, japan: jungle, deadzone: night }[this.map]
         this.meshes = list.map(([ name, kind ]) =>
         {
-            const prop = kinds[name] ?? props[name], geometry = kind === 'stone' ? buildStone(name, land) : kind === 'tree' ? buildTree(name).leaves : kind === 'leaf' ? prop.leaves() : buildProp(name, prop)
+            const prop = kinds[name] ?? props[name], geometry = kind === 'stone' ? buildStone(name, land) : kind === 'tree' ? buildTree(name).leaves ?? buildTree(name).wood : kind === 'leaf' ? prop.leaves() : buildProp(name, prop)
             const tint = new Float32Array(most * 3)
             for(let i = 0; i < most * 3; i++)
-                tint[i] = (0.84 + chance(Math.floor(i / 3), 9) * 0.3) * (prop?.tone?.[i % 3] ?? 1)
+                tint[i] = (0.84 + chance(Math.floor(i / 3), 9) * 0.3) * (name.startsWith('dead_') ? 0.5 + chance(Math.floor(i / 3), 8) * 0.4 : 1) * (prop?.tone?.[i % 3] ?? 1)
             geometry.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3))
-            const mesh = new THREE.InstancedMesh(geometry, kind === 'stone' ? getScanMaterial() : kind === 'tree' ? getLeaves() : kind === 'leaf' ? getLeafMaterial() : getWoodMaterial(), most)
+            const mesh = new THREE.InstancedMesh(geometry, kind === 'stone' ? getScanMaterial() : kind === 'tree' ? name.startsWith('dead_') ? getPlantMaterial() : getLeaves() : kind === 'leaf' ? getLeafMaterial() : getWoodMaterial(), most)
             mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
             mesh.frustumCulled = false
             mesh.castShadow = !quality.isMobile && kind !== 'leaf' && kind !== 'tree'
@@ -69,11 +73,7 @@ export class Roadside
     clear()
     {
         for(const mesh of this.meshes)
-        {
-            mesh.removeFromParent()
-            mesh.geometry.dispose()
-            mesh.dispose()
-        }
+            drop(mesh)
         this.meshes = []
         this.at = null
     }

@@ -1,5 +1,5 @@
 import { Sea } from './sea-math.js'
-import { getEntry, getEntryDistance, getGateSpeed, getJapanDepth, getJapanDistance, getJapanShore, getStraitDistance, isInJapan, isOnStrait, JAPAN } from '../../data/lands.js'
+import { BRIDGES, DEADZONE, getBridge, getBridgeDistance, getDeadzoneDepth, getDeadzoneDistance, getDeadzoneShore, getEntry, getEntryDistance, getGateSpeed, getJapanDepth, getJapanDistance, getJapanShore, isInDeadzone, isInJapan, isOnBridge, JAPAN } from '../../data/lands.js'
 import * as THREE from 'three/webgpu'
 import gsap from 'gsap'
 import { attribute, Fn, float, mix, texture, time, uv, vec2, vec3, vec4 } from 'three/tsl'
@@ -30,6 +30,7 @@ export const WORLDS = [
     { name: 'safari', title: 'Safari', project: null, x: 529, z: - 158, load: () => import('./Safari.js') },
     { name: 'redrock', title: 'Red Rock', project: null, x: 794, z: 73, load: () => import('./RedRock.js') },
     { name: 'japan', title: 'Japan Expedition', project: null, x: 0, z: 0, load: () => import('./Japan.js') },
+    { name: 'deadzone', title: 'Dead Zone', project: null, x: 0, z: 0, load: () => import('./DeadZone.js') },
     // Which of the six tracks is known by Party/Moto.js
     { name: 'moto', title: 'Motocross', project: 'Championship', colour: '#ff5a26', x: 86.5, z: 57.5, load: null },
     ...TRACKS.map(({ name, title }) => ({ name: `moto-${name}`, title, project: null, load: () => import('./Motocross.js') }))
@@ -37,8 +38,8 @@ export const WORLDS = [
 
 // Lands around the island, on the same map: metres from its middle. A river lies between them
 export const RINGS = [ { name: 'amazon', inner: 246, outer: 400 }, { name: 'safari', inner: 404, outer: 540 }, { name: 'redrock', inner: 541, outer: 893 } ]
-// All of them, and Japan around Red Rock. The channel between the two is no circle, see data/lands.js
-const LANDS = [ ...RINGS, { name: 'japan', isCoast: true } ]
+// All of them, Japan around Red Rock and the Dead Zone around Japan. The channels between these are no circles, see data/lands.js
+const LANDS = [ ...RINGS, { name: 'japan', isCoast: true, getDistance: getJapanDistance, isIn: isInJapan }, { name: 'deadzone', isCoast: true, getDistance: getDeadzoneDistance, isIn: isInDeadzone } ]
 
 /**
  * Small worlds with one game each, far away from the island. Each is a file of its own that only loads close to its door.
@@ -50,6 +51,7 @@ export class Worlds
     constructor()
     {
         this.game = Game.getInstance()
+        this.bridges = {}
         this.items = Object.fromEntries(WORLDS.map(item => [ item.name, { ...item, world: null, loading: null } ]))
         this.current = null
         this.isMoving = false
@@ -361,6 +363,8 @@ export class Worlds
     {
         if(isInJapan(x, z))
             return 'japan'
+        if(isInDeadzone(x, z))
+            return 'deadzone'
         const radius = this.game.terrain.getRadius(x, z)
         return radius > 541 ? 'redrock' : radius > 402 ? 'safari' : radius > 246 ? 'amazon' : null
     }
@@ -406,15 +410,15 @@ export class Worlds
         // The light belongs to the place that is seen, also in the ghost view of a friend
         const isWatching = !!party?.watch.isOn, seen = isWatching ? this.getRing(eye.x, eye.z) : this.current?.item.name
         const reach = floor.size * 0.72
-        // Metres to Japan, and from its border into it: from there one still sees Red Rock over the water
-        const isOut = isInJapan(eye.x, eye.z), way = Math.min(getJapanDistance(eye.x, eye.z), getJapanDistance(x, z)), deep = isOut ? getJapanDepth(eye.x, eye.z) : 0
-        // Each loads for the other only where one can cross: whoever drives along the channel is not charged for both
-        const isCrossing = Math.min(getStraitDistance(eye.x, eye.z), getStraitDistance(x, z)) < 190
-        this.updateStrait(eye)
+        // The two outer lands, and the metres from the border of Japan into it: from there one still sees Red Rock over the water
+        const isLast = isInDeadzone(eye.x, eye.z), isOut = isLast || isInJapan(eye.x, eye.z), deep = isOut ? getJapanDepth(eye.x, eye.z) : 0
+        // Each loads for the other only where one can cross: whoever drives along a channel is not charged for both
+        const bridge = BRIDGES.find(one => Math.min(getBridgeDistance(one, eye.x, eye.z), getBridgeDistance(one, x, z)) < 190), crosses = bridge?.lands
+        this.updateBridges(eye)
         this.keepSafe(x, z)
         for(const ring of LANDS)
         {
-            const { name, inner, outer, isCoast } = ring, land = this.getLand(name)
+            const { name, inner, outer, isCoast } = ring, land = this.getLand(name), isCrossing = !!crosses?.includes(name), way = isCoast ? Math.min(ring.getDistance(eye.x, eye.z), ring.getDistance(x, z)) : 0
             if(!land)
             {
                 // Nor from high above: there the plane has its own picture of all lands
@@ -422,18 +426,19 @@ export class Worlds
                     continue
                 // Not in the middle of a drive somewhere else: that one stays smooth
                 // but whoever goes for the bridge on an expedition needs the other side of it. A phone has less room: only once that is sure
-                const isGoing = run && run.map !== name && isCrossing && (trail.isCrossing || run.mode === 'explore' && !run.drill && !quality.isMobile && [ 'redrock', 'japan' ].includes(run.map) && [ 'redrock', 'japan' ].includes(name) && getEntryDistance(name, x, z) < 60)
+                const isGoing = run && run.map !== name && isCrossing && (trail.isCrossing || run.mode === 'explore' && !run.drill && !quality.isMobile && crosses.includes(run.map) && getEntryDistance(bridge, name, x, z) < 60)
                 if(isGoing)
-                    (isCoast || name === 'redrock') && this.fetchLand(name, true, false)
+                    this.fetchLand(name, true, false)
                 else if(!run || run.map === name)
-                    isCoast ? (way === 0 || isCrossing) && this.fetchLand(name, true, isInJapan(x, z)) : (!isOut || name === 'redrock' && isCrossing) && this.fetchLand(name, Math.max(middle, radius) > inner - 96 && Math.min(middle, radius) < outer + 96, radius > inner && !isInJapan(x, z) && (radius < outer || name === RINGS.at(- 1).name))
+                    isCoast ? (way === 0 || isCrossing) && this.fetchLand(name, true, ring.isIn(x, z)) : (!isOut || isCrossing) && this.fetchLand(name, Math.max(middle, radius) > inner - 96 && Math.min(middle, radius) < outer + 96, radius > inner && !isInJapan(x, z) && !isInDeadzone(x, z) && (radius < outer || name === RINGS.at(- 1).name))
                 continue
             }
             const isShown = plane.isFar ? false : isCoast ? way < fog.far.value : (!isOut || name === 'redrock' && deep < fog.far.value) && Math.max(middle, radius) + fog.far.value > inner - 14 && Math.min(middle, radius) - fog.far.value < outer
             if(isShown !== !!land.isShown)
                 land.show(isShown)
-            // Long gone, and nobody on the way there
-            land.hidden = isShown || way < 400 || run?.map === name || plane.isActive || !land.rest ? 0 : (land.hidden ?? 0) + delta
+            // Long gone, and nobody on the way there. An expedition along the channel comes back only over a bridge
+            const isAround = run ? BRIDGES.some(one => one.lands.includes(name) && getBridgeDistance(one, x, z) < 400) : way < 400
+            land.hidden = isShown || isAround || run?.map === name || plane.isActive || !land.rest ? 0 : (land.hidden ?? 0) + delta
             if(land.hidden > REST)
             {
                 land.hidden = land.mood = 0
@@ -441,7 +446,7 @@ export class Worlds
                 continue
             }
             land.mood = clamp((land.mood ?? 0) + clamp((seen === name ? 1 : 0) - (land.mood ?? 0), - delta * 0.7, delta * 0.7), 0, 1)
-            land.grass.show(isShown && (isCoast ? getJapanDistance(eye.x, eye.z) < reach : !isOut && middle + reach > inner - 2 && middle - reach < outer) && !plane.isShown)
+            land.grass.show(isShown && (isCoast ? ring.getDistance(eye.x, eye.z) < reach : !isOut && middle + reach > inner - 2 && middle - reach < outer) && !plane.isShown)
             if(isShown && land !== this.current)
                 land.update(delta)
         }
@@ -450,7 +455,7 @@ export class Worlds
         floor.mesh.visible = grass.mesh.visible = middle - reach < 246 && !plane.isShown
         // Red Rock has a sea of its own
         const redrock = this.getLand('redrock')
-        const coast = isOut && Math.min(deep, getJapanShore(eye.x, eye.z))
+        const coast = isLast ? Math.min(getDeadzoneDepth(eye.x, eye.z), getDeadzoneShore(eye.x, eye.z)) : isOut && Math.min(deep, getJapanShore(eye.x, eye.z))
         waterSurface.mesh.visible = isOut ? plane.isShown || coast < 70 + reach && !redrock?.isShown : (plane.isShown || middle - reach < 262 || middle + reach > 384 && middle - reach < 412 || !redrock && middle + reach > 534 && !this.getLand('safari')?.sea?.visible)
         // And not where all of it lies under the ground, or behind the camera
         if(waterSurface.mesh.visible && !plane.isShown && middle > 246)
@@ -477,10 +482,12 @@ export class Worlds
         if(run && current && run.map === current.item.name)
             return current
         // The land behind stays until the one in front is there
-        if(current && isOnStrait(x, z) && !(this.getLand('japan') && this.getLand('redrock')))
+        if(current && getBridge(x, z)?.lands.some(name => !this.getLand(name)))
             return current
         if(isInJapan(x, z))
             return this.getLand('japan')
+        if(isInDeadzone(x, z))
+            return this.getLand('deadzone')
         const amazon = this.getLand('amazon'), safari = this.getLand('safari'), redrock = this.getLand('redrock')
         if(redrock && radius > (current === redrock ? 539 : 543))
             return redrock
@@ -490,12 +497,16 @@ export class Worlds
         return amazon && (radius > 252 || radius > 215 && amazon.getHeight(x, z) > terrain.getIslandHeight(x, z) + (isIn ? - 0.1 : 0.25)) ? amazon : null
     }
 
-    // The bridge between Red Rock and Japan. A file of its own that is only read when somebody comes that way
-    updateStrait(eye)
+    // The bridges between the outer lands. A file of its own that is only read when somebody comes that way
+    updateBridges(eye)
     {
-        if(!this.strait && (this.items.redrock.world || this.items.japan.world) && getStraitDistance(eye.x, eye.z) < 330)
-            this.strait = import('./Strait.js').then(({ Strait }) => { this.strait = new Strait() }).catch(() => { setTimeout(() => { this.strait = null }, 8000) })
-        this.strait?.update?.(eye)
+        for(const bridge of BRIDGES)
+        {
+            const { lands } = bridge, name = lands.join('-'), { bridges } = this
+            if(!bridges[name] && lands.some(land => this.items[land].world) && getBridgeDistance(bridge, eye.x, eye.z) < 330)
+                bridges[name] = import('./Strait.js').then(({ Strait }) => { bridges[name] = new Strait(bridge) }).catch(() => { setTimeout(() => { bridges[name] = null }, 8000) })
+            bridges[name]?.update?.(eye)
+        }
     }
 
     fetchLand(name, isNear, isThere)
@@ -508,7 +519,7 @@ export class Worlds
         }
         const { x, y, z } = player.position
         // Faster than the network. Not on the bridge: there the car waits in the light, see holdBridge()
-        if(!isThere || plane.isActive || this.isMoving || !item.loading || isOnStrait(x, z))
+        if(!isThere || plane.isActive || this.isMoving || !item.loading || isOnBridge(x, z))
             return
         this.isMoving = true
         // There is no ground yet
@@ -542,7 +553,7 @@ export class Worlds
                 count += inContact ? 1 : 0
         else
             count = vehicle.wheels.inContactCount
-        if(count < 2 || name && !this.getLand(name) && !isOnStrait(x, z))
+        if(count < 2 || name && !this.getLand(name) && !isOnBridge(x, z))
             return
         const { position } = vehicle
         this.safe = Object.assign(this.safe ?? {}, { x: position.x, y: position.y, z: position.z, rotation: vehicle.yRotation, time: ticker.elapsed })
@@ -563,7 +574,7 @@ export class Worlds
         this.frozen = null
         if(player.state === Player.STATE_LOCKED && !trail?.run && !this.isResult)
             player.state = Player.STATE_DEFAULT
-        name && !this.getLand(name) && !isOnStrait(x, z) && this.goSafe()
+        name && !this.getLand(name) && !isOnBridge(x, z) && this.goSafe()
     }
 
     // "again" for the one button, "back" for the other. The drive that goes on behind the card is not touched
@@ -577,11 +588,11 @@ export class Worlds
     // Metres to each friend's car in front on the deck
     getQueue(x, z, way)
     {
-        return [ ...this.game.party?.riders.values() ?? [] ].filter(({ isKnown, isTruck, position }) => isKnown && isTruck && isOnStrait(position.x, position.z) && Math.abs(position.x - x) < 3).map(({ position }) => (position.z - z) * way).filter(gap => gap > 1.5 && gap < 30)
+        return [ ...this.game.party?.riders.values() ?? [] ].filter(({ isKnown, isTruck, position }) => isKnown && isTruck && isOnBridge(position.x, position.z) && Math.abs(position.x - x) < 3).map(({ position }) => (position.z - z) * way).filter(gap => gap > 1.5 && gap < 30)
     }
 
     /**
-     * On the bridge between Red Rock and Japan, before the physics: a car that is faster than the land in front of it stops softly on the deck, with
+     * On a bridge between two lands, before the physics: a car that is faster than the land in front of it stops softly on the deck, with
      * the land behind it all around, and goes on when the other one is there. When that fails, the player is asked
      */
     holdBridge()
@@ -592,9 +603,10 @@ export class Worlds
             body.setLinvel({ x: 0, y: 0, z: 0 }, true)
             body.setTranslation(this.frozen, true)
         }
-        const to = this.isMoving || this.isAway || plane.isActive || !isOnStrait(x, z) ? null : !this.getLand('japan') ? 'japan' : !this.getLand('redrock') ? 'redrock' : null, way = to === 'japan' ? 1 : - 1, velocity = body.linvel()
+        const bridge = this.isMoving || this.isAway || plane.isActive ? null : getBridge(x, z), [ first, last ] = bridge?.lands ?? [], to = !bridge ? null : !this.getLand(last) ? last : !this.getLand(first) ? first : null
+        const way = (bridge?.way ?? 1) * (to === last ? 1 : - 1), velocity = body.linvel()
         // A friend waits there already: behind that car, not in it
-        const speed = to ? Math.min(getGateSpeed(to, z), ...this.getQueue(x, z, way).map(gap => Math.max(0, gap - 6) * 2)) : Infinity
+        const speed = to ? Math.min(getGateSpeed(to, z, bridge), ...this.getQueue(x, z, way).map(gap => Math.max(0, gap - 6) * 2)) : Infinity
         if(velocity.z * way > speed)
             body.setLinvel({ x: velocity.x, y: velocity.y, z: speed * way }, true)
         // Close to the end of what is there: now it loads without regard for the pictures in between
@@ -641,8 +653,8 @@ export class Worlds
     // Off the bridge to the land where one came from, with the back to it
     goBack(to)
     {
-        const { trail } = this.game.world, name = to === 'japan' ? 'redrock' : 'japan', { points, data: { link } } = trail.maps[name]
-        const list = link ? link.map(([ x, z, y ]) => [ JAPAN.x - x, JAPAN.z - z, y + JAPAN.y ]) : points, at = link ? 2 : getEntry(points), [ x, z, y ] = list[at], [ nextX, nextZ ] = list[at + 1]
+        const { trail } = this.game.world, { player: { position } } = this.game, bridge = getBridge(position.x, position.z) ?? BRIDGES.find(({ lands }) => lands.includes(to)), isFirst = to === bridge.lands[1], name = bridge.lands[isFirst ? 0 : 1], { points, data: { link } } = trail.maps[name]
+        const ground = name === 'japan' ? JAPAN : DEADZONE, list = isFirst ? points : link.map(([ x, z, y ]) => [ ground.x - x, ground.z - z, y + ground.y ]), at = isFirst ? getEntry(points, bridge) : 2, [ x, z, y ] = list[at], [ nextX, nextZ ] = list[at + 1]
         trail.put({ x, y, z, angle: Math.atan2(z - nextZ, nextX - x) })
         trail.settle()
     }
@@ -920,6 +932,12 @@ export class Worlds
                 // Except at night
                 land?.mood > 0 && this.mixFog(land, land.mood, colorA, colorB, near, far, 1 - (this.game.world.trail?.dark ?? 0))
             }
+    }
+
+    // Of a land where it is always night, instead of that of the moon over the others
+    get night()
+    {
+        return this.current?.settings.night ?? null
     }
 
     mixFog({ settings: { fog } }, amount, colorA, colorB, near, far, light = 1)

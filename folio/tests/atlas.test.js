@@ -17,7 +17,7 @@ const away = (x, y, list) =>
     return best
 }
 
-for(const [ map, file ] of [ [ 'peak', 'trail' ], [ 'amazon', 'amazon' ], [ 'safari', 'safari' ], [ 'redrock', 'redrock' ], [ 'japan', 'japan' ] ])
+for(const [ map, file ] of [ [ 'peak', 'trail' ], [ 'amazon', 'amazon' ], [ 'safari', 'safari' ], [ 'redrock', 'redrock' ], [ 'japan', 'japan' ], [ 'deadzone', 'deadzone' ] ])
     test(`${map}: the drawn trail is the real one`, () =>
     {
         const { at: [ cx, cz, s, base, tilt, lift, drop ], stages, checks } = atlas[map], data = read(file)
@@ -40,3 +40,13 @@ for(const [ map, file ] of [ [ 'peak', 'trail' ], [ 'amazon', 'amazon' ], [ 'saf
             assert.ok(Math.hypot(x - checks[i * 2], y - checks[i * 2 + 1]) < 1.5, `Checkpoint ${i}`)
         }
     })
+
+test('the menu knows how high every trail goes, all along it', () =>
+{
+    const heights = read('heights')
+    for(const [ map, file ] of [ [ 'peak', 'trail' ], [ 'amazon', 'amazon' ], [ 'safari', 'safari' ], [ 'redrock', 'redrock' ], [ 'japan', 'japan' ], [ 'deadzone', 'deadzone' ] ])
+    {
+        const { points } = read(file), long = (points.length - 1) * 3
+        assert.ok(heights[map] && Math.abs(heights[map].length * heights.step - long) <= heights.step * 1.5, `${map}: ${heights[map]?.length} heights for ${long} m`)
+    }
+})

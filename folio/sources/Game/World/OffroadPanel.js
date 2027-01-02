@@ -19,6 +19,8 @@ const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const RIDES = Object.keys(CARS)
 const icon = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`
 
+// Lands with a picture and no silent film of them
+
 /**
  * Where an off-road drive begins. One page tells all about the chosen map: how far, how high, what ground, which car, which stages are open. From
  * there it starts, or goes to the garage and back, or to a room with friends. Who waits in the same room with this panel open comes along as
@@ -58,8 +60,9 @@ export class OffroadPanel
     static wait(map)
     {
         const panel = OffroadPanel.instance ??= new OffroadPanel()
-        panel.hide()
+        // The choice first: who never opened the panel before has none yet, and closing it asks for the car
         panel.choice = { ...panel.trail.records.choice }
+        panel.hide()
         panel.isTogether = panel.isWaiting = true
         panel.hasCar = false
         panel.call = null

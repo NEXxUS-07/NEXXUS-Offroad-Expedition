@@ -209,6 +209,8 @@ export const getClearInk = (around) => { const ink = attribute('ink', 'vec4'); r
 
 // What lies on the road, for the light and the mud below the car: see Underbody.js
 export const soil = uniform(new THREE.Color('#8a7a66'))
+// 1 in the night of the Dead Zone: there the sky is the only light, blue and weak, and every lamp is seen in the wet paint
+export const gloom = uniform(0)
 
 /**
  * Metal below a car. No sun gets there: the light comes in flat from all sides and from the road, and what is polished shows a bright
@@ -304,6 +306,13 @@ export const getCarMaterial = (positionNode = null, hasShell = false, isClear = 
         base = base.mul(mix(float(1), high.mul(0.1).add(0.66), near))
         shine = shine.mul(near.mul(0.6).oneMinus()).add(fog.color.mul(mix(float(0.75), float(1.35), high)).mul(coat))
     }
+    // Under a blue sky at night red and yellow go dark first. The paint itself stays what it is: all of this is light
+    const grey = base.dot(vec3(0.3, 0.5, 0.2)), lampWay = lighting.workPosition.sub(positionWorld).toVar(), lampFar = lampWay.length().toVar()
+    base = mix(base, mix(base, vec3(grey), 0.2).mul(vec3(0.36, 0.5, 0.66)), gloom)
+    // Drops stand on what the rain reaches, each with a little sky in it
+    const drops = texture(pictures.detail, positionLocal.xy.mul(9.7).add(positionLocal.zx.mul(7.9))).g.smoothstep(0.6, 0.7).mul(near).mul(damp).mul(open2.mul(0.7).add(0.3)).mul(gloss).mul(isMatt.oneMinus())
+    const glint = mirrored.dot(lampWay.div(lampFar)).max(0), lamp = glint.pow(70).mul(1.6).add(glint.pow(9).mul(0.16)).mul(lampFar.smoothstep(24, 5)).mul(lighting.workPower.mul(0.4)).mul(gloss.mul(gloss)).mul(clean.mul(0.7).add(0.3))
+    shine = shine.mul(gloom.mul(0.5).add(1)).add(fog.color.mul(drops.mul(0.55).add(edge.mul(0.35))).add(vec3(1, 0.5, 0.17).mul(lamp.mul(drops.add(1)))).mul(gloom))
     // The road throws its own light up against the sides and the sills. The one of the island has the colour of its ground, whatever map it is
     const lit = base.mul(soil).mul(normalWorld.y.smoothstep(0.35, - 0.8)).mul(positionLocal.y.smoothstep(1.7, 0.4)).mul(0.9)
     const made = new MeshDefaultMaterial({ colorNode: (positionNode && !hasShell ? base.mul(old.mul(1.1).add(1)) : base).add(shine).add(ink.mul(look.w).mul(clean.max(0.6)).mul(1.2)).add(lit), hasWater: false, hasLightBounce: false, ...hasShell || isClear ? { alphaNode: hasShell ? getShell().mul(getHoles(inside.clear)) : getHoles(float(1)) } : {} })

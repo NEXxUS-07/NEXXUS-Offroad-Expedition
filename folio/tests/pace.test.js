@@ -5,6 +5,7 @@ import { ride } from './help/pace.mjs'
 import { drive } from './help/device.mjs'
 import { judge } from '../sources/data/pressure.js'
 import { Sea } from '../sources/Game/Worlds/sea-math.js'
+import { getGraphics } from '../sources/data/graphics.js'
 
 const IMAGE = 1000 / 60, DEVICES = [ [ 'laptop', false ], [ 'phone', true ] ]
 const even = () => IMAGE, late = (i) => i % 4 === 3 ? IMAGE * 2 : IMAGE, stalls = (i) => i % 10 === 9 ? IMAGE * 5 : IMAGE
@@ -72,7 +73,10 @@ for(const [ name, isMobile ] of DEVICES)
     test(`${name}: slow for some seconds, then smooth again: a change that still waits is dropped, details come back`, () =>
     {
         const { load, later, sizes } = ride({ isMobile, seconds: 90, gap: (i, { time }) => time < 3.4 ? 23.33 : IMAGE })
-        assert.ok(load.level < 2 && !later && sizes.length <= (isMobile ? 0 : 1), JSON.stringify([ load.level, sizes ]))
+        // A laptop gives some sharpness at once. It comes back during the same ride, in small steps that are far apart, and all of it
+        const steps = JSON.stringify([ load.level, sizes ])
+        assert.ok(load.level < 2 && !later && sizes.length <= (isMobile ? 0 : 3), steps)
+        assert.ok(isMobile || sizes.at(- 1)[1] === 1 && sizes.every(([ time, scale ], i) => i === 0 || scale > sizes[i - 1][1] && time - sizes[i - 1][0] > 25), steps)
     })
 
     test(`${name}: 30 images a second on purpose are not slow`, () =>
@@ -315,4 +319,30 @@ test('the battery saver gives the own choice back, and measuring again forgets o
     assert.deepEqual([ later.preset, later.target, later.places.known.japan ], [ 'high', 90, undefined ])
     const broken = ride({ gap: () => 16.7, seconds: 1, saved: { 'ride-graphics': JSON.stringify({ version: 10, choice: 0, preset: 'low', target: 30, saver: { preset: 'toString', target: 7 } }) } }).quality
     assert.equal(broken.isSaving, false)
+})
+
+test('What one map needed holds no other map back, and is there again on the way back to it', () =>
+{
+    const at = (second, name) => [ Math.round(second * 60), ({ quality }) => quality.goTo(name) ], seen = {}
+    const look = (second, name) => [ Math.round(second * 60), ({ quality }) => { seen[name] = [ quality.light, quality.isHeavy, quality.isSteady ] } ]
+    const { quality } = ride({ isMobile: true, seconds: 12, gap: even, work: 9, events: Object.fromEntries([ [ 0, ({ quality }) => { quality.goTo('japan'); quality.light = 2; quality.isHeavy = quality.isSteady = true; quality.steadyTime = - 100; quality.state = { deltas: [], wait: 0, age: 30, slow: 0, calm: 0, uneven: 0 } } ], at(2, 'peak'), look(2.5, 'peak'), at(6, 'japan'), look(6.5, 'japan') ]) })
+    assert.deepEqual(seen, { peak: [ 0, false, false ], japan: [ 2, true, false ] })
+    assert.ok(quality.canRise)
+})
+
+test('Small things far away and the chosen images per second come back during the ride, and later each time it was too early', () =>
+{
+    const saved = { 'ride-graphics': JSON.stringify({ version: 10, learned: 0, scale: 0.66, target: 120, light: 2, isHeavy: true, date: 1.8e12 }) }
+    const free = ride({ isMobile: true, hertz: 120, seconds: 150, work: 2, saved, gap: (i, { quality }) => quality.rhythm ? quality.rhythm * 1000 : 1000 / 120 })
+    assert.deepEqual([ free.quality.light, free.quality.isHeavy, free.quality.reason ], [ 0, false, null ])
+    const busy = ride({ isMobile: true, hertz: 120, seconds: 150, work: 9, saved, gap: (i, { quality }) => quality.rhythm ? quality.rhythm * 1000 : 1000 / 120 })
+    assert.deepEqual([ busy.quality.light, busy.quality.isHeavy ], [ 2, true ])
+    assert.match(busy.quality.reason, /calculation too long/)
+})
+
+test('Ultra and High on a phone may go to 70 parts of their sharpness, on a computer as before', () =>
+{
+    assert.deepEqual([ 'ultra', 'high' ].map(name => getGraphics(name, {}, true).keep), [ 0.7, 0.7 ])
+    assert.deepEqual([ 'ultra', 'high' ].map(name => getGraphics(name).keep), [ 0.85, 0.8 ])
+    assert.equal(getGraphics('ultra').cap, 1)
 })

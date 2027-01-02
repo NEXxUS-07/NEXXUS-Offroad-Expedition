@@ -163,7 +163,7 @@ export class Moto
 
     hasFriends()
     {
-        return [ ...this.party.link.peers.values() ].some(peer => peer.isOpen)
+        return [ ...this.party.link.peers.values() ].some(peer => this.party.link.canReach(peer))
     }
 
     // Asked by a friend, who is on track number "round"
@@ -262,7 +262,7 @@ export class Moto
         for(const peer of party.link.peers.values())
         {
             const rider = party.riders.get(peer.id)
-            if(peer.isOpen && rider?.isKnown && rider.samples.length && performance.now() / 1000 - rider.samples.at(- 1).time < 3 && !rider.isFlying && party.getWorldName(rider) === this.world.item.name)
+            if(party.link.canReach(peer) && rider?.isKnown && rider.samples.length && performance.now() / 1000 - rider.samples.at(- 1).time < 3 && !rider.isFlying && party.getWorldName(rider) === this.world.item.name)
                 humans.push({ number: peer.number, name: peer.name, rider })
         }
         return humans.sort((a, b) => a.number - b.number)
@@ -526,7 +526,7 @@ export class Moto
         if((this.sent -= delta) <= 0 && this.party.isOn && this.isRoom && !this.isLeaving)
         {
             this.sent = BEAT
-            this.party.link.say({ e: 'moto', p: this.phase, k: this.round, d: this.seed, t: Math.round(this.clock * 1000) / 1000, l: this.lanes, r: this.phase === 'over' ? [ ...this.results ].map(([ number, time ]) => [ number, Math.round(time * 1000) ]) : [], s: Object.entries(this.room.points).map(([ number, points ]) => [ + number, points ]) })
+            this.party.link.say({ e: 'moto', p: this.phase, k: this.round, d: this.seed, t: Math.round(this.clock * 1000) / 1000, l: this.lanes, r: this.phase === 'over' ? [ ...this.results ].map(([ number, time ]) => [ number, Math.round(time * 1000) ]) : [], s: Object.entries(this.room.points).map(([ number, points ]) => [ + number, points ]) }, 'moto')
         }
     }
 
@@ -558,7 +558,8 @@ export class Moto
             this.isLeaving = false
     }
 
-    hear(number, message)
+    // "late": seconds it was on its way over the server
+    hear(number, message, late = 0)
     {
         if(!this.world || !this.isRoom)
             return
@@ -594,7 +595,7 @@ export class Moto
             if(p !== 'over')
                 this.room.points = Object.fromEntries(s)
             if(p === 'race' && (d !== this.seed || this.phase !== 'race') && !this.game.worlds.isMoving)
-                this.start(d, l, t)
+                this.start(d, l, t + late)
             else if(p === 'over' && this.phase === 'race' && d === this.seed)
             {
                 for(const [ who, time ] of r)

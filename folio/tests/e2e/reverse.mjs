@@ -14,7 +14,8 @@ const DRIVES = {
     safari: [ { car: 's79', fps: 40, seed: 4, at: [ 366 ], isSeat: true }, { car: 'ridge', fps: 60, seed: 12, at: [] } ],
     amazon: [ { car: 's79', fps: 30, seed: 8, at: [ 2196 ], isSeat: true }, { car: 's70', fps: 60, seed: 3, at: [] } ],
     redrock: [ { car: 'ridge', fps: 60, seed: 7, at: [], isSeat: true }, { car: 'runner', fps: 30, seed: 9, at: [] } ],
-    japan: [ { car: 's79', fps: 60, seed: 11, at: [], isSeat: true }, { car: 's70', fps: 30, seed: 12, at: [] } ]
+    japan: [ { car: 's79', fps: 60, seed: 11, at: [], isSeat: true }, { car: 's70', fps: 30, seed: 12, at: [] } ],
+    deadzone: [ { car: 'ridge', fps: 30, seed: 6, at: [], isSeat: true }, { car: 's79', fps: 60, seed: 13, at: [] } ]
 }
 
 export const reverse = async (map, more = 3) =>

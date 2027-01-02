@@ -246,9 +246,9 @@ const seated = ({ run }, map) => run((map) =>
     return { found, bad }
 }, map)
 
-const SEATS = { safari: { lion: 2 }, amazon: { monkey: 4, toucan: 3, sloth: 2 }, redrock: {}, japan: { owl: 5 } }
-const WALKS = { safari: [ 'giraffe', 'zebra', 'buffalo', 'oryx', 'antelope', 'lioness', 'cheetah', 'hyena', 'rhino', 'warthog', 'ostrich' ], redrock: [ 'ram', 'coyote', 'lizard' ], amazon: [ 'jaguar', 'capybara' ], japan: [ 'sika', 'boar', 'fox', 'tanuki', 'bear' ] }
-const EVENTS = { safari: [ [ 'stampede', 420, false ], [ 'stampede', 2700, true ], [ 'charge', 1010, false ], [ 'charge', 3240, true ] ], amazon: [ [ 'snake', 300, false ], [ 'snake', 620, true ], [ 'nuts', 420, false ], [ 'nuts', 1200, true ] ], redrock: [], japan: [] }
+const SEATS = { safari: { lion: 2 }, amazon: { monkey: 4, toucan: 3, sloth: 2 }, redrock: {}, japan: { owl: 5 }, deadzone: { owl: 4 } }
+const WALKS = { deadzone: [ 'fox', 'sika', 'boar', 'wolf', 'crow' ], safari: [ 'giraffe', 'zebra', 'buffalo', 'oryx', 'antelope', 'lioness', 'cheetah', 'hyena', 'rhino', 'warthog', 'ostrich' ], redrock: [ 'ram', 'coyote', 'lizard' ], amazon: [ 'jaguar', 'capybara' ], japan: [ 'sika', 'boar', 'fox', 'tanuki', 'bear' ] }
+const EVENTS = { safari: [ [ 'stampede', 420, false ], [ 'stampede', 2700, true ], [ 'charge', 1010, false ], [ 'charge', 3240, true ] ], amazon: [ [ 'snake', 300, false ], [ 'snake', 620, true ], [ 'nuts', 420, false ], [ 'nuts', 1200, true ] ], redrock: [], japan: [], deadzone: [] }
 
 export const wildlife = async (map) =>
 {

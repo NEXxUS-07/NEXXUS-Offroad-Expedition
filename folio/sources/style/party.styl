@@ -280,6 +280,7 @@
         flex none
         width 148px
         height 148px
+        cursor zoom-in
         image-rendering pixelated
 
     .kind
@@ -548,6 +549,29 @@ html:has(.party.is-open)
         color #ff9500
 
 // The camera, looking for the code of a room
+.party-code
+    position absolute
+    inset 0
+    z-index 60
+    display flex
+    flex-direction column
+    align-items center
+    justify-content center
+    gap 1.5vmin
+    background #ffffff
+    color #181818
+    font 700 clamp(15px, 4vmin, 28px) / 1.2 "Nunito", sans-serif
+    cursor zoom-out
+    outline none
+
+    canvas
+        width 84vmin
+        height 84vmin
+        image-rendering pixelated
+
+    p
+        margin 0
+
 .party-scan
     position absolute
     inset 0

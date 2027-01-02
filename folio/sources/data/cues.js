@@ -21,7 +21,8 @@ export const PARTS = {
     Ice: 'ease', Snow: 'ease', Roots: 'ease', 'Leaf track': 'ease',
     Sand: 'steady', 'Deep sand': 'steady', Mud: 'steady', 'Mud hole': 'steady', Swamp: 'steady',
     Ledges: 'crawl', 'Rock steps': 'crawl', 'Rock garden': 'crawl', 'Rock slabs': 'crawl', Logs: 'crawl', Twist: 'crawl', 'Hot tub': 'crawl', 'Cross axle': 'crawl', Crest: 'crawl',
-    'Side slope': 'level', Fin: 'level', Rim: 'level', Slot: 'centre', 'Plank bridge': 'centre', Ruts: 'centre'
+    'Side slope': 'level', Fin: 'level', Rim: 'level', Slot: 'centre', 'Plank bridge': 'centre', Ruts: 'centre',
+    Culvert: 'depth', 'Washed bank': 'winch', 'Washed road': 'level', 'Flooded street': 'depth', 'Flooded track': 'depth', Rubble: 'crawl', 'Cracked slabs': 'crawl'
 }
 
 /**
@@ -33,5 +34,6 @@ export const POCKETS = {
     amazon: { far: 30, colours: [ '#dbe4d3', '#b3c5b6' ], wind: 0.35, places: [ [ 296, 392 ], [ 1180, 1290 ], [ 2262, 2390 ] ] },
     safari: { far: 32, colours: [ '#e0b27c', '#c08a58' ], wind: 1.9, places: [ [ 1080, 1200 ], [ 3352, 3470 ], [ 5030, 5170 ] ] },
     redrock: { far: 38, colours: [ '#e2b094', '#b98570' ], wind: 0.8, places: [ [ 1720, 1850 ], [ 4540, 4660 ], [ 5570, 5710 ] ] },
-    japan: { far: 32, colours: [ '#dfe6e4', '#b4c4c2' ], wind: 0.45, places: [ [ 1990, 2110 ], [ 7300, 7440 ], [ 10520, 10640 ] ] }
+    japan: { far: 32, colours: [ '#dfe6e4', '#b4c4c2' ], wind: 0.45, places: [ [ 1990, 2110 ], [ 7300, 7440 ], [ 10520, 10640 ] ] },
+    deadzone: { far: 34, colours: [ '#2c3944', '#1c2730' ], wind: 0.3, places: [ [ 2540, 2640 ], [ 4430, 4520 ], [ 9640, 9755 ] ] }
 }

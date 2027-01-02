@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Game } from '../Game.js'
 import { box, part, tube } from './Props.js'
+import { drop } from '../utilities/drop.js'
 
 const GOLD = '#ffb81f', STEEL = '#c9d2de', ORANGE = '#ff5a26'
 const both = (create) => [ create(- 1), create(1) ]
@@ -31,10 +32,7 @@ export class BikeParts
         if(!chassis)
             return
         for(const mesh of BikeParts.meshes)
-        {
-            mesh.removeFromParent()
-            mesh.geometry.dispose()
-        }
+            drop(mesh)
         BikeParts.meshes = []
         const places = {}
         for(const name of names)

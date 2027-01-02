@@ -1,15 +1,15 @@
-import { JAPAN, getJapanShore } from './lands.js'
+import { DEADZONE, getDeadzoneShore } from './lands.js'
 
 /**
- * The outline of all that can be driven, every five degrees: the outer coast of Japan, which lies around all the other lands,
+ * The outline of all that can be driven, every five degrees: the outer coast of the Dead Zone, which lies around all the other lands,
  * at the sea and as high as its hills. The coast is known every five degrees: its rocks reach "rock" metres past that. [ x, y, z ]
  */
-export const getOutline = (high = 114, rock = 32) => [ 0, high ].flatMap(y => Array.from({ length: 72 }, (_, i) =>
+export const getOutline = (high = 150, rock = 32) => [ 0, high ].flatMap(y => Array.from({ length: 72 }, (_, i) =>
 {
     const angle = i / 36 * Math.PI, cos = Math.cos(angle), sin = Math.sin(angle)
     // Metres to the coast that way
-    const reach = rock + 2000 + getJapanShore(JAPAN.x + cos * 2000, JAPAN.z + sin * 2000)
-    return [ JAPAN.x + cos * reach, y, JAPAN.z + sin * reach ]
+    const reach = rock + 2000 + getDeadzoneShore(DEADZONE.x + cos * 2000, DEADZONE.z + sin * 2000)
+    return [ DEADZONE.x + cos * reach, y, DEADZONE.z + sin * reach ]
 }))
 
 /**

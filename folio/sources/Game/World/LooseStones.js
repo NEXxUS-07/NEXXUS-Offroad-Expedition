@@ -3,6 +3,7 @@ import { getKnock, getSpin, isAway, isFree, settle } from '../../data/stones.js'
 import { Game } from '../Game.js'
 import { lerp } from '../utilities/maths.js'
 import { buildStone, getScanMaterial, whenScans } from './Scans.js'
+import { drop } from '../utilities/drop.js'
 
 const COUNT = 12, AHEAD = 26, BEHIND = 9                // Metres of the trail. As many on a phone: a stone that is only there on a laptop is another trail
 const EVERY = 4.5                                       // Metres from one that may lie there to the next
@@ -36,9 +37,8 @@ export class LooseStones
     build()
     {
         const { game: { quality, scene } } = this, most = COUNT
-        this.mesh?.removeFromParent()
-        this.mesh?.geometry.dispose()
-        const geometry = buildStone('pale', { peak: 'peak', amazon: 'jungle', safari: 'savanna', redrock: 'redrock', japan: 'japan' }[this.map])
+        drop(this.mesh)
+        const geometry = buildStone('pale', { peak: 'peak', amazon: 'jungle', safari: 'savanna', redrock: 'redrock', japan: 'japan', deadzone: 'deadzone' }[this.map])
         geometry.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(most * 3).fill(0.95), 3))
         const mesh = this.mesh = new THREE.InstancedMesh(geometry, getScanMaterial(), most)
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)

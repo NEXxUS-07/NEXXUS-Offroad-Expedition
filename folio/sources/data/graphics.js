@@ -2,6 +2,7 @@
  * The choices of graphics. "tier": Low or High of Quality.js, null follows the device. "most": the highest sharpness, in parts of the
  * screen. "least" and "cap": between which steps of Load.js the details may go. Whatever is chosen, the ride stays smooth first:
  * sharpness still gives way when the device can't follow, but only the automatic one. See Quality.chooseSharp()
+ * "phone": what is different on the small pixels of a phone, where the last pass sharpens what fewer pixels have softened.
  * "keep": the part of "most" below which it doesn't go. Under that the details and then the rhythm give way instead
  */
 export const GRAPHICS = {
@@ -9,8 +10,8 @@ export const GRAPHICS = {
     ultralow: { name: 'Ultra low', text: 'For very slow devices', tier: 0, most: 0.5, keep: 0, least: 4, cap: 4 },
     low: { name: 'Low', text: 'Cool and light on the battery', tier: 0, most: 0.6, keep: 0.65, least: 2, cap: 4 },
     balanced: { name: 'Medium', text: 'Smooth, with most details', tier: 0, most: null, keep: 0.75, least: 0, cap: 4 },
-    high: { name: 'High', text: 'Sharper, with fine shadows', tier: 1, most: 1, keep: 0.8, least: 0, cap: 4 },
-    ultra: { name: 'Ultra', text: 'All details. Needs a strong device', tier: 1, most: 1, keep: 0.85, least: 0, cap: 1 },
+    high: { name: 'High', text: 'Sharper, with fine shadows', tier: 1, most: 1, keep: 0.8, least: 0, cap: 4, phone: { keep: 0.7 } },
+    ultra: { name: 'Ultra', text: 'All details. Needs a strong device', tier: 1, most: 1, keep: 0.85, least: 0, cap: 1, phone: { keep: 0.7, cap: 2 } },
     custom: { name: 'Custom', text: 'Each thing as you like it', tier: null, most: null, keep: 0, least: 0, cap: 4 }
 }
 // Of an earlier version, where sharpness was one of four steps inside of "custom"
@@ -53,11 +54,11 @@ export const getSharp = ({ sharp, preset, custom } = {}, screen = 1) =>
 }
 
 // What a choice means, with the own values of "custom"
-export const getGraphics = (name, custom = {}) =>
+export const getGraphics = (name, custom = {}, isPhone = false) =>
 {
     const item = GRAPHICS[name] ?? GRAPHICS.auto
     if(item !== GRAPHICS.custom)
-        return item
+        return isPhone && item.phone ? { ...item, ...item.phone } : item
     const most = SHARPNESS[custom.sharp] ?? null, [ , least ] = DETAILS[custom.detail] ?? DETAILS[0]
     return { ...item, tier: custom.tier ?? (most === null ? null : most > 0.7 ? 1 : 0), most, least }
 }

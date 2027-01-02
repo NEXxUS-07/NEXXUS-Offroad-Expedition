@@ -25,12 +25,14 @@ export class Flood extends Scene
         this.middle = this.getSpot(spec.river, 0)
         this.rush = 1
         this.rise = 0
+        // Where a land has several waters, this one itself rises: World/Waters.js
+        this.isOwn = !!data.waters
         // The part of the river around the ford, in the world
-        this.way = data.river.map(([ x, z, y ]) => [ origin.x - x, origin.z - z, y + origin.y ]).filter(([ x, z ]) => Math.hypot(x - this.middle.x, z - this.middle.z) < NONE + 6)
+        this.way = this.isOwn ? [] : data.river.map(([ x, z, y ]) => [ origin.x - x, origin.z - z, y + origin.y ]).filter(([ x, z ]) => Math.hypot(x - this.middle.x, z - this.middle.z) < NONE + 6)
         // Not every ford has an old bridge beside it
         this.parts = []
         deck && this.setDeck(deck)
-        this.setRiver()
+        this.isOwn || this.setRiver()
         const roots = this.lines.find(({ look }) => look === 'roots')
         roots && this.setRoots(roots)
         this.bank = this.lines.find(({ isThrottle }) => isThrottle)
@@ -197,6 +199,8 @@ export class Flood extends Scene
             if(low[0] + low[1] > 0.6 && low[0] + low[1] < 1.6 && Math.random() < delta * 24)
                 effects.burst('foam', { x: (a.x + b.x) / 2, y: position.y, z: (a.z + b.z) / 2 }, 3, 3, 3, 1.2)
         }
+        if(!river)
+            return
         // Only while it moves
         river.isOff = this.rise < 0.02
         if(river.isOff || Math.abs(this.drawn - this.rise) < 0.002)

@@ -1,4 +1,4 @@
-import { isOnStrait, STRAIT } from '../../data/lands.js'
+import { getAlong, getBridge } from '../../data/lands.js'
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Game } from '../Game.js'
@@ -168,8 +168,9 @@ export class TrailGates
         if(Math.hypot(x - PEAK.x, z - PEAK.z) < PEAK.radius)
             return 'peak'
         // The bridge belongs to the land one comes from, up to its other end
-        if(isOnStrait(x, z) && (this.zone === 'redrock' || this.zone === 'japan'))
-            return z > STRAIT.to[1] + 3 ? 'japan' : z < STRAIT.from[1] - 1 ? 'redrock' : this.zone
+        const bridge = getBridge(x, z)
+        if(bridge?.lands.includes(this.zone))
+            return getAlong(bridge, z) > getAlong(bridge, bridge.to[1]) + 3 ? bridge.lands[1] : getAlong(bridge, z) < - 1 ? bridge.lands[0] : this.zone
         return this.game.terrain.getRadius(x, z) > JUNGLE ? this.game.worlds?.getRing(x, z) ?? 'amazon' : null
     }
 
@@ -198,8 +199,9 @@ export class TrailGates
                 this.isAsked = false
             return
         }
-        const middle = isOnStrait(position.x, position.z) ? { x: position.x, z: zone === 'japan' ? 5000 : - 5000 } : zone === 'peak' ? PEAK : { x: terrain.center?.x ?? 120, z: terrain.center?.z ?? 0 }
-        const way = zone === 'peak' || isOnStrait(position.x, position.z) ? 1 : - 1
+        const bridge = getBridge(position.x, position.z)
+        const middle = bridge ? { x: position.x, z: 5000 * bridge.way * (zone === bridge.lands[1] ? 1 : - 1) } : zone === 'peak' ? PEAK : { x: terrain.center?.x ?? 120, z: terrain.center?.z ?? 0 }
+        const way = zone === 'peak' || bridge ? 1 : - 1
         const dx = (position.x - middle.x) * way, dz = (position.z - middle.z) * way, length = Math.hypot(dx, dz) || 1
         const { body } = vehicle.chassis.physical, { y } = body.linvel()
         body.setLinvel({ x: dx / length * 3, y, z: dz / length * 3 }, true)

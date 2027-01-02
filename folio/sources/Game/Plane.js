@@ -36,13 +36,14 @@ const PLACES = [
     [ 'Safari', 'safari', 'Seven kilometres of Africa around everything', [ 540, - 165 ] ],
     [ 'Red Rock', 'redrock', 'Nine kilometres of slickrock at the edge of the map', [ 790, 74 ] ],
     [ 'Japan Expedition', 'japan', 'Twelve kilometres of cedar, bamboo and mountain at the coast', [ 52, 836 ] ],
+    [ 'Dead Zone', 'deadzone', 'Seventeen kilometres of a closed road, by night', [ 302, - 1302 ] ],
     [ 'Lighthouse', 'lighthouse', 'The NEXXUS light in the middle of the island', [ LIGHTHOUSE.x, LIGHTHOUSE.z ] ]
 ]
 // Names on the whole map, the one that matters most first: it stays where two have no room, see getRoomFor()
-const WHOLE = { japan: [ 60, 960 ], redrock: [ 780, 90 ], safari: [ - 350, 40 ], amazon: [ 140, 330 ], peak: [ 212, - 124 ], landing: [ 46, 74 ], projects: [ 44, 14 ], circuit: [ - 60, 4 ], timeMachine: [ - 34, - 84 ], desert: [ 176, 88 ], oasis: [ 166, 138 ], airfield: [ 226, - 10 ], lighthouse: [ 160, 35 ] }
-const JAPAN_EDGE = 1240      // The trail reaches 1197 metres
+const WHOLE = { deadzone: [ 90, - 1520 ], japan: [ 60, 960 ], redrock: [ 830, 110 ], safari: [ - 385, 40 ], amazon: [ 140, 415 ], peak: [ 200, - 240 ], landing: [ 46, 74 ], projects: [ 44, 14 ], circuit: [ - 60, 4 ], timeMachine: [ - 34, - 84 ], desert: [ 176, 88 ], oasis: [ 166, 138 ], airfield: [ 226, - 10 ], lighthouse: [ 160, 35 ] }
+const JAPAN_EDGE = 1240, DEADZONE_EDGE = 1760      // Their trails reach 1197 and 1637 metres
 const TILT = 0.7             // Of the camera above the whole map: down on all of it, with the horizon behind
-const LEAST = 0.22, REACH = 1240             // How near the whole map comes, and how far one can go from its middle then
+const LEAST = 0.16, REACH = 1760             // How near the whole map comes, and how far one can go from its middle then
 const WHEELS = 1.3           // From the ground to the middle of the plane
 
 /**
@@ -980,7 +981,8 @@ export class Plane
                 this.frame = { key, ...getFrame(this.outline, { fov: camera.fov, aspect: camera.aspect, tilt: TILT }) }
             const { x, z, distance } = this.frame, away = distance * zoom.now
             this.distance = distance
-            target.set(x + zoom.atX, 0, z + zoom.atZ)
+            // Nearer it goes to the middle of the lands: the picture of all of them has another one
+            target.set(lerp(x, this.game.terrain.center.x, 1 - zoom.now) + zoom.atX, 0, lerp(z, this.game.terrain.center.z, 1 - zoom.now) + zoom.atZ)
             dummy.position.set(target.x, Math.sin(TILT) * away, target.z + Math.cos(TILT) * away)
             dummy.lookAt(target)
             dummy.rotateY(Math.PI)
@@ -1021,7 +1023,7 @@ export class Plane
     get edge()
     {
         const { worlds } = this.game
-        return worlds.items.japan.world?.isWarm === 2 ? JAPAN_EDGE : worlds.getLand('redrock') ? 893 : worlds.getLand('safari') ? 540 : 400
+        return worlds.items.deadzone.world?.isWarm === 2 ? DEADZONE_EDGE : worlds.items.japan.world?.isWarm === 2 ? JAPAN_EDGE : worlds.getLand('redrock') ? 893 : worlds.getLand('safari') ? 540 : 400
     }
 
     // What is drawn around the camera goes below the plane

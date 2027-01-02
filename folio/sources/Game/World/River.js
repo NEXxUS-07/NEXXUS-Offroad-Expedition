@@ -12,6 +12,7 @@ import { getRings } from './Wet.js'
  * the ground shows through where it is not deep. Leaves and wood drift with the same current that carries a car, see data/river.js. "flow" is across, along and how much it falls. "stream" is the way in the world, how fast,
  * and how white; "deep" metres to the ground
  */
+const rise = uniform(0).onObjectUpdate(({ object }) => object.userData.rise ?? 0)       // Metres a water of the Dead Zone stands higher
 const car = uniform(new THREE.Vector4()), drift = uniform(new THREE.Vector2(1, 0))    // Place, how deep it stands, how fast the water passes it; which way
 
 // "stones": [ x, z, radius ] in the water. "getWay" gives [ x, z, speed ] of the land for a corner
@@ -39,12 +40,12 @@ export const finishWater = (land, geometry, { stones = [], getWay = () => [ 0.7,
 }
 
 // "tones": deep, over the ground, foam. "clear": how far one looks in. "silt": how much earth it carries, 0 to 1: long streaks, and less of the sky in it
-export const getRiverMaterial = ({ tones, clear = 3.4, falls = 1, silt = 0 }) =>
+export const getRiverMaterial = ({ tones, clear = 3.4, falls = 1, silt = 0, hasRise = false, getShine = null }) =>
 {
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true }), { fog, noises, lighting, quality: { isMobile } } = Game.getInstance()
     material.outputNode = Fn(() =>
     {
-        const flow = attribute('flow', 'vec3'), stream = attribute('stream', 'vec4'), deep = attribute('deep', 'float').max(0), p = positionWorld.xz, way = stream.xy, speed = stream.z.toVar()
+        const flow = attribute('flow', 'vec3'), stream = attribute('stream', 'vec4'), deep = (hasRise ? attribute('deep', 'float').add(rise) : attribute('deep', 'float')).max(0).toVar(), p = positionWorld.xz, way = stream.xy, speed = stream.z.toVar()
         const look = cameraPosition.sub(positionWorld).toVar(), away = look.length(), near = away.smoothstep(75, 16).toVar()
         look.divAssign(away)
         // The same ripples twice, half a beat apart: each is gone when it starts anew, so nothing jumps
@@ -75,7 +76,8 @@ export const getRiverMaterial = ({ tones, clear = 3.4, falls = 1, silt = 0 }) =>
         colour.mulAssign(light)
         // The sky in it, broken by the ripples, and the dark of the bank between them
         const mirror = look.dot(n).clamp(0, 1).oneMinus().pow(3.2).mul(0.82 - silt * 0.34).add(0.05)
-        colour.assign(mix(colour, fog.color.mul(ripple.y.mul(0.5).add(0.72)), mirror))
+        // Where a land has lamps, they stand in its water too
+        getShine ? colour.assign(colour.mul(mirror.oneMinus()).add(getShine({ look, n })).mul(ripple.y.mul(0.3).add(0.85))) : colour.assign(mix(colour, fog.color.mul(ripple.y.mul(0.5).add(0.72)), mirror))
         const sun = normalize(look.add(lighting.directionUniform)).dot(n).clamp(0, 1).pow(160)
         colour.addAssign(light.mul(sun).mul(0.55).mul(near))
 
@@ -162,6 +164,8 @@ class Flotsam
         const flat = Math.hypot(vehicle.forward.x, vehicle.forward.z) || 1
         Object.assign(car, { x, z, u: vehicle.forward.x / flat, w: vehicle.forward.z / flat, isIn: wet > 0.15 })
         let count = 0
+        // A flood brings branches down
+        const wood = 1 + Math.min(1.6, (trail.stream ? trail.hazards.sequences.getLift(trail.stream.metre) : 0) * 2)
         for(const item of items)
         {
             const stream = item.isOn && Math.hypot(item.x - x, item.z - z) < AROUND + 6 ? this.getStream(near, item.x, item.z) : null
@@ -183,7 +187,7 @@ class Flotsam
             const { isStick } = item, size = item.size * clamp(item.age, 0, 1)
             object.position.set(item.x, item.y + 0.012, item.z)
             object.rotation.set(0, item.turn, 0)
-            isStick ? object.scale.set(0.62 * size, 0.045 * size, 0.05 * size) : object.scale.set(0.2 * size, 0.014, 0.12 * size)
+            isStick ? object.scale.set(0.62 * size * wood, 0.045 * size * wood, 0.05 * size * wood) : object.scale.set(0.2 * size, 0.014, 0.12 * size)
             object.updateMatrix()
             mesh.setMatrixAt(count++, object.matrix)
         }

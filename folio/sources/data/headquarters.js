@@ -35,13 +35,16 @@ export const SOLID = {
     bridge: [ [ 1.65, 0.1, 11.7, 0, 0.58, 0 ], [ 1.65, 0.1, 1, 0, 0.33, 12.35, 0.33 ], [ 1.65, 0.1, 1, 0, 0.33, - 12.35, - 0.33 ], [ 0.08, 0.6, 11.7, 1.75, 1.2, 0 ], [ 0.08, 0.6, 11.7, - 1.75, 1.2, 0 ] ]
 }
 
+// Metres from one picture of the trail board to the next
+export const TRAIL_STEP = 1.49
+
 /**
  * What can be done there: site, place in front of it, words, and the name of what Headquarters.js does. Two are never closer than five
- * metres but for the four trails, where the nearest one counts
+ * metres but for the trails, where the nearest one counts
  */
 export const POINTS = [
     [ 'garage', 0, 3.4, 'Garage', 'garage' ],
-    [ 'trails', - 3.3, 2.2, 'NEXX Peak', 'peak' ], [ 'trails', - 1.1, 2.2, 'Amazon', 'amazon' ], [ 'trails', 1.1, 2.2, 'Safari', 'safari' ], [ 'trails', 3.3, 2.2, 'Red Rock', 'redrock' ], [ 'trails', 5.5, 2.2, 'Japan Expedition', 'japan' ],
+    ...[ [ 'NEXX Peak', 'peak' ], [ 'Amazon', 'amazon' ], [ 'Safari', 'safari' ], [ 'Red Rock', 'redrock' ], [ 'Japan Expedition', 'japan' ], [ 'Dead Zone', 'deadzone' ] ].map(([ words, map ], i) => [ 'trails', (i - 2.5) * TRAIL_STEP, 2.2, words, map ]),
     [ 'convoy', 0, 4.6, 'Ride together', 'convoy' ],
     [ 'studio', 0, 3.3, 'Portfolio', 'studio' ],
     [ 'records', 0, 3.2, 'My records', 'records' ],

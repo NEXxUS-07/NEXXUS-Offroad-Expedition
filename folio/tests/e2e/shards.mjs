@@ -98,6 +98,7 @@ export const SHARDS = {
     },
     // One after the other, see CROWDED: this is their time on the wall too
     japan: {
+        'last bus laptop': 150, 'last bus phone': 145, 'last bus seat': 130,
         'menus quick laptop': 60, 'menus quick phone': 60, 'menus pad': 60, 'garage quick phone 2': 170,
         'gearbox ridge': 105, 'gearbox s70': 105, 'bridge ridge': 100, 'bridge s70': 100,
         'japan day': 90, 'japan night': 90, 'ways japan': 90, 'points japan': 100, 'wildlife japan': 170, 'realism-animals japan': 75, 'reverse 5': 60,
@@ -109,16 +110,31 @@ export const SHARDS = {
         'last cable ridge 1': 170, 'last cable ridge 2': 170, 'last cable s70 1': 170, 'last cable s70 2': 170, 'last cable runner 1': 170, 'last cable runner 2': 170,
         'last cable s79 1': 170, 'last cable s79 2': 170, 'last tree': 150
     },
-    friends: { 'convoy lobby': 90, 'friends first': 79, 'friends reach': 129, 'friends direct': 164, 'events together': 215 },
-    network: { 'friends 50 ms': 130, 'friends 100 ms': 132, 'friends 250 ms': 137, 'friends 500 ms': 150, 'friends outage': 150, 'friends relay': 167 }
+    // The sixth land. Its whole road, 17 km with each car, is driven before a release: see RELEASE
+    deadzone: {
+        'deadzone day': 100, 'deadzone night': 100, 'ways deadzone': 100, 'points deadzone': 110, 'wildlife deadzone': 180, 'realism-animals deadzone': 80, 'reverse 6': 90,
+        'winchline deadzone 1': 180, 'winchline deadzone 2': 180, 'events deadzone': 130, 'landmarks deadzone': 90, 'crew deadzone': 90, 'home deadzone': 80,
+        'culvert road ridge': 90, 'culvert fork ridge': 90, 'culvert road s70': 90, 'culvert fork s70': 90, 'culvert road runner': 90, 'culvert fork runner': 90, 'culvert road s79': 90, 'culvert fork s79': 90,
+        'viaduct ridge': 100, 'viaduct s70': 100, 'viaduct runner': 100, 'viaduct s79': 100
+    },
+    // The winch on its road, and the trees that lie across it
+    route: {
+        'deadzone cable ridge 1': 200, 'deadzone cable ridge 2': 200, 'deadzone cable s70 1': 200, 'deadzone cable s70 2': 200, 'deadzone cable runner 1': 200, 'deadzone cable runner 2': 200, 'deadzone cable s79 1': 200, 'deadzone cable s79 2': 200,
+        'deadzone tree': 150, 'browser menu deadzone': 70, 'parking key deadzone': 70
+    },
+    friends: { 'friends races': 60, 'friends races relay': 70, 'code laptop': 60, 'code phone': 60, 'convoy lobby': 90, 'friends first': 79, 'friends reach': 129, 'friends direct': 164, 'events together': 215 },
+    network: { 'friends seen': 85, 'friends seen relay': 95, 'friends seen relay deadzone': 100, 'friends 50 ms': 130, 'friends 100 ms': 132, 'friends 250 ms': 137, 'friends 500 ms': 150, 'friends outage': 150, 'friends relay': 167 },
+    convoy: { 'events water': 220, 'culvert friends ridge': 330, 'culvert friends s70': 330 },
+    tow: { 'canyon friends': 330, 'culvert friends runner': 330, 'culvert friends s79': 330, 'culvert friends slow': 300 }
 }
 
-// Before a release, by hand, and never by accident: every car on every map, by day and by night, on a laptop and on a phone. All lines of the bank. Twenty changes
-export const RELEASE = [ 'round', 'shore', 'twenty' ]
+// Before a release, by hand, and never by accident: every car on every map, by day and by night, on a laptop and on a phone. All lines of the bank. Twenty changes.
+// The 17 km of the Dead Zone with every car, in seven parts
+export const RELEASE = [ 'round', 'shore', 'twenty', 'circle', 'dead' ]
 export const isRelease = (name) => RELEASE.includes(name.split(' ')[0])
 
 // Two or three players are two or three browsers: those come last, one after the other
-export const isCrowded = (name) => (SHARDS.friends[name] ?? SHARDS.network[name]) !== undefined
+export const isCrowded = (name) => (SHARDS.friends[name] ?? SHARDS.network[name] ?? SHARDS.convoy[name] ?? SHARDS.tow[name]) !== undefined
 
 // The clock on the wall for a shard, in seconds: each lane takes the next one as run.mjs does
 export const LANES = 2
@@ -158,7 +174,7 @@ export const pick = (args, all, shards = SHARDS) =>
     }
     if(first === '--release')
     {
-        args.length > 1 && fail('--release takes no words. One part of it: "round", "shore" or "twenty"')
+        args.length > 1 && fail('--release takes no words. One part of it: "round", "shore", "twenty", "circle" or "dead"')
         return all.filter(isRelease)
     }
     const option = args.find(word => word.startsWith('-'))

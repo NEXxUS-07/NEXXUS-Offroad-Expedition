@@ -3,6 +3,7 @@ import { Game } from '../Game.js'
 import { ball, tube } from './Props.js'
 import { clamp } from '../utilities/maths.js'
 import { sway } from '../../data/extreme.js'
+import { drop } from '../utilities/drop.js'
 
 const RADIUS = 0.56, STUMP = 1.1
 const GOES = 0.8, RESTS = 1.32, ROLLS = 0.4      // Turned so far its roots let go, before the cable pulls along it instead of across, and it rolls to where it stays, that fast
@@ -116,8 +117,7 @@ export class Fallen
 
     remove()
     {
-        this.mesh.removeFromParent()
-        this.mesh.geometry.dispose()
+        drop(this.mesh)
         this.game.physics.world.removeRigidBody(this.body)
     }
 }

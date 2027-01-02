@@ -37,7 +37,7 @@
         &.is-visible
             opacity 1
 
-    // All of the map is 2700 metres wide, see Terrain.js, the picture of the island with its rings 1830 and that of Japan around them 2660
+    // All of the map is 3640 metres wide, see Terrain.js, the picture of the island with its rings 1830, that of Japan 2660 and that of the Dead Zone 3600
     .map-container.is-whole
         .map-sheet
             background #141e2f
@@ -46,19 +46,26 @@
             background #020b31
 
         .texture
-            top 16.111%
-            left 16.111%
-            width 67.778%
+            top 24.863%
+            left 24.863%
+            width 50.275%
             max-width none
-            height 67.778%
+            height 50.275%
 
             &.is-japan
-                top 0.741%
-                left 0.741%
-                width 98.519%
-                height 98.519%
+                top 13.462%
+                left 13.462%
+                width 73.077%
+                height 73.077%
+
+            &.is-deadzone
+                top 0.55%
+                left 0.55%
+                width 98.901%
+                height 98.901%
 
     .map-container:not(.is-whole) .is-japan
+    .map-container:not(.is-whole) .is-deadzone
         display none
 
     // The picture is 1830 metres wide, the first view 840

@@ -6,6 +6,7 @@ import { clamp, lerp } from '../utilities/maths.js'
 import { addGrain, buildStone, getScanMaterial, getWoodMaterial, whenScans } from './Scans.js'
 import { getMetres } from './edge.js'
 import { KINDS } from '../../data/offroad.js'
+import { drop } from '../utilities/drop.js'
 
 const STEP = 3, CELL = 0.55, HALF = 2.7     // Metres: a point of the trail, a square of the bed, the bed to each side
 const NEAR = 3              // Metres around a car that are there before it stands
@@ -20,6 +21,8 @@ const chance = (i, k, n) => { const v = Math.sin(i * 127.1 + k * 311.7 + n * 74.
 const BEDS = {
     dirt: { stones: 0.2, size: [ 0.08, 0.27 ], high: 0.46, lumps: 0.032, waves: 0.017 },
     gravel: { stones: 0.74, size: [ 0.06, 0.17 ], high: 0.52, lumps: 0.018, waves: 0.026 },
+    // The old road of the Dead Zone: crumbs of its own tar, here and there
+    tar: { stones: 0.11, size: [ 0.05, 0.15 ], high: 0.42, lumps: 0.02, waves: 0 },
     rock: { stones: 0.6, size: [ 0.15, 0.46 ], high: 0.46, lumps: 0.03, waves: 0 },
     slickrock: { stones: 0.05, size: [ 0.08, 0.24 ], high: 0.46, lumps: 0.016, waves: 0 },
     slope: { stones: 0.38, size: [ 0.1, 0.34 ], high: 0.46, lumps: 0.034, waves: 0.014 },
@@ -46,6 +49,9 @@ const BIG = {
     swamp: { every: 1.15, chance: 0.36, logs: true, high: [ 0.13, 0.2 ] },
     logs: { every: 1.25, chance: 0.5, logs: true, high: [ 0.15, 0.26 ] }
 }
+
+// Parts of a course whose ledges are in the shape of the ground
+const STEPPED = [ 'Rock steps', 'Cracked slabs' ]
 
 /**
  * The road itself. Between the big obstacles lie stones and roots, half in the ground, and every tyre climbs over the very ones to be
@@ -87,10 +93,12 @@ export class TrailBed
         return { metres, side }
     }
 
+    getBed(kind) { return BEDS[kind === 'gravel' && this.trail.map?.name === 'deadzone' ? 'tar' : kind] }
+
     getKind(metres)
     {
         const { map, length } = this.trail, part = this.trail.getPart(metres)
-        this.isStepped = part?.[0] === 'Rock steps'
+        this.isStepped = STEPPED.includes(part?.[0])
         return part ? KINDS[part[0]] : map.isRound && metres > length * 0.94 ? 'snow' : map.ground ?? 'dirt'
     }
 
@@ -140,7 +148,7 @@ export class TrailBed
     // The big ones. The same row is the same for everybody
     makeRow(metres, kind, level)
     {
-        // Rock steps have their ledges in the ground already
+        // They have their ledges in the ground already
         const big = this.isStepped ? { ...BIG.rock, ledge: 0, high: [ 0.1, 0.19 ] } : BIG[kind], row = Math.floor(metres / big.every), at = `${kind}${row}`
         if(this.lines.has(at))
             return
@@ -228,7 +236,7 @@ export class TrailBed
     {
         this.made.set(key(i, k), [ i * CELL, k * CELL ])
         const x = (i + 0.2 + chance(i, k, 1) * 0.6) * CELL, z = (k + 0.2 + chance(i, k, 2) * 0.6) * CELL, { metres, side } = this.locate(x, z)
-        const isClay = this.clay?.some(({ from, to }) => metres > from && metres < to), kind = isClay && this.clay.find(line => isOnLine(line, metres, side))?.kind || this.getKind(metres), bed = BEDS[kind], level = this.trail.getLevel?.(metres) ?? 0
+        const isClay = this.clay?.some(({ from, to }) => metres > from && metres < to), kind = isClay && this.clay.find(line => isOnLine(line, metres, side))?.kind || this.getKind(metres), bed = this.getBed(kind), level = this.trail.getLevel?.(metres) ?? 0
         if(Math.abs(side) > HALF || metres < 6)
             return
         const y = this.trail.getPlace(metres, side).y ?? 0
@@ -270,7 +278,7 @@ export class TrailBed
     {
         if(!this.isOn)
             return 0
-        const bed = BEDS[kind] ?? BEDS.dirt, i = Math.floor(x / CELL), k = Math.floor(z / CELL)
+        const bed = this.getBed(kind) ?? BEDS.dirt, i = Math.floor(x / CELL), k = Math.floor(z / CELL)
         let high = 0
         this.on = null
         for(let u = i - 1; u <= i + 1; u++)
@@ -309,8 +317,8 @@ export class TrailBed
     // Stones of two shapes and a root
     build()
     {
-        const { isMobile } = this.game.quality, most = MOST[isMobile ? 0 : 1], land = { peak: 'peak', amazon: 'jungle', safari: 'savanna', redrock: 'redrock', japan: 'japan' }[this.map]
-        this.meshes?.forEach(mesh => { mesh.removeFromParent(); mesh.geometry.dispose() })
+        const { isMobile } = this.game.quality, most = MOST[isMobile ? 0 : 1], land = { peak: 'peak', amazon: 'jungle', safari: 'savanna', redrock: 'redrock', japan: 'japan', deadzone: 'deadzone' }[this.map]
+        this.meshes?.forEach(drop)
         const add = (geometry, material, count) =>
         {
             geometry.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3))
@@ -325,6 +333,10 @@ export class TrailBed
             return mesh
         }
         this.meshes = [ add(buildStone('chip3', land), getScanMaterial(), most), add(buildStone('stone5', land), getScanMaterial(), most), add(this.buildRoot(), getWoodMaterial(), ROOTS), add(buildStone('pale', land), getScanMaterial(), 90), add(this.buildLog(), getWoodMaterial(), 50) ]
+        // Timber that lay in the rain for years
+        if(land === 'deadzone')
+            for(const i of [ 2, 4 ])
+                this.meshes[i].geometry.attributes.tint.array.fill(0.42)
         // The big ones stand out: they need a shadow, where there is power for it
         this.meshes[3].castShadow = this.meshes[4].castShadow = !isMobile
     }
@@ -371,6 +383,8 @@ export class TrailBed
 
     draw(px, pz, far)
     {
+        // Wet slate has no green in it
+        const tone = this.map === 'deadzone' ? [ 0.86, 1.04 ] : [ 1, 1 ]
         const { meshes, object, cells } = this, counts = [ 0, 0, 0, 0, 0 ], seen = new Set(), up = this.up ??= new THREE.Vector3(), Y = this.straight ??= new THREE.Vector3(0, 1, 0), spin = this.spin ??= new THREE.Quaternion()
         for(const list of cells.values())
             for(const item of list)
@@ -390,7 +404,7 @@ export class TrailBed
                     object.position.set(item.x, item.y, item.z)
                     object.quaternion.setFromUnitVectors(Y, up.copy(item.normal)).multiply(spin.setFromAxisAngle(Y, item.turn))
                     object.scale.set(item.r, item.h, item.r)
-                    mesh.geometry.attributes.tint.array.set([ item.shade, item.shade, item.shade ], n * 3)
+                    mesh.geometry.attributes.tint.array.set([ item.shade, item.shade * tone[0], item.shade * tone[1] ], n * 3)
                 }
                 object.updateMatrix()
                 object.matrix.toArray(mesh.instanceMatrix.array, n * 16)

@@ -558,3 +558,119 @@ export const outage = async () =>
     kit.note = notes.join(', ')
     return kit
 }
+
+/**
+ * Drag race and motocross with a friend: both stand on the same strip, hear the same start, and each sees the other one drive and finish
+ */
+export const races = async ({ isSlow = false } = {}) =>
+{
+    const site = await serve({ hasRooms: true }), browser = await launch(), problems = [], notes = []
+    const kit = { problems, browser: { close: async () => { await browser.close(); site.stop() } } }
+    const open = async () => { const context = await browser.newContext({ viewport: { width: 480, height: 300 }, serviceWorkers: 'block' }); await trace(context); return load({ context, site, problems, isSlow }) }
+    const [ A, B ] = await Promise.all([ open(), open() ]), pages = [ A, B ]
+    await join(B, await join(A))
+    await Promise.all(pages.map(page => page.waitForFunction((isSlow) => { const { link } = game.party, [ peer ] = link.peers.values(); return peer && (isSlow ? link.isSlow(peer.id) : peer.isOpen) }, isSlow)))
+    for(const name of [ 'drag', 'moto' ])
+    {
+        await A.evaluate((name) => { game.party.play(name) }, name)
+        await B.waitForFunction(() => document.querySelector('.party .invite .is-main'))
+        await B.evaluate(() => { document.querySelector('.party .invite .is-main').click() })
+        await Promise.all(pages.map(page => page.waitForFunction((name) => game.party[name].world && game.party[name].getHumans().length === 2, name)))
+        name === 'moto' && await Promise.all(pages.map(page => page.evaluate(() => { game.party.moto.wants = 'race'; game.party.link.say({ e: 'moto-want', w: 'race' }) })))
+        await Promise.all(pages.map(page => page.waitForFunction((name) => game.party[name].phase === 'race' && game.party[name].lanes.filter(number => number >= 0).length === 2, name)))
+        // Both looked at in the same moment
+        const [ a, b ] = await Promise.all(pages.map(page => page.evaluate((name) => ({ at: performance.timeOrigin + performance.now(), clock: game.party[name].clock, seed: game.party[name].seed, lanes: game.party[name].lanes.join() }), name)))
+        assert.ok(a.seed === b.seed && a.lanes === b.lanes, `${name}: ${JSON.stringify([ a, b ])}`)
+        const apart = Math.abs(a.clock - a.at / 1000 - (b.clock - b.at / 1000))
+        assert.ok(apart < (isSlow ? 0.45 : 0.25), `${name}: the starts are ${apart.toFixed(2)} s apart`)
+        notes.push(`${name}: same start, ${apart.toFixed(2)} s apart`)
+        await Promise.all(pages.map(page => page.evaluate((name) => { name === 'moto' ? game.party.moto.leave() : game.worlds.leave() }, name)))
+        await Promise.all(pages.map(page => page.waitForFunction(() => !game.worlds.current && game.worlds.canMove)))
+    }
+    kit.note = notes.join(', ')
+    return kit
+}
+
+/**
+ * One drives, the other looks: where the friend is shown against where it really is at that moment. On one computer both have the same clock.
+ * "isSlow": everything over the server, a tenth of a second away
+ */
+export const shown = async ({ isSlow = false, map = 'redrock', most = [ 0.6, 1.6 ] } = {}) =>
+{
+    const site = await serve({ hasRooms: true }), browser = await launch(), problems = []
+    const kit = { problems, browser: { close: async () => { await browser.close(); site.stop() } } }
+    const open = async () =>
+    {
+        const context = await browser.newContext({ viewport: { width: 480, height: 300 }, serviceWorkers: 'block' })
+        await trace(context)
+        isSlow && await context.addInitScript(() =>
+        {
+            const { fetch } = window, wait = () => new Promise(resolve => setTimeout(resolve, 50 + Math.random() * 25))
+            window.fetch = async (url, ...all) => { if(!`${url}`.startsWith('/api/')) return fetch(url, ...all); await wait(); const answer = await fetch(url, ...all); await wait(); return answer }
+        })
+        return load({ context, site, problems, isSlow })
+    }
+    const [ A, B ] = await Promise.all([ open(), open() ]), pages = [ A, B ]
+    await join(B, await join(A))
+    await Promise.all(pages.map(page => page.waitForFunction((isSlow) => { const { link } = game.party, [ peer ] = link.peers.values(); return peer && (isSlow ? link.isSlow(peer.id) : peer.isOpen) }, isSlow)))
+    await Promise.all(pages.map(page => page.evaluate((map) => { game.world.trail.start({ map, stage: 1, mode: 'explore', isTogether: true, seed: 7, isNight: false }) }, map)))
+    await Promise.all(pages.map(page => page.waitForFunction(() => game.world.trail.run?.state === 'running', null, { polling: 100 })))
+    await Promise.all(pages.map((page, i) => page.evaluate((metres) =>
+    {
+        const { world: { trail }, player } = game
+        window.drive = { go: 0, steer: 0, brake: 1 }
+        player.updatePrePhysics = () => { Object.assign(player, { accelerating: drive.go, braking: drive.brake, steering: drive.steer, pressed: 0, boosting: 0 }) }
+        trail.tow = () => {}
+        trail.hazards.update = () => {}
+        trail.run.keep = metres
+        Object.assign(trail, { metres, index: Math.floor(metres / 3) })
+        trail.put(trail.getPlace(metres, 0))
+        trail.kit.isRunning || trail.kit.ignite()
+        trail.setGear('A')
+        trail.kit.isParked = false
+    }, 330 + i * - 14)))
+    await A.waitForTimeout(2500)
+    // Off, steady, and hard on the brakes at the end
+    await A.evaluate(() =>
+    {
+        const begin = performance.now()
+        setInterval(() =>
+        {
+            const { trail } = game.world, v = game.physicalVehicle, { x, z } = v.position, goal = trail.getPlace(trail.metres + 9, 0), turn = Math.atan2(v.forward.z, v.forward.x) - Math.atan2(goal.z - z, goal.x - x)
+            const isEnd = performance.now() - begin > 12000
+            window.drive = { go: !isEnd && v.forwardSpeed < 4.5 ? 1 : 0, brake: isEnd ? 1 : 0, steer: Math.max(- 1, Math.min(1, Math.atan2(Math.sin(turn), Math.cos(turn)) * 2)) }
+        }, 50)
+    })
+    const [ real, looked ] = await Promise.all(pages.map((page, i) => page.evaluate(([ isOther, seconds ]) => new Promise((resolve) =>
+    {
+        const list = [], end = performance.now() + seconds * 1000
+        const look = () =>
+        {
+            const { x, y, z } = isOther ? [ ...game.party.riders.values() ][0].position : game.player.position
+            list.push([ performance.timeOrigin + performance.now(), x, y, z ])
+            performance.now() < end ? requestAnimationFrame(look) : resolve(list)
+        }
+        look()
+    }), [ i === 1, 17 ])))
+    const away = (a, b) => Math.hypot(a[1] - b[1], a[2] - b[2], a[3] - b[3]), offs = []
+    let j = 0, way = 0, leap = 0
+    for(const [ i, place ] of looked.entries())
+    {
+        while(j < real.length - 2 && real[j + 1][0] < place[0])
+            j++
+        if(place[0] < real[0][0] || place[0] > real.at(- 1)[0])
+            continue
+        const a = real[j], b = real[j + 1], k = (place[0] - a[0]) / Math.max(1, b[0] - a[0])
+        offs.push(away(place, a.map((value, n) => value + (b[n] - value) * k)))
+        if(i && place[0] - looked[i - 1][0] > 8)
+            leap = Math.max(leap, away(place, looked[i - 1]) / (place[0] - looked[i - 1][0]) * 1000)
+    }
+    real.forEach((place, i) => { way += i ? away(place, real[i - 1]) : 0 })
+    offs.sort((a, b) => a - b)
+    const middle = offs[Math.floor(offs.length / 2)], bad = offs[Math.floor(offs.length * 0.95)], rest = away(real.at(- 1), looked.at(- 1))
+    const words = `${way.toFixed(0)} m driven, shown ${middle.toFixed(2)} m beside its place, 95 %: ${bad.toFixed(2)} m, standing ${rest.toFixed(2)} m, fastest ${leap.toFixed(0)} m/s`
+    assert.ok(way > 50, words)
+    assert.ok(middle < most[0] && bad < most[1] && rest < 0.3 && leap < 30, words)
+    kit.note = words
+    return kit
+}

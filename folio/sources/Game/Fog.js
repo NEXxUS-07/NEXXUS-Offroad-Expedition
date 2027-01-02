@@ -1,6 +1,6 @@
 import { lerp } from './utilities/maths.js'
 import { Vector3 } from 'three/webgpu'
-import { color, float, mix, positionWorld, rangeFogFactor, screenCoordinate, vec2, vec3, viewportUV } from 'three/tsl'
+import { cameraPosition, color, float, mix, positionWorld, rangeFogFactor, screenCoordinate, vec2, vec3, viewportUV } from 'three/tsl'
 import { uniform } from './utilities/uniform.js'
 import { Game } from './Game.js'
 
@@ -17,8 +17,12 @@ export class Fog
         this.radialEnd = uniform(1)
 
         const colorMix = vec2(viewportUV.xy).sub(this.radialCenter).length().smoothstep(this.radialStart, this.radialEnd)
-        this.color = mix(this.colorA, this.colorB, colorMix)
-        this.game.scene.backgroundNode = this.color
+        const plain = mix(this.colorA, this.colorB, colorMix)
+        this.game.scene.backgroundNode = plain
+        // What stands as high as the eye or above it is darker than the mist on the floor of the valley: hills at night, only in the Dead Zone
+        this.hills = uniform(0)
+        this.plain = plain
+        this.color = plain.mul(positionWorld.y.sub(cameraPosition.y).div(positionWorld.sub(cameraPosition).length().max(1)).smoothstep(- 0.26, - 0.03).mul(this.hills).oneMinus())
 
         this.near = uniform(this.game.view.optimalArea.nearDistance)
         this.far = uniform(this.game.view.optimalArea.farDistance)

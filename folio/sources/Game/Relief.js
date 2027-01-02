@@ -1,4 +1,4 @@
-import { getJapanDepth, isInJapan, JAPAN } from '../data/lands.js'
+import { DEADZONE, getDeadzoneDepth, getJapanDepth, isInDeadzone, isInJapan, JAPAN } from '../data/lands.js'
 import * as THREE from 'three/webgpu'
 import { clamp, smoothstep } from './utilities/maths.js'
 import { MAPS } from '../data/offroad.js'
@@ -35,7 +35,7 @@ export class Relief
         this.away = this.goal = NEAR
         this.most = 2400
         this.aside = { x: 0, z: 0 }     // Metres from the rider to what is looked at
-        this.reach = 1240       // Metres from the middle to the outer coast of Japan: all of it is shown
+        this.reach = 1780       // Metres from the middle to the outer coast of the Dead Zone: all of it is shown
         this.above = 1.1
         this.sea = [ 0.09, 0.14, 0.2 ]
         this.focus = new THREE.Vector3()
@@ -56,8 +56,9 @@ export class Relief
     async load()
     {
         const { center, whole } = this.game.terrain
-        // The island with its rings, and Japan. Where the two overlap Japan lies a little higher, and what is not its own is left out
-        this.lands = await Promise.all([ { file: 'heights', size: whole.size, x: 0, z: 0, up: 0, fade: 0.86 }, { file: 'japan-heights', size: JAPAN.picture, x: JAPAN.x - center.x, z: JAPAN.z - center.z, up: 0.6, fade: 0.93, isIn: (x, z) => getJapanDepth(x + center.x, z + center.z) > - 6 } ].map(land => this.loadLand(land)))
+        // The island with its rings, Japan and the Dead Zone. Where two overlap the outer one lies a little higher, and what is not its own is left out
+        this.lands = await Promise.all([ { file: 'heights', size: whole.size, x: 0, z: 0, up: 0, fade: 0.86 }, { file: 'japan-heights', size: JAPAN.picture, x: JAPAN.x - center.x, z: JAPAN.z - center.z, up: 0.6, fade: 0.93, isIn: (x, z) => getJapanDepth(x + center.x, z + center.z) > - 6 },
+            { file: 'deadzone-heights', size: DEADZONE.picture, x: DEADZONE.x - center.x, z: DEADZONE.z - center.z, up: 1.2, fade: 0.965, scale: 0.9, isIn: (x, z) => getDeadzoneDepth(x + center.x, z + center.z) > - 8 } ].map(land => this.loadLand(land)))
     }
 
     async loadLand(land)
@@ -66,7 +67,7 @@ export class Relief
         canvas.width = canvas.height = ROWS
         const context = canvas.getContext('2d', { willReadFrequently: true })
         context.drawImage(image, 0, 0, ROWS, ROWS)
-        const { data } = context.getImageData(0, 0, ROWS, ROWS), { size } = land, step = size / (ROWS - 1), h = land.heights = Float32Array.from({ length: ROWS * ROWS }, (_, i) => data[i * 4] * 0.37 - 1)
+        const { data } = context.getImageData(0, 0, ROWS, ROWS), { size } = land, step = size / (ROWS - 1), h = land.heights = Float32Array.from({ length: ROWS * ROWS }, (_, i) => data[i * 4] * (land.scale ?? 0.37) - 1)
         const points = land.points = new Float32Array(ROWS * ROWS * 5), index = new Uint16Array((ROWS - 1) ** 2 * 6)
         let n = 0
         for(let j = 0; j < ROWS; j++)
@@ -88,7 +89,7 @@ export class Relief
     // Height in the model at a place of the world
     getHeight(x, z)
     {
-        const { size, heights, x: ox, z: oz } = this.lands[isInJapan(x, z) ? 1 : 0], { center } = this.game.terrain, u = clamp((x - center.x - ox) / size + 0.5, 0, 0.9999) * (ROWS - 1), v = clamp((z - center.z - oz) / size + 0.5, 0, 0.9999) * (ROWS - 1), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, at = j * ROWS + i
+        const { size, heights, x: ox, z: oz } = this.lands[isInDeadzone(x, z) ? 2 : isInJapan(x, z) ? 1 : 0], { center } = this.game.terrain, u = clamp((x - center.x - ox) / size + 0.5, 0, 0.9999) * (ROWS - 1), v = clamp((z - center.z - oz) / size + 0.5, 0, 0.9999) * (ROWS - 1), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, at = j * ROWS + i
         return Math.max(0, (heights[at] * (1 - a) + heights[at + 1] * a) * (1 - b) + (heights[at + ROWS] * (1 - a) + heights[at + ROWS + 1] * a) * b) * HIGH
     }
 
@@ -317,6 +318,7 @@ export class Relief
         this.last = 0
         this.setPicture(this.lands[0], this.map.texture.element)
         this.setPicture(this.lands[1], this.map.texture.japan)
+        this.setPicture(this.lands[2], this.map.texture.deadzone)
         this.setTrail()
         this.setFit()
         const x = game.view.place.x + this.aside.x, z = game.view.place.z + this.aside.z, { center } = game.terrain, wide = smoothstep(this.away, this.most * 0.28, this.most * 0.85)

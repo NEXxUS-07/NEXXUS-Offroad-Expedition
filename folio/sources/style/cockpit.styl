@@ -828,18 +828,20 @@ html.is-mode-touch.is-picking-winch
     position absolute
     left 50%
     top 50%
-    width 300px
+    width 320px
     max-width calc(100vw - 32px)
+    max-height calc(100% - 16px)
+    overflow-y auto
     box-sizing border-box
     transform translate(-50%, -50%)
-    grid-template-columns 1fr 1fr
-    gap 9px
-    padding 16px
-    border-radius 20px
+    gap 8px
+    padding 18px 16px 16px
+    border-radius 16px
+    border 1px solid rgba(255, 255, 255, 0.14)
+    background rgba(14, 17, 20, 0.9)
+    color #ffffff
     z-index 6
-    pane()
     font 900 17px "Nunito", sans-serif
-    text-align center
     pointer-events auto
 
     &.is-visible
@@ -850,48 +852,61 @@ html.is-mode-touch.is-picking-winch
         visibility hidden
 
     b
-        grid-column 1 / -1
-        margin-bottom 3px
+        margin 0 2px 5px
+        font-size 18px
 
     button
-        display grid
-        justify-items center
-        gap 5px
-        padding 12px 6px 11px
-        border-radius 13px
-        background #fff4e0
-        color #2a2523
-        font 900 15px "Nunito", sans-serif
+        display flex
+        align-items center
+        gap 12px
+        min-height 48px
+        box-sizing border-box
+        padding 8px 14px
+        border 1px solid rgba(255, 255, 255, 0.12)
+        border-radius 11px
+        background rgba(255, 255, 255, 0.07)
+        color #ffffff
+        font 800 15px "Nunito", sans-serif
+        text-align left
         cursor pointer
         touch-action manipulation
 
         html:not(.is-mode-touch) &:hover
-            background #ffffff
+            border-color rgba(245, 168, 60, 0.7)
+            background rgba(255, 255, 255, 0.13)
 
         &:focus-visible
-            outline 2px solid #ffceca
+            outline 2px solid #ffffff
             outline-offset 2px
 
         &.stay
-            grid-column 1 / -1
+            justify-content center
+            border-color transparent
             background #f5a83c
+            color #1d1712
+            font-weight 900
 
-        &.recover
-            grid-column 1 / -1
-            gap 1px
-            padding 9px 6px
+            html:not(.is-mode-touch) &:hover
+                background #ffbb58
 
         &[hidden]
             display none
 
+        span
+            flex 1
+
         small
+            max-width 84px
+            color #f5a83c
             font-size 12px
             font-weight 800
-            opacity 0.7
+            text-align right
 
     svg
-        width 26px
-        height 26px
+        flex none
+        width 22px
+        height 22px
+        color #f5a83c
 
 @keyframes leave-in
     from

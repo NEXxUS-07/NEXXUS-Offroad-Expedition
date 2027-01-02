@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { withTint } from '../../Worlds/Worlds.js'
 import { box, tube } from '../Props.js'
 import { buildBoard, getBoards } from './signs.js'
+import { drop } from '../../utilities/drop.js'
 
 const FAR = 95                  // Metres until one of its things is drawn
 const STEEL = '#3a3e44', WOOD = '#5d4630', ORANGE = '#ff7a2c', WHITE = '#f4efe6'
@@ -154,11 +155,7 @@ export class Scene
     {
         this.cloud?.material.dispose()
         for(const { mesh } of this.meshes.splice(0))
-        {
-            mesh.removeFromParent()
-            mesh.geometry.dispose()
-            mesh.isInstancedMesh && mesh.dispose()
-        }
+            drop(mesh)
         this.removeBodies()
     }
 }

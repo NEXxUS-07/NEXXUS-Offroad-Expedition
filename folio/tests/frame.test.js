@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getFrame, getOutline, getRoomFor } from '../sources/data/frame.js'
-import { getJapanShore } from '../sources/data/lands.js'
+import { getDeadzoneShore } from '../sources/data/lands.js'
 
 const outline = getOutline()
 
-test('the outline is the outer coast of Japan', () =>
+test('the outline is the outer coast of the Dead Zone', () =>
 {
     assert.equal(outline.length, 144)
     for(const [ x, , z ] of outline)
-        assert.ok(Math.abs(getJapanShore(x, z) + 32) < 1)
+        assert.ok(Math.abs(getDeadzoneShore(x, z) + 32) < 1)
 })
 
 test('every point is in the picture on any screen, and the camera is no farther than it has to be', () =>

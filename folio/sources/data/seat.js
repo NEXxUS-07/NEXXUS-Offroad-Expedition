@@ -1,4 +1,5 @@
 import { readStory } from './signal.js'
+import { readStory as readBus } from './lastbus.js'
 import { clamp } from '../Game/utilities/maths.js'
 import { readStore } from './events.js'
 
@@ -43,7 +44,7 @@ export const unpack = (trail, was) =>
     run.tows = Math.floor(read(was.tows, 0, run.tows, run.tows))
     run.hurt = read(was.hurt, 0, 1, run.hurt)
     if(was.story)
-        run.story = readStory(was.story) ?? undefined
+        run.story = (was.story.isBus ? readBus : readStory)(was.story) ?? undefined
     if(was.events)
         run.was = readStore(was.events)
     run.used = read(was.used, 0, 99, run.used)

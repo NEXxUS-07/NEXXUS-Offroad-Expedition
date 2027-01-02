@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
-import { attribute, cameraPosition, clamp, color, float, Fn, fract, hash, instancedArray, instanceIndex, max, mod, normalWorld, positionGeometry, rotateUV, sin, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, cameraPosition, clamp, color, float, Fn, fract, hash, instancedArray, instanceIndex, max, mix, mod, normalWorld, positionGeometry, property, rotateUV, sin, smoothstep, step, texture, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { uniform } from '../utilities/uniform.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { lerp, remap, remapClamp } from '../utilities/maths.js'
@@ -156,10 +156,15 @@ export class RainLines
 
     setMaterial()
     {
+        // 1 in the Dead Zone: many thin drops that one sees through, each as wide as a point of the picture and the paler the farther away it is
+        this.fine = uniform(0)
+        this.sharp = property('float', 'rainSharp')
         this.material = new MeshDefaultMaterial({
             // side: THREE.BackSide,
             normalNode: vec3(0, 1, 0),
-            alphaNode: float(0.5),
+            colorNode: mix(vec3(1), vec3(0.5, 0.6, 0.72), this.fine),
+            alphaNode: mix(float(0.5), varying(this.sharp), this.fine),
+            alphaTest: 0.004,
             depthWrite: false,
             transparent: true,
             wireframe: false,
@@ -206,11 +211,12 @@ export class RainLines
             // Thickness
             // A drop right before the eye is a hair, not a pole
             const away = newPosition.xz.sub(cameraPosition.xz).length()
-            newPosition.xz.addAssign(this.right.mul(offset.x.mul(this.thickness).mul(away.div(16).clamp(0.12, 1))))
+            newPosition.xz.addAssign(this.right.mul(offset.x.mul(mix(this.thickness.mul(away.div(16).clamp(0.12, 1)), away.mul(0.0011).max(0.0022), this.fine))))
 
             // Elevation. A drop falls through the world and not along with the car: only the column it comes back in follows
             // Right before the eye a short streak, further away a long one
-            const long = this.length.mul(away.div(14).clamp(0.16, 1)), column = this.elevation.add(this.length)
+            this.sharp.assign(away.smoothstep(0.8, 3).mul(float(0.0075).div(away.mul(0.0011).max(0.0075))).mul(0.34).mul(offset.y.mul(0.7).add(0.3)))
+            const long = this.length.mul(away.div(14).clamp(0.16, 1)).mul(this.fine.mul(0.62).oneMinus()), column = this.elevation.add(this.length)
             newPosition.y.assign(random.sub(this.localTime).mul(column).sub(this.base).mod(column).add(long.mul(offset.y)))
             newPosition.y.assign(newPosition.y.clamp(0, this.elevation).add(this.base)) // Clamp between top and bottom
 
@@ -250,6 +256,7 @@ export class RainLines
 
         if(this.mesh.visible)
         {
+            this.size.value = this.game.view.optimalArea.radius * 2 * (1 - this.fine.value * 0.45)
             this.center.value.set(this.game.view.optimalArea.position.x, this.game.view.optimalArea.position.z)
             // Seen from its flat side by any camera, a bit thicker behind the bike
             const { matrixWorld } = this.game.view.camera

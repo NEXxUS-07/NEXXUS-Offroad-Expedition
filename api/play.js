@@ -23,6 +23,8 @@ async function getRelay(){
  }catch{return undefined}
 }
 const STATE=/^[-0-9.,]{0,60}$/
+// The last stretch of the drive, for the same riders. See Party/Path.js
+const PATH=/^[-0-9.,;]{0,520}$/
 
 // Forgets the silent ones, then gives everybody
 const EVERYBODY=`
@@ -31,7 +33,7 @@ for i=1,#raw,2 do local p=cjson.decode(raw[i+1])
  if now-p.t>${SILENCE} then redis.call('HDEL',KEYS[1],raw[i]) redis.call('HDEL',KEYS[2],raw[i]) else p.id=raw[i] all[#all+1]=p end end
 `
 const MEMBERS=`
-local function members(room,f) local list={} for _,p in ipairs(all) do if p.r==room then list[#list+1]={id=p.id,n=p.n,c=p.c,j=p.j,s=p.s,q=now-p.t,o=(f and f~='' and p.f==f) and 1 or 0} end end return list end
+local function members(room,f) local list={} for _,p in ipairs(all) do if p.r==room then list[#list+1]={id=p.id,n=p.n,c=p.c,j=p.j,s=p.s,w=p.w,q=now-p.t,o=(f and f~='' and p.f==f) and 1 or 0} end end return list end
 `
 const JOIN=EVERYBODY+MEMBERS+`
 local room=ARGV[5] local private=ARGV[6]
@@ -57,10 +59,10 @@ return cjson.encode({room=room,private=private,number=number,colour=me.c,members
 const BEAT=`
 local raw=redis.call('HGET',KEYS[1],ARGV[2]) if not raw then return 'gone' end
 local me=cjson.decode(raw) if me.h~=ARGV[3] then return 'gone' end
-me.t=tonumber(ARGV[1]) me.s=ARGV[4] redis.call('HSET',KEYS[1],ARGV[2],cjson.encode(me)) redis.call('EXPIRE',KEYS[1],600)
+me.t=tonumber(ARGV[1]) me.s=ARGV[4] me.w=ARGV[6]~='' and ARGV[6] or nil redis.call('HSET',KEYS[1],ARGV[2],cjson.encode(me)) redis.call('EXPIRE',KEYS[1],600)
 `+EVERYBODY+MEMBERS+`
 local here={} for _,p in ipairs(all) do if p.r==me.r then here[p.id]=true end end
-for i=6,#ARGV,2 do if here[ARGV[i]] then
+for i=7,#ARGV,2 do if here[ARGV[i]] then
  local box=redis.call('HGET',KEYS[2],ARGV[i]) box=box and cjson.decode(box) or {}
  if #box<24 then local last=box[#box] box[#box+1]={from=ARGV[2],data=ARGV[i+1],k=math.max(now,last and last.k and last.k+1 or 0)} redis.call('HSET',KEYS[2],ARGV[i],cjson.encode(box)) redis.call('EXPIRE',KEYS[2],600) end
 end end
@@ -117,7 +119,7 @@ module.exports=async(req,res)=>{
  if(op==='beat'){
  const state=typeof body.state==='string'&&STATE.test(body.state)?body.state:''
  const mail=list(body.mail).slice(0,8).filter(m=>m&&ID.test(m.to)&&typeof m.data==='string'&&m.data.length<=7000).flatMap(m=>[m.to,m.data])
- const result=await db('EVAL',BEAT,2,PLAYERS,MAIL,Date.now(),body.id,secret(body.key),state,Number.isFinite(body.got)?String(Math.max(0,Math.floor(body.got))):'-1',...mail)
+ const result=await db('EVAL',BEAT,2,PLAYERS,MAIL,Date.now(),body.id,secret(body.key),state,Number.isFinite(body.got)?String(Math.max(0,Math.floor(body.got))):'-1',typeof body.path==='string'&&PATH.test(body.path)?body.path:'',...mail)
  if(result==='gone')return send(410,{error:'Join again.'})
  const data=JSON.parse(result)
  return send(200,{online:data.online,members:list(data.members),mail:list(data.mail)})

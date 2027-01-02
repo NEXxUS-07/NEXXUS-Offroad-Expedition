@@ -21,8 +21,8 @@ export const KIT = {
         row('rail', 10320, 10420, 6.1), row('rail', 11100, 11200, - 6.1), row('rail', 11780, 11944, - 6.2), ...lamps('toro', 11800, 11940, 28, 5.6), row('wall', 11900, 11948, 6.6)
     ]
 }
-export const KIT_SIZES = { wall: [ 2, 1.5, 0.4 ], rail: [ 2, 0.4, 0.2 ], toro: [ 0.5, 0.5, 0.5 ], toro_small: [ 0.35, 0.35, 0.35 ], shrine: [ 1.3, 1.6, 2 ] }
-export const isKit = (part) => /^(wall|rail|toro|shrine)/.test(part)
+export const KIT_SIZES = { wall: [ 2, 1.5, 0.4 ], rail: [ 2, 0.4, 0.2 ], toro: [ 0.5, 0.5, 0.5 ], toro_small: [ 0.35, 0.35, 0.35 ], shrine: [ 1.3, 1.6, 2 ], streetlamp: [ 0.3, 0.3, 0.3 ], streetdead: [ 0.3, 0.3, 0.3 ], streetdash: [ 0, 0, 0 ], slab: [ 1.6, 1.2, 1.2 ] }
+export const isKit = (part) => /^(wall_|rail_|toro|shrine|street|slab_)/.test(part)
 
 // "getPlace" gives { x, z, angle } beside the trail, "getHeight" the ground. Nothing stands on another way or in the water
 export const getKit = (name, { points, ways = [], river = [], step }, getPlace, getHeight, isFree = () => true) =>

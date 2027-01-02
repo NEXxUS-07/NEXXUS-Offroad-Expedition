@@ -1,7 +1,7 @@
 import { Game } from '../Game.js'
 
 /**
- * Enough of the mountain or the jungle: back on the bike, at the landing or at the lighthouse
+ * Enough of the mountain or the jungle: on with the drive, back to the last checkpoint, or back on the bike at the headquarters
  */
 export class Leave
 {

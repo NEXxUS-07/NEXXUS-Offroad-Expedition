@@ -24,7 +24,7 @@ test('The long ones before a release: four cars, all maps, two lights, two hands
 {
     const maps = all.filter(name => / day$/.test(name)).length, cars = [ 'ridge', 's70', 'runner', 's79' ]
     const rounds = cars.flatMap(car => Array.from({ length: maps }, (_, i) => [ 'light', 'dark' ].flatMap(light => [ 'mouse', 'thumb' ].map(hand => `round ${car} ${i + 1} ${light} ${hand}`))).flat())
-    assert.deepEqual([ ...release ].sort(), [ ...rounds, ...cars.map(car => `shore ${car}`), 'twenty' ].sort())
+    assert.deepEqual([ ...release ].sort(), [ ...rounds, ...cars.map(car => `shore ${car}`), 'twenty', 'circle', ...cars.flatMap(car => [ 'road', 'extreme' ].flatMap(way => Array.from({ length: 7 }, (_, i) => `dead ${way} ${i + 1} ${car}`))) ].sort())
     assert.deepEqual(pick([ '--release' ], all), release)
 })
 
@@ -78,7 +78,7 @@ test('The same from outside: an exit code, no build, never "passed"', () =>
 
 test('More than one player: alone on the computer', () =>
 {
-    assert.deepEqual(all.filter(isCrowded).sort(), [ ...all.filter(name => name.startsWith('friends')), 'events together', 'convoy lobby' ].sort())
+    assert.deepEqual(all.filter(isCrowded).sort(), [ ...all.filter(name => name.startsWith('friends') || name.startsWith('culvert friends')), 'code laptop', 'code phone', 'events together', 'events water', 'convoy lobby', 'canyon friends' ].sort())
 })
 
 test('A failure is kept whole', async () =>

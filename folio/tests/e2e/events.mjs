@@ -48,7 +48,7 @@ export const prepare = (run) => run(() =>
     test.until = (id, state, most = 60) => { let time = 0; for(; time < most && test.state(id) !== state; time += 0.1) test.go(0.1); return time }
 })
 
-const FIRST = { peak: 'avalanche', amazon: 'flood', safari: 'migration', redrock: 'rockslide', japan: 'surge' }
+const FIRST = { peak: 'avalanche', amazon: 'flood', safari: 'migration', redrock: 'rockslide', japan: 'surge', deadzone: 'veil' }
 
 // What all four have in common: begun at its place, not right after a reset, waited out without harm, begun again, and kept in a seat
 const common = (id) =>
@@ -103,6 +103,69 @@ export const events = async (map, isPhone = false) =>
 }
 
 const WAYS = {
+    // Each water rises by itself, what is drawn is what carries the car, the higher ways stay dry, and when it is over every ford is as deep as before
+    deadzone: async (run) =>
+    {
+        const all = await run(() =>
+        {
+            const { trail } = game.world, { sequences, waters } = trail.hazards, { data } = trail.map, land = game.worlds.getLand('deadzone'), out = []
+            for(const { spec, clock, scene } of sequences.items.filter(({ spec }) => spec.kind === 'flood'))
+            {
+                const place = data.waters.find(({ metre }) => metre === spec.river), { mesh } = land.waters.find(item => item.place === place), one = { id: spec.id, most: 0, apart: 0, wet: 0, soak: 0 }
+                const way = data.ways.find(({ from, to }) => from < spec.river && to > spec.river)
+                test.hits = 0
+                test.put(spec.at + 2)
+                // So near that the ford is the water the car asks for. On the higher way where there is one
+                const near = way ? way.points[Math.round(way.points.length / 2)] : null
+                Object.assign(clock, { age: - 1, tries: 5 })
+                scene.enter('idle')
+                test.go(0.3)
+                const ask = trail.getWater.bind(trail), { metres } = trail, look = { x: 0, y: 0, z: 0 }, { x, z } = place.points ? trail.getPlace(spec.river) : { x: land.origin.x - data.pools.find(pool => Math.hypot(pool[0] - data.points[Math.round(spec.river / 3)][0], pool[1] - data.points[Math.round(spec.river / 3)][1]) < 60)[0], z: land.origin.z - data.pools.find(pool => Math.hypot(pool[0] - data.points[Math.round(spec.river / 3)][0], pool[1] - data.points[Math.round(spec.river / 3)][1]) < 60)[1] }
+                const level = () => { trail.metres = spec.river; const y = ask()(x, z, look)?.y; trail.metres = metres; return y }
+                const before = level() - waters.getRise(place)
+                clock.start()
+                for(let t = 0; t < 60 && clock.state !== 'resolved'; t += 0.5)
+                {
+                    test.pads = { brake: 1 }
+                    test.go(0.5)
+                    land.updateWaters(0)
+                    const rise = level() - before
+                    one.most = Math.max(one.most, scene.rise)
+                    one.soak = Math.max(one.soak, waters.getSoak(spec.river - (place.half ?? 30) - 4))
+                    // Far waters are not drawn: their picture is asked only where it is
+                    mesh.visible && (one.apart = Math.max(one.apart, Math.abs(mesh.position.y - rise)))
+                    if(way)
+                        for(const [ u, w ] of way.points.slice(12, - 12))
+                        {
+                            trail.metres = spec.river
+                            const there = ask()(land.origin.x - u, land.origin.z - w, look)
+                            trail.metres = metres
+                            there && (one.wet = Math.max(one.wet, there.y - game.terrain.getHeight(land.origin.x - u, land.origin.z - w)))
+                        }
+                }
+                test.pads = {}
+                Object.assign(one, { state: clock.state, left: scene.rise, hits: test.hits, hasWay: !!near, up: game.physicalVehicle.upward.y })
+                // Through the ford when it is over, without the winch. With the tyres and the gear that the game asks for in a creek: the low bridge is the hardest
+                trail.psi = trail.goal = 14
+                trail.setGear('L')
+                test.put(spec.from - 8)
+                one.past = test.drive(spec.to + 6, () => 0, 2.5, 90)
+                one.stood = Math.round(trail.metres)
+                out.push(one)
+            }
+            const { spec: slide } = test.item('mudslide')
+            test.put(slide.at - 8)
+            test.drive(slide.at + 3, () => 0, 3, 20)
+            test.stop()
+            test.until('mudslide', 'resolved', 60)
+            test.hits = 0
+            return { out, past: test.drive(slide.to + 10, () => slide.lane, 2.5, 90), lane: slide.lane, hits: test.hits, slip: test.state('mudslide') }
+        }), what = JSON.stringify(all)
+        for(const { most, apart, wet, state, left, hits, past, hasWay, id, soak } of all.out)
+            assert.ok(most > 0.35 && apart < 0.02 && state === 'resolved' && left < most * 0.35 && hits === 0 && past && soak > 0.3 && (!hasWay || wet < 0.25), `${id}: ${what}`)
+        assert.ok(all.out.length === 4 && all.past && all.hits === 0 && all.slip === 'resolved', what)
+        return `${all.out.map(({ id, most, wet, hasWay }) => `${id} +${most.toFixed(2)} m${hasWay ? `, higher way ${wet > 0 ? `${(wet * 100).toFixed(0)} cm wet` : 'dry'}` : ''}`).join('; ')}; past the mudslide`
+    },
     // The river comes over the spillway and not up to the bridge beside it. Behind the slip the way is free on the left
     japan: async (run) =>
     {
@@ -308,6 +371,74 @@ const WAYS = {
         assert.ok(result.rests && result.past && result.hits === 0 && result.solid >= 8 && result.free > 1.9 && result.apart < 0.01 && result.room === 3, JSON.stringify(result))
         assert.equal(result.solid, 11)
         return `${result.solid} stones to drive around, ${result.count} drawn, ${result.free.toFixed(2)} m free to each side of the lane, late comer sees the same within ${(result.apart * 100).toFixed(1)} cm`
+    }
+}
+
+/**
+ * Two cars at the low bridge: the wave comes for both, and the water stands as high for one as for the other at every second of it. Who loses the connection in the
+ * ford comes back before it, to the same water, and the road opens again for both
+ */
+export const flooding = async () =>
+{
+    const site = await serve({ hasRooms: true }), browser = await launch(), problems = [], kit = { problems, browser: { close: async () => { await browser.close(); site.stop() } } }
+    try
+    {
+        const enter = (context) => load({ context, site, problems }), open = async () => enter(await browser.newContext({ viewport: { width: 480, height: 300 }, serviceWorkers: 'block' }))
+        const A = await open(), room = await join(A), B = await open()
+        await join(B, room)
+        const isOpen = (page) => page.waitForFunction(() => [ ...game.party.link.peers.values() ].some(peer => peer.isOpen))
+        await Promise.all([ A, B ].map(isOpen))
+        const prepare = () =>
+        {
+            const { trail } = game.world, place = trail.map.data.waters.find(({ metre }) => metre === 8560)
+            window.flood = () => trail.hazards.sequences.items.find(({ spec }) => spec.id === 'lowbridge')
+            window.put = (metres) => { trail.tow = () => {}; trail.put(trail.getPlace(metres)); Object.assign(trail, { metres, index: Math.floor(metres / 3) }) }
+            window.see = () => ({ state: flood().clock.state, tries: flood().clock.tries, age: flood().clock.age, rise: trail.hazards.waters.getRise(place), storm: trail.hazards.waters.getRise(place) - flood().scene.rise, time: trail.run.time, metres: trail.metres })
+        }
+        for(const page of [ A, B ])
+        {
+            await page.evaluate(() => game.world.trail.start({ map: 'deadzone', stage: 3, mode: 'explore', seed: 7, isTogether: true, at: 60 }))
+            await page.waitForFunction(() => game.world.trail.run?.state === 'running')
+            await page.evaluate(prepare)
+        }
+        await A.evaluate(() => { put(8400); game.world.trail.hazards.sequences.quiet = 1e9; flood().clock.start(); game.world.trail.hazards.sequences.tell() })
+        await B.waitForFunction(() => flood().clock.state !== 'idle', null, { timeout: 15000 })
+        await A.waitForTimeout(6000)
+        const [ a, b ] = await Promise.all([ A, B ].map(page => page.evaluate(() => see())))
+        assert.ok(Math.abs(a.age - b.age) < 1.5 && a.tries === b.tries && Math.abs(a.storm - b.storm) < 0.02, JSON.stringify([ a, b ]))
+        // The friend is in the water: no reset takes it away
+        await B.evaluate(() => { put(8548) })
+        await A.waitForFunction(() => game.world.trail.hazards.sequences.isTaken(8534, 8586), null, { timeout: 15000 })
+        assert.equal(await A.evaluate(() => { game.world.trail.hazards.sequences.retry(8394); return see().tries }), 0, 'Not while a friend is in there')
+        await B.evaluate(() => { put(8548); game.party.keepPlace(); game.party.keepPlace = () => {} })
+        const context = B.context()
+        await B.close({ runBeforeUnload: false })
+        const again = await enter(context)
+        const back = await again.evaluate(async () =>
+        {
+            const seat = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('ride-seat-'))))
+            document.querySelector('.js-party-trigger').click()
+            while(!game.party)
+                await new Promise(resolve => setTimeout(resolve, 100))
+            await game.party.rejoin(seat)
+            for(let i = 0; i < 900 && game.world.trail.run?.state !== 'running'; i++)
+                await new Promise(resolve => setTimeout(resolve, 100))
+            return { kept: seat.drive.at, metres: game.world.trail.metres }
+        })
+        await again.evaluate(prepare)
+        await isOpen(again)
+        // Until the road is open again
+        await Promise.all([ A, again ].map(page => page.waitForFunction(() => see().state === 'resolved', null, { timeout: 90000 })))
+        const [ c, d ] = [ await A.evaluate(() => see()), await again.evaluate(() => see()) ], what = JSON.stringify({ back, c, d })
+        assert.ok(back.kept > 8530 && back.metres < 8534 && back.metres > 8300, what)
+        assert.ok(d.tries === c.tries && Math.abs(c.rise - d.rise) < 0.06 && c.rise < 0.45, what)
+        kit.note = `${Math.abs(a.age - b.age).toFixed(2)} s apart, back at ${back.metres.toFixed(0)} m from ${back.kept} m, water ${c.rise.toFixed(2)} and ${d.rise.toFixed(2)} m when it is over`
+        return kit
+    }
+    catch(error)
+    {
+        await kit.browser.close()
+        throw error
     }
 }
 

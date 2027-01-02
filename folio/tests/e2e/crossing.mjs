@@ -5,31 +5,39 @@ import { getFile, open, trace } from './kit.mjs'
 import { join, load } from './friends.mjs'
 import { launch, serve } from './server.mjs'
 
-const X = 145, LOOK = 0.1       // Seconds of the game between two looks
-const SIDES = { over: { from: 'redrock', to: 'japan', start: [ X, 33, 658 ], angle: - Math.PI / 2, metres: 2397, end: 762 }, back: { from: 'japan', to: 'redrock', start: [ X, 24.6, 757 ], angle: Math.PI / 2, metres: 0, end: 650 } }
+const LOOK = 0.1       // Seconds of the game between two looks
+const SIDES = {
+    over: { x: 145, way: 1, low: 21.5, slow: null, from: 'redrock', to: 'japan', start: [ 145, 33, 658 ], angle: - Math.PI / 2, metres: 2397, end: 762 },
+    back: { x: 145, way: - 1, low: 21.5, slow: 685, from: 'japan', to: 'redrock', start: [ 145, 24.6, 757 ], angle: Math.PI / 2, metres: 0, end: 650 },
+    // The viaduct from the Old Railway of Japan to the Dead Zone
+    out: { x: 156, way: - 1, low: 45, slow: null, from: 'japan', to: 'deadzone', start: [ 156, 50, - 1114 ], angle: Math.PI / 2, metres: 6149, end: - 1256 },
+    home: { x: 156, way: 1, low: 45, slow: - 1140, from: 'deadzone', to: 'japan', start: [ 156, 48.8, - 1250 ], angle: - Math.PI / 2, metres: 0, end: - 1106 }
+}
 
 // The hands of the driver, and the log of what is seen
-const prepare = ({ run }) => run(() =>
+const prepare = ({ run }) => run((SIDES) =>
 {
     test.hold()
     window.darks = []
     const { overlay } = game, { show } = overlay
-    overlay.show = function(...all) { darks.push(game.player.position.z); return show.apply(this, all) }
+    overlay.show = function(...all) { darks.push(game.player.position.z); window.why = new Error('dark').stack.split('\n').slice(2, 7).map(line => line.trim().slice(0, 60)); return show.apply(this, all) }
+    const { trail } = game.world, { tow } = trail
+    trail.tow = function(...all) { const { x, y, z } = game.player.position; window.sent = [ all[0], x, y, z, trail.aside, trail.isFree, trail.isCrossing, trail.index, y - trail.points[trail.index][2] ]; return tow.apply(this, all) }
     window.look = () =>
     {
         const { player: { position: { x, y, z } }, worlds, terrain, world: { trail }, physicalVehicle: vehicle } = game, { run } = trail
         return {
-            x, y, z, ground: terrain.getHeight(x, z), speed: vehicle.xzSpeed, land: worlds.current?.item.name ?? null, isMoving: worlds.isMoving, isDark: overlay.mesh.visible, darks: darks.length, isTravelling: trail.travel.isOn,
+            x, y, z, ground: terrain.getHeight(x, z), speed: vehicle.xzSpeed, land: worlds.current?.item.name ?? null, isMoving: worlds.isMoving, isDark: overlay.mesh.visible, darks: darks.length, why: window.why, sent: window.sent, isTravelling: trail.travel.isOn,
             run: run && { map: run.map, state: run.state, mode: run.mode, kits: run.kits, patches: run.patches, cans: run.cans, tows: run.tows, metres: trail.metres }, fuel: trail.fuel, damage: trail.damage, psi: trail.psi, car: trail.records.choice.car, isCar: trail.truck.isOn,
             card: document.querySelector('.js-world-card').classList.contains('is-visible') && document.querySelector('.js-world-card-title').textContent, isHud: trail.element.classList.contains('is-visible'), isLocked: player_isLocked(), upright: vehicle.upward.y
         }
     }
     window.player_isLocked = () => game.player.state === game.player.constructor.STATE_LOCKED
     // Along the middle of the bridge, to "way" 1 Japan or - 1 Red Rock
-    window.steer = (way, most = 6.5) =>
+    window.steer = (side, most = 6.5) =>
     {
         // The bridge ends in Red Rock with a steep ramp: faster than 30 km/h a car flies off it and lands hard
-        const { position: { x, z }, forward, xzSpeed } = game.physicalVehicle, wanted = way < 0 && z < 685 ? Math.min(most, 4) : most, turn = Math.atan2(forward.x, forward.z * way), off = (x - 145) * - 0.12
+        const { position: { x, z }, forward, xzSpeed } = game.physicalVehicle, { way, slow } = SIDES[side], wanted = slow !== null && (z - slow) * way > 0 ? Math.min(most, 4) : most, turn = Math.atan2(forward.x, forward.z * way), off = (x - SIDES[side].x) * - 0.12
         test.pads = { go: xzSpeed < wanted ? 0.8 : 0, brake: xzSpeed > wanted + 0.5 && wanted < most ? 0.5 : 0, steer: Math.max(- 1, Math.min(1, (off - turn) * way * 2.2)) }
     }
     window.place = ([ x, y, z ], angle, metres) =>
@@ -47,16 +55,16 @@ const prepare = ({ run }) => run(() =>
         test.pads = {}
         test.go(1)
     }
-})
+}, SIDES)
 const settle = (kit, side) => kit.run(({ start, angle, metres }) => { place(start, angle, metres); darks.length = 0 }, SIDES[side])
 
 // Drives until the end of the bridge, "until" says so or the time is over. The clock of the game runs like the one on the wall: what loads, loads meanwhile
 const drive = async ({ run, page }, side, { until = null, most = 170, each = null, pace = 25 } = {}) =>
 {
-    const way = side === 'over' ? 1 : - 1, { end } = SIDES[side], start = Date.now(), log = []
+    const { way, end } = SIDES[side], start = Date.now(), log = []
     while((Date.now() - start) / 1000 < most)
     {
-        const now = await run(([ way, step ]) => { test.go(step, () => { steer(way) }); return look() }, [ way, LOOK ])
+        const now = await run(([ side, step ]) => { test.go(step, () => { steer(side) }); return look() }, [ side, LOOK ])
         log.push(now)
         await each?.(now)
         if(until ? until(now) : (now.z - end) * way > 0)
@@ -70,13 +78,13 @@ const tell = (now) => JSON.stringify(now, (_, value) => typeof value === 'number
 // Never dark, never away from the deck, never sent anywhere
 const check = ({ log, now, isLate }, side, was) =>
 {
-    const { to, end, start } = SIDES[side]
+    const { to, end, start, x, low } = SIDES[side]
     assert.ok(!isLate, `Did not arrive: ${tell(now)}`)
     const dark = log.find(({ isDark, isMoving }) => isDark || isMoving)
     assert.ok(!dark && !now.darks, `A dark screen on the way: ${tell(dark ?? now)}`)
     for(const [ i, at ] of log.entries())
     {
-        assert.ok([ at.x, at.y, at.z ].every(Number.isFinite) && at.y > 21.5 && at.upright > 0.8 && Math.abs(at.x - X) < 9, `Off the bridge: ${tell(at)}`)
+        assert.ok([ at.x, at.y, at.z ].every(Number.isFinite) && at.y > low && at.upright > 0.8 && Math.abs(at.x - x) < 9, `Off the bridge: ${tell(at)}`)
         assert.ok(!i || Math.hypot(at.x - log[i - 1].x, at.z - log[i - 1].z) < 3, `Moved by somebody: ${tell([ log[i - 1], at ])}`)
         // While it waits it gets back what the last step of the engine took
         assert.ok(!i || at.fuel <= log[i - 1].fuel + 5e-4 && log[i - 1].fuel - at.fuel < 0.004, `Fuel jumps: ${tell([ log[i - 1], at ])}`)
@@ -86,10 +94,10 @@ const check = ({ log, now, isLate }, side, was) =>
     assert.ok(now.y - now.ground > 0.3 && now.y - now.ground < 3, `The ground is not under the car: ${tell(now)}`)
     // Nothing given, nothing taken
     assert.deepEqual([ now.run.kits, now.run.patches, now.run.cans, now.psi ], [ was.run.kits, was.run.patches, was.run.cans, was.psi ], tell([ was, now ]))
-    // A hundred metres and two starts with 80 % gas. To stand and wait for the land costs nothing
+    // A hundred metres and two starts with 80 % gas, and as much for each metre of the longer bridge. To stand and wait for the land costs nothing
     const still = log.filter(({ speed, z }) => speed < 0.05 && Math.abs(z - end) > 10 && Math.abs(z - start[2]) > 10)
     assert.ok(still.length < 2 || still[0].fuel - still.at(- 1).fuel < 0.002, `Waiting costs fuel: ${tell([ still[0], still.at(- 1) ])}`)
-    assert.ok(now.fuel <= was.fuel && was.fuel - now.fuel < 0.09 && Math.abs(now.damage - was.damage) < 0.02, `Fuel or damage: ${tell([ was, now ])}`)
+    assert.ok(now.fuel <= was.fuel && was.fuel - now.fuel < 0.09 * Math.max(1, Math.abs(end - start[2]) / 104) && Math.abs(now.damage - was.damage) < 0.02, `Fuel or damage: ${tell([ was, now ])}`)
 }
 const setCar = ({ run }) => run(() => { const { trail } = game.world; Object.assign(trail, { fuel: 0.61, psi: 14, goal: 14 }); Object.assign(trail.run, { kits: 1, patches: 1, cans: 1 }); trail.damage = 0.12; return look() })
 
@@ -127,6 +135,45 @@ export const crossing = async (car) =>
     return kit
 }
 const now = ({ now }) => now
+
+// The viaduct from the Old Railway of Japan: over, along the road to Gate Seven, and the same way back. Red Rock is never read
+export const viaduct = async (car) =>
+{
+    const kit = await open(), { problems } = kit
+    await kit.trail('japan', { car })
+    await prepare(kit)
+    await settle(kit, 'out')
+    const was = await setCar(kit), over = await drive(kit, 'out')
+    check(over, 'out', was)
+    const on = await kit.run(() =>
+    {
+        const { trail } = game.world, road = trail.data.link.map(([ x, z ]) => [ 120 - x, - z ]), last = road.at(- 1)
+        let i = 0
+        test.go(90, () =>
+        {
+            const { position: p, forward: f } = game.physicalVehicle
+            // Twelve metres in front of the nearest point: one that was missed is not turned back for
+            const near = road.reduce((best, at, k) => Math.hypot(at[0] - p.x, at[1] - p.z) < Math.hypot(road[best][0] - p.x, road[best][1] - p.z) ? k : best, 0)
+            i = Math.min(road.length - 1, near + 2)
+            const way = Math.atan2(road[i][1] - p.z, road[i][0] - p.x) - Math.atan2(f.z, f.x), turn = Math.atan2(Math.sin(way), Math.cos(way)), { xzSpeed } = game.physicalVehicle
+            // The first bend is for 15 km/h
+            const most = Math.abs(turn) > 0.12 || near < 12 ? 3 : 6
+            test.pads = { go: xzSpeed < most ? 0.7 : 0, brake: xzSpeed > most + 1 ? 0.5 : 0, steer: Math.max(- 1, Math.min(1, - turn * 2)) }
+            return Math.hypot(last[0] - p.x, last[1] - p.z) > 7
+        })
+        const { x, z } = game.player.position
+        return { ...look(), left: Math.hypot(last[0] - x, last[1] - z), stage: trail.run?.stage }
+    })
+    assert.ok(on.left < 8 && on.run?.map === 'deadzone' && !on.darks, `Gate Seven is not reached: ${tell(on)}`)
+    await settle(kit, 'home')
+    const then = await kit.run(() => look()), back = await drive(kit, 'home')
+    check(back, 'home', then)
+    const { metres, hasRed } = await kit.run(() => ({ metres: game.world.trail.metres, hasRed: !!game.worlds.items.redrock.world }))
+    assert.ok(Math.abs(metres - 6149) < 30 && !hasRed, `Not beside the trail of Japan: ${metres} ${hasRed}`)
+    assert.deepEqual(problems, [])
+    kit.note = `over in ${over.time.toFixed(0)} s, back in ${back.time.toFixed(0)} s at metre ${Math.round(metres)}, fuel ${over.now.fuel.toFixed(2)}`
+    return kit
+}
 
 // What fails: the file of the ground, then the shaders. The car stands on the bridge, the land it came from is still there, and both ways out work
 export const broken = async () =>
@@ -290,8 +337,8 @@ export const bike = async () =>
     const { now, log, isLate, time } = await drive(kit, 'over', { most: 120, until: ({ z }) => z > 746 })
     assert.ok(!isLate && now.land === 'japan' && !now.isCar, `Did not arrive: ${tell(now)}`)
     // It goes on against the border for a moment: held there on the deck, not thrown and not let in
-    for(let i = 0; i < 20; i++) { log.push(await run(() => { test.go(0.1, () => { steer(1) }); return look() })); await page.waitForTimeout(50) }
-    const bad = log.find(({ isDark, isMoving, y, run, x, z }) => isDark || isMoving || y < 21.5 || run || Math.abs(x - X) > 9 || z > 752)
+    for(let i = 0; i < 20; i++) { log.push(await run(() => { test.go(0.1, () => { steer('over') }); return look() })); await page.waitForTimeout(50) }
+    const bad = log.find(({ isDark, isMoving, y, run, x, z }) => isDark || isMoving || y < 21.5 || run || Math.abs(x - SIDES.over.x) > 9 || z > 752)
     assert.ok(!bad && !log.at(- 1).darks, tell(bad ?? now))
     await page.waitForFunction(() => game.isPanelOpen)
     assert.deepEqual(problems, [])

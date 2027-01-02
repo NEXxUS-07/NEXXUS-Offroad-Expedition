@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import whole17 from '../sources/data/deadzone.json' with { type: 'json' }
 import whole12 from '../sources/data/japan.json' with { type: 'json' }
 import { getTrackPosts, getTrackRows } from '../sources/data/tracks.js'
 import { COURSES, countPulls, EXTREME_MAPS, getHold, getPace, getPosts, getRows, getRules, getSoaked, GOAL, isExtreme, judge, PATIENCE, REASONS, review, START, sway, wear } from '../sources/data/extreme.js'
@@ -90,7 +91,7 @@ test('the server counts, and refuses what is not an attempt', async () =>
         const id = 'ab'.repeat(16), late = { ...attempt, map: 'redrock', id }
         assert.deepEqual((await Promise.all([ call('POST', late), call('POST', late), call('POST', late) ])).map(({ data }) => data.isNew).sort(), [ false, false, true ])
         assert.equal((await call('POST', { ...late, id: 'cd'.repeat(16) })).data.isNew, true)
-        for(const wrong of [ { id: 'x' }, { id: 5 }, { map: 'safari' }, { version: 0 }, { reason: 'finish' }, { gate: 31 }, { gate: '3' }, { result: 'draw' } ])
+        for(const wrong of [ { id: 'x' }, { id: 5 }, { map: 'safari' }, { version: 0 }, { reason: 'finish' }, { gate: 41 }, { gate: '3' }, { result: 'draw' } ])
             assert.equal((await call('POST', { ...attempt, ...wrong })).code, 400)
         assert.equal((await call('POST', attempt, { origin: 'https://b.test' })).code, 403)
         const { data: { courses: [ course, red ] } } = await call('GET')
@@ -121,6 +122,20 @@ test('Japan asks for the winch twelve to eighteen times, all over the way', () =
     assert.equal(getRows(japan).length, japan.pulls.length)
     // The other courses are what they were
     assert.deepEqual([ 'peak', 'amazon', 'redrock' ].map(map => [ getRows(COURSES[map]).length, getPosts(COURSES[map]).length, getSoaked(COURSES[map]).length, !!COURSES[map].isWorn ]), [ [ 3, 0, 0, false ], [ 4 + getTrackRows('amazon').length, getTrackPosts('amazon').length, 0, false ], [ 3 + getTrackRows('redrock').length, getTrackPosts('redrock').length, 0, false ] ])
+})
+
+test('the Dead Zone asks for the winch in each of its six acts', () =>
+{
+    const { deadzone } = COURSES, posts = getPosts(deadzone), { ways, checks, stages } = whole17
+    assert.ok(countPulls(deadzone) >= 12 && countPulls(deadzone) <= 18)
+    for(const [ name, from, to ] of stages)
+        assert.ok([ ...deadzone.pulls.map(({ at }) => at), ...deadzone.slides.map(({ from: at }) => at), ...deadzone.fallen.map(({ metres }) => metres) ].filter(at => at > from && at < to).length >= 1, name)
+    for(const { at, post } of deadzone.pulls)
+    {
+        assert.ok(posts.some(([ metres ]) => metres === post) && post - at > 8 && post - at < 20)
+        assert.ok(ways.every(({ from, to }) => post < from || at - 14 > to), `${at}: nobody drives around it`)
+        assert.ok(checks.every(check => Math.abs(check - at) > 9), `${at}: not under a gate`)
+    }
 })
 
 test('a cable wears under load and over rocks, a battery is charged by the engine, and neither leaves anybody stuck', () =>

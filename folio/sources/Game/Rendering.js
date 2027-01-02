@@ -393,6 +393,14 @@ export class Rendering
             if(!document.hidden && !this.game.ticker.isFrozen && (this.game.reveal?.step === 2 || this.game.quality.show && this.game.reveal?.step >= 0 && this.game.warmup?.isReady) && !filters.has('menu') && !filters.has('modal'))
                 this.game.quality.follow(delta)
         }, 0)
+        // What held this device back a while ago may be over: another app beside it, a hot phone, a picture of another shape
+        let hidden = 0
+        document.addEventListener('visibilitychange', () =>
+        {
+            const now = performance.now()
+            document.hidden ? hidden = now : now - hidden > 10000 && this.game.quality.recheck()
+        })
+        this.game.viewport.events.on('throttleChange', () => { this.game.quality.recheck() })
         // Only of a ride: the shaders and maps that are made ready before it take a hundred times as long, and a phone was held for too slow
         this.game.ticker.events.on('tick', () =>
         {
@@ -444,7 +452,11 @@ export class Rendering
         const { amount } = this.focusPass
         // Given up last but one, when a phone is at its limit
         if(this.edges)
+        {
+            const { pixelRatio } = this.game.viewport
+            this.edges.sharp.value = Math.min(0.9, Math.max(0, 1 - pixelRatio / Math.min(2, window.devicePixelRatio)) * 1.8)
             this.edges.amount.value = this.smooth === 'off' || this.smooth === 'fine' && this.game.quality.samples || !this.smooth && this.game.load.level >= 3 ? 0 : 1
+        }
         amount.value += ((this.game.view.chase.active ? 0 : this.focus) - amount.value) * (1 - Math.exp(- this.game.ticker.delta * 6.3))
 
         // this.renderer.render(this.game.scene, this.game.view.camera)

@@ -3,13 +3,13 @@ import { Game } from '../Game.js'
 const EVERY = 120               // Milliseconds between two looks at the picture
 const SIZE = 480
 
-// Only codes of this site, or the number alone
-const getRoom = (text) => text.match(/^([1-9]\d{4})$/)?.[1] ?? (() =>
+// The code of a room, or the number alone. Only the number is taken from it, no page is opened: so the code of the other address of this game counts too
+export const getRoom = (text) => text.match(/^([1-9]\d{4})$/)?.[1] ?? (() =>
 {
     try
     {
         const url = new URL(text)
-        return url.host === location.host ? url.hash.match(/join=([1-9]\d{4})(?!\d)/)?.[1] ?? null : null
+        return /^https?:$/.test(url.protocol) ? url.hash.match(/^#join=([1-9]\d{4})(?!\d)/)?.[1] ?? null : null
     }
     catch(error) { return null }
 })()

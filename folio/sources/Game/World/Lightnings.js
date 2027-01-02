@@ -490,8 +490,9 @@ export class Lightnings
 
     get canHunt()
     {
-        const { climate, worlds, inputs, world, menu, party } = this.game
-        return climate?.amounts.thunder > 0.6 && worlds?.canMove && !worlds.current && !party?.race && inputs.filters.has('wandering')
+        const { climate, worlds, inputs, world, menu, party, overlay, player } = this.game
+        // Nobody can turn away while the curtain is closed or the way home has the rider
+        return !overlay?.mesh.visible && player.state !== player.constructor.STATE_LOCKED && climate?.amounts.thunder > 0.6 && worlds?.canMove && !worlds.current && !party?.race && inputs.filters.has('wandering')
             && world.arena && !world.arena.hasRest() && menu.state !== menu.constructor.OPEN
     }
 
@@ -524,6 +525,9 @@ export class Lightnings
 
         if(!hunt.time)
         {
+            // Who has just arrived looks around first
+            if(!this.canHunt)
+                hunt.rest = Math.max(hunt.rest, 5)
             if(!this.canHunt || (hunt.rest -= delta) > 0)
                 return
             hunt.rest = 9 + Math.random() * 6

@@ -584,6 +584,8 @@ export const cabinSounds = async (isPhone) =>
     {
         const { trail } = game.world, { sounds } = trail.kit.cabin, click = game.audio.groups.get('click').items[0].howl
         trail.hazards.update = () => {}
+        // Its story speaks up some time or other, with a click that is no button's
+        game.worlds.current.updateStory = () => {}
         window.heard = []
         for(const [ name, { howl } ] of Object.entries(sounds.items))
         {

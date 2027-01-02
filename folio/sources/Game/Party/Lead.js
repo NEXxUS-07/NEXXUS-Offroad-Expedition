@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { clamp } from '../utilities/maths.js'
 
 const GUESS = 0.22                              // Seconds a rider goes on when the next position is missing
-const MOST = 0.26                               // Seconds: more would be guessing
+const MOST = 0.26, MOST_SLOW = 1.2              // Seconds: more would be guessing. Over the server the news are older
 const up = new THREE.Vector3(0, 1, 0), way = new THREE.Vector3(), turn = new THREE.Quaternion(), seen = new THREE.Vector3(), turned = new THREE.Quaternion()
 
 /**
@@ -24,7 +24,7 @@ export const isJump = (a, b, before = null) =>
  * By the clock of the sender: the network delivers unevenly, but the drive was even. In seconds of this device, null when it comes after a
  * newer one. The stamp goes around every 65 seconds: after half of that without news nobody knows what is older, so it begins again
  */
-export const getSent = (rider, stamp, now) =>
+export const getSent = (rider, stamp, now, isSlow = false) =>
 {
     if(rider.clock && now - rider.clock.heard > 20000)
         rider.clock = null
@@ -42,6 +42,12 @@ export const getSent = (rider, stamp, now) =>
     else
         clock.offset += (offset - clock.offset) * 0.004
     clock.spread = Math.max(offset - clock.offset, clock.spread * 0.985)
+    // Nothing is held back there, see predict()
+    if(isSlow)
+    {
+        rider.late = 0
+        return (clock.sent + clock.offset) / 1000
+    }
     clock.gap += (clamp(step, 16, 200) - clock.gap) * 0.05
     const late = clamp((clock.gap * 1.6 + clock.spread) / 1000 + 0.015, 0.07, 0.4)
     rider.late = rider.late > 0.6 || !rider.late ? late : rider.late + (late - rider.late) * 0.06
@@ -103,11 +109,64 @@ export class Lead
     }
 }
 
+const getYaw = ({ x, y, z, w }) => Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + z * z))
+
+/**
+ * Over the server the news are few and old: waiting for the next ones would add their age once more. So the drive goes on from the newest
+ * place, with the speed, the braking and the turning it had there. What was guessed wrong is not corrected with a leap but within a moment
+ */
+export const predict = (rider, now, delta, travel = 0.15) =>
+{
+    const { samples, position, quaternion } = rider, last = samples.at(- 1), goal = seen, facing = turned
+    // The speed of the last stretch, and of the one before it. By the clock of the other one ("at"): what this device makes of it shifts a little with every letter
+    const find = (age) => { let i = samples.length - 1; while(i > 0 && last.at - samples[i].at < age) i--; return samples[i] }
+    const near = find(0.19), far = find(0.48), past = last.at - near.at, lead = clamp(now - last.time + travel, 0, MOST_SLOW)
+    goal.copy(last.position)
+    facing.copy(last.quaternion)
+    let fast = 0
+    if(past > 0.03 && past < 1.5 && !isJump(near, last))
+    {
+        way.subVectors(last.position, near.position).divideScalar(past)
+        fast = way.length()
+        const before = near.at - far.at, old = before > 0.05 && before < 1.5 && !isJump(far, near) ? near.position.distanceTo(far.position) / before : fast
+        // Brakes hold on, the engine too. Never backwards
+        const push = clamp((fast - old) / Math.max(0.1, (past + before) / 2), - 9, 4), time = push < 0 && fast > 0 ? Math.min(lead, fast / - push) : lead
+        const spin = clamp(Math.atan2(Math.sin(getYaw(last.quaternion) - getYaw(near.quaternion)), Math.cos(getYaw(last.quaternion) - getYaw(near.quaternion))) / past, - 2, 2)
+        const reach = fast > 0.05 ? Math.max(0, time + push * time * time / 2 / fast) : 0, high = way.y * Math.min(0.15, reach)
+        way.multiplyScalar(reach).applyAxisAngle(up, spin * lead * 0.5)
+        way.y = high
+        goal.add(way)
+        facing.premultiply(turn.setFromAxisAngle(up, spin * lead * 0.8))
+    }
+    const slip = rider.slip ??= new THREE.Vector3(), { stamp } = rider.clock
+    // New news: from where it is seen now
+    if(rider.seenStamp !== stamp)
+    {
+        rider.seenStamp = stamp
+        slip.copy(position).addScaledVector(rider.pace ??= new THREE.Vector3(), delta).sub(goal)
+        if(slip.length() > 9 || samples.length > 1 && isJump(samples.at(- 2), last))
+            slip.set(0, 0, 0)
+    }
+    else
+    {
+        // Never so fast that it would roll backwards for it
+        const much = slip.length()
+        much > 1e-5 && slip.multiplyScalar(1 - Math.min(much * (1 - Math.exp(- delta * 5)), (fast < 1 ? 30 : 1.5 + fast * 0.7) * delta) / much)
+    }
+    way.copy(goal).add(slip)
+    const moved = position.distanceTo(way)
+    moved < 6 && delta > 0.0005 ? (rider.pace ??= new THREE.Vector3()).subVectors(way, position).divideScalar(delta).clampLength(0, 40) : rider.pace?.set(0, 0, 0)
+    position.copy(way)
+    quaternion.slerp(facing, moved > 6 ? 1 : 1 - Math.exp(- delta * 12))
+}
+
 /**
  * Where a rider is seen at "now", in seconds: a little behind the news, on the even line through them, and led on to where it is by now
  */
 export const follow = (rider, now, delta, travel = 0.03) =>
 {
+    if(rider.isByPath)
+        return predict(rider, now, delta, travel)
     const { samples, position, quaternion } = rider
     const time = now - rider.late
     let index = samples.length - 1

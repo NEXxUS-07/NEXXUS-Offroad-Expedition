@@ -12,6 +12,7 @@ const ONE = icon('<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c.6-4 3.70
 export const GAMES = [
     { name: 'peak', title: 'NEXX Peak', text: 'To the snow', km: 2, image: 'ui/map/intro-peak.webp', map: 'peak', most: 8 },
     { name: 'japan', title: 'Japan Expedition', text: 'Up to the clouds', km: 12, image: 'ui/map/intro-japan.webp', map: 'japan', most: 8 },
+    { name: 'deadzone', title: 'Dead Zone', text: 'One night, closed road', km: 17, image: 'ui/map/intro-deadzone.webp', map: 'deadzone', most: 8 },
     { name: 'redrock', title: 'Red Rock', text: 'Slickrock trails', km: 9, image: 'ui/map/intro-redrock.webp', map: 'redrock', most: 8 },
     { name: 'amazon', title: 'Amazon', text: 'Mud, rivers & snakes', km: 3.3, image: 'ui/map/intro-amazon.webp', map: 'amazon', most: 8 },
     { name: 'safari', title: 'Safari', text: 'Wild encounters', km: 7, image: 'ui/map/intro-safari.webp', map: 'safari', most: 8 },

@@ -2,6 +2,7 @@ import peak from './trail.json'
 import safari from './safariTrail.json'
 import redrock from './redrockTrail.json'
 import japan from './japanTrail.json'
+import deadzone from './deadzoneTrail.json'
 
 // "psi" is the best tyre pressure. "grip" is the friction of the tyres: 0.5 climbs half a metre on one, less what the ground
 // takes. "hold" is that resistance, in parts of the weight. "rough" breaks the truck when it is too fast. "deep" is where wheels dig in
@@ -29,7 +30,9 @@ export const KINDS = {
     Ruts: 'dirt', 'Side slope': 'slope', 'Leaf track': 'leaves', Roots: 'roots', Snow: 'snow', Ice: 'ice', Sand: 'sand', 'Deep sand': 'deepsand', 'Cross axle': 'dirt', 'Rock slabs': 'rock', Crest: 'dirt',
     Fin: 'slickrock', 'Hot tub': 'slickrock', Slot: 'slickrock', Arch: 'slickrock', Rim: 'slope', Ledges: 'rock', Twist: 'rock',
     // Of the Japan Expedition. The names say what one sees, the ground is one that the tyres know already
-    'Stone street': 'gravel', 'Old gravel': 'gravel', 'Old ballast': 'gravel', Tunnel: 'gravel', Clay: 'mud', 'Clay hole': 'mud', 'Clay ruts': 'mud', 'Wet roots': 'roots', 'Wet stone': 'rock', Spillway: 'water', Washout: 'slope', Ridge: 'gravel'
+    'Stone street': 'gravel', 'Old gravel': 'gravel', 'Old ballast': 'gravel', Tunnel: 'gravel', Clay: 'mud', 'Clay hole': 'mud', 'Clay ruts': 'mud', 'Wet roots': 'roots', 'Wet stone': 'rock', Spillway: 'water', Washout: 'slope', Ridge: 'gravel',
+    // Of the Dead Zone
+    'Broken road': 'gravel', 'Cracked slabs': 'rock', Rubble: 'rock', 'Washed road': 'slope', 'Flooded street': 'water', 'Flooded track': 'water', Culvert: 'water', 'Washed bank': 'slope'
 }
 
 export { CARS, VEHICLES } from './cars.js'
@@ -51,7 +54,8 @@ export const EXTRAS = {
     amazon: [ [ 'Cross axle', 270, 296 ], [ 'Crest', 454, 474 ], [ 'Rock slabs', 978, 1002 ], [ 'Cross axle', 1634, 1652 ], [ 'Crest', 2234, 2256 ], [ 'Rock slabs', 2410, 2432 ], [ 'Rock slabs', 3070, 3092 ] ],
     safari: safari.extras,
     redrock: redrock.extras,
-    japan: japan.extras
+    japan: japan.extras,
+    deadzone: deadzone.extras
 }
 
 // "pace" in metres per second is worth the third star, "air" the degrees outside. "grounds" of each stage: the parts that take the most of it
@@ -98,6 +102,15 @@ export const MAPS = {
         clear: [ 'Stone street', 'Plank bridge', 'Logs', 'Rock garden', 'Rock steps', 'Creek', 'Spillway', 'Wet stone', 'Washout', 'Tunnel', 'Old ballast', 'Cross axle', 'Rock slabs', 'Crest' ],
         rain: [ 1790, 4560, 7380, 8180, 9080 ],
         hazards: { rocks: { from: 8600, to: 11800, count: 6 }, tree: { from: 7100, to: 9900, count: 5 }, gust: { from: 10100, to: 11600, count: 5 } }
+    },
+    // Always at night. "isApart": no other land lies beside it
+    deadzone: {
+        title: 'Dead Zone', air: 6, text: '17 km of closed road, by the light of your lamps', image: '/world/ui/map/atlas-deadzone.webp', thumb: '/world/ui/map/atlas-small-deadzone.webp', top: 'Platform 17', pace: 3.6, hard: 1.3, isApart: true, isDark: true,
+        stages: deadzone.stages.map(([ name, from, to ]) => ({ name, from, to })),
+        grounds: [ [ 'Broken road', 'Cracked slabs', 'Rubble' ], [ 'Leaf track', 'Culvert', 'Wet roots' ], [ 'Old ballast', 'Logs', 'Clay' ], [ 'Flooded street', 'Broken road', 'Washed road' ], [ 'Rubble', 'Side slope', 'Cracked slabs' ], [ 'Broken road', 'Rubble', 'Washed road' ] ],
+        clear: [ 'Broken road', 'Cracked slabs', 'Rubble', 'Washed road', 'Flooded street', 'Culvert', 'Washed bank', 'Logs', 'Old ballast', 'Cross axle', 'Rock slabs', 'Crest' ],
+        rain: [],
+        hazards: { tree: { from: 2200, to: 3200, count: 2 }, rocks: { from: 11100, to: 13700, count: 4 }, gust: { from: 14100, to: 16800, count: 4 } }
     }
 }
 

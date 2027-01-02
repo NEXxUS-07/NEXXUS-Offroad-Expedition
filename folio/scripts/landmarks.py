@@ -1,8 +1,8 @@
 """
-The buildings and landmarks of the five off-road maps: start gates, checkpoint gates, one large building each, small things beside them, and the
+The buildings and landmarks of the six off-road maps: start gates, checkpoint gates, one large building each, small things beside them, and the
 carved cliff of Red Rock. Everything is modelled here, nothing comes from elsewhere.
 
-    python scripts/landmarks.py [peak amazon safari redrock japan] [--atlas] [--blend <folder>] [--show <folder>] [--draft]
+    python scripts/landmarks.py [peak amazon safari redrock japan deadzone] [--atlas] [--blend <folder>] [--show <folder>] [--draft]
 
 needs Blender as a module (bpy) and numpy; gltf-transform packs the files. Writes world/landmarks/<map>.glb, and with --atlas surface.webp.
 "--blend" keeps the models as Blender files, "--show" draws pictures of them, "--draft" bakes with few rays.
@@ -82,12 +82,14 @@ STUFF = {
     'tile': (('#3a4049', '#434953', '#343a44', '#4a4f57'), ('metal',), .5), 'plaster': (('#c9bfa8', '#c0b69e'), ('metal',), .95), 'paper': (('#e3c48f',), ('cloth',), .8), 'indigo': (('#2d3a5e', '#32406a'), ('cloth',), .95), 'russet': (('#8c3f2a',), ('cloth',), .95), 'concrete': (('#8b897f', '#7f7d75', '#949187'), ('mud',), .92), 'mason': (('#8a867a', '#7c786e', '#96917f', '#73726a'), ('stone',), .92), 'brick': (('#7d4a3a', '#6d3f32', '#8a5646'), ('metal',), .92),
     'stones': (('#8b887e', '#77756d', '#9a968a', '#6b6a64', '#827b6c'), ('rock',), .8), 'mossy': (('#5c5e3c', '#68623f', '#4d5535'), ('thatch',), .97), 'moss': (('#4f6330', '#5d7037', '#435628'), ('mud',), .98), 'amber': (('#ffa22e',), ('metal',), .25), 'cinnabar': (('#8f4231', '#83392a', '#984b38'), ('wood0', 'wood1'), .75), 'water': (('#7f9f9b',), ('cloth',), .15), 'mirror': (('#aebcc4',), ('metal',), .08), 'green_': (('#5d6f62', '#54665a', '#697a6b'), ('wood0', 'wood1', 'wood2'), .85), 'rusty_': (('#8d8f8c', '#7f8282', '#94806c'), ('metal',), .6) }
 
+# In the Dead Zone these are no strip of the picture but laid on with a surface of their own, see getDeadMaterial() of World/Landmarks.js
+KINDS = {**dict.fromkeys(('concrete', 'plaster', 'mason', 'stone', 'brick', 'sandstone'), 1), **dict.fromkeys(('rust', 'rusty', 'iron', 'steel', 'paint'), 2), 'rock': 3}
 class Part:
     """One model. Every piece is a grid of points with places in the picture; "far" leaves out what nobody sees from there"""
     def __init__(self, name, far=False, seed=1, floor=0., earth='#5a4331', dirty=.55, cover=(.0, .0), damp=.0):
         self.name, self.far, self.r = name, far, np.random.default_rng(seed); self.floor, self.earth, self.dirty, self.cover, self.damp = floor, linear(earth), dirty, cover, damp
         self.P, self.N, self.U, self.C, self.M, self.T, self.count, self.solid = [], [], [], [], [], [], 0, []
-        self.stack = [np.eye(4)]
+        self.stack = [np.eye(4)]; self.own = False
     # Pieces after this are placed from there: turned round y, then x and z
     def at(self, x=0, y=0, z=0, turn=0, pitch=0, roll=0):
         part = self
@@ -98,7 +100,7 @@ class Part:
             def __exit__(s, *_): part.stack.pop()
         return Place()
     def look(self, stuff, colour=None, light=0, spread=.16):
-        colours, rows, rough = STUFF[stuff]; c = linear(colour or colours[self.r.integers(len(colours))]) * (1 + self.r.uniform(-spread, spread)) * (1 + self.r.uniform(-.045, .045, 3)); return dict(c=c, row=rows[self.r.integers(len(rows))], m=(rough, 1., light))
+        colours, rows, rough = STUFF[stuff]; c = linear(colour or colours[self.r.integers(len(colours))]) * (1 + self.r.uniform(-spread, spread)) * (1 + self.r.uniform(-.045, .045, 3)); kind = KINDS.get(stuff, 0) * 2 if self.own and not light else 0; return dict(kind=kind, c=c, row=rows[self.r.integers(len(rows))], m=(rough, 1., light))
     def grid(self, P, uv, look, normals=None, to=None, cover=None):
         """P: rows x columns x 3. uv: metres to the side, and 0 to 1 over the strip. to: the way it looks, when there are no normals"""
         P = np.asarray(P, float); n, m = P.shape[:2]; at = np.arange(n * m).reshape(n, m); a, b, c, d = at[:-1, :-1].ravel(), at[:-1, 1:].ravel(), at[1:, 1:].ravel(), at[1:, :-1].ravel()
@@ -113,7 +115,7 @@ class Part:
             normals = np.asarray(normals, float).reshape(-1, 3)
             if (cross * normals[T].sum(1)).sum() < 0: T = T[:, ::-1]
         normals = normals / np.maximum(1e-9, np.linalg.norm(normals, axis=1))[:, None]
-        uv = np.asarray(uv, float).reshape(-1, 2); y, h, wide = ROWS[look['row']]; uv = np.column_stack([uv[:, 0] / wide, (y + 2.5 + np.clip(uv[:, 1], 0, 1) * (h - 5)) / SIZE])
+        uv = np.asarray(uv, float).reshape(-1, 2); y, h, wide = ROWS[look['row']]; uv = np.column_stack([uv[:, 0] / wide, (y + 2.5 + np.clip(uv[:, 1], 0, 1) * (h - 5)) / SIZE + look.get('kind', 0)])
         w = self.stack[-1]; q = q @ w[:3, :3].T + w[:3, 3]; normals = normals @ w[:3, :3].T; c = look['c']; c = np.broadcast_to(c, (len(q), 3)) if np.ndim(c) == 1 else np.asarray(c).reshape(-1, 3)
         mm = np.tile(np.array(look['m'], float), (len(q), 1))
         if cover is not None: mm[:, 1] = cover
@@ -165,10 +167,12 @@ class Part:
         """a b above, d c below, seen from the front"""
         a, b, c, d = (np.asarray(k, float) for k in (a, b, c, d)); s, t = np.linspace(0, 1, seg[0] + 1)[None, :, None], np.linspace(0, 1, seg[1] + 1)[:, None, None]; P = (a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t; w = np.linalg.norm(b - a)
         self.grid(P, np.stack(np.broadcast_arrays(s[..., 0] * w + self.r.uniform(0, 3), v[0] + (v[1] - v[0]) * t[..., 0]), -1), look or self.look(stuff, colour, light), to=np.cross(d - a, b - a))
-    def stone(self, c, size, stuff='rock', seed=None, detail=1, flat=.35, look=None, cut=0, cover=None):
-        """A block that lay in the weather. cut: how many flat breaks"""
+    def pane(self, a, b, c, d, *more, **how): self.quad(d, c, b, a, *more, **how)     # a b below, c d above, seen from the front
+    def stone(self, c, size, stuff='rock', seed=None, detail=1, flat=.35, look=None, cut=0, cover=None, square=0):
+        """A block that lay in the weather. cut: how many flat breaks. square: broken along its beds, the higher the sharper its corners"""
         v, f = ball(detail if not self.far else min(detail, 1)); r = np.random.default_rng(self.r.integers(1 << 30) if seed is None else seed); q = v * (1 + .12 * np.sin(v @ r.uniform(-4, 4, 3) + r.uniform(0, 6)) + .09 * np.sin(v @ r.uniform(-8, 8, 3) + r.uniform(0, 6)))[:, None]
-        for _ in range(cut): d = unit(r.normal(size=3)); k = r.uniform(.5, .78); over = np.maximum(0, q @ d - k); q = q - d * over[:, None]
+        if square: q = q / (np.abs(v) ** square).sum(1)[:, None] ** (1 / square)
+        for _ in range(cut): d = unit(r.normal(size=3)); k = r.uniform(.5, .78) if not square else r.uniform(.84, 1.12); over = np.maximum(0, q @ d - k); q = q - d * over[:, None]
         q = q * np.asarray(size, float); look = look or self.look(stuff); tri = q[f]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); soft = np.zeros_like(q)
         for k in range(3): np.add.at(soft, f[:, k], n)
         soft /= np.linalg.norm(soft, axis=1)[:, None]; n /= np.maximum(1e-9, np.linalg.norm(n, axis=1))[:, None]; N = soft[f] * (1 - flat) + n[:, None] * flat; N = np.where(cut > 0, n[:, None] * .85 + soft[f] * .15, N); P = tri + np.asarray(c, float); wide = 2 * max(size)
@@ -177,7 +181,7 @@ class Part:
     def soup(self, P, N, uv, look, cover=None, c=None):
         P, N, uv = (np.asarray(k, float).reshape(-1, k.shape[-1]) for k in (P, N, uv)); y, h, wide = ROWS[look['row']]; w = self.stack[-1]; mm = np.tile(np.array(look['m'], float), (len(P), 1))
         if cover is not None: mm[:, 1] = cover
-        self.P.append(P @ w[:3, :3].T + w[:3, 3]); self.N.append(N @ w[:3, :3].T); self.U.append(np.column_stack([uv[:, 0] / wide, (y + 2.5 + np.clip(uv[:, 1], 0, 1) * (h - 5)) / SIZE])); self.C.append(np.tile(look['c'], (len(P), 1)) if c is None else np.asarray(c).reshape(-1, 3)); self.M.append(mm); self.T.append(np.arange(len(P)).reshape(-1, 3) + self.count); self.count += len(P)
+        self.P.append(P @ w[:3, :3].T + w[:3, 3]); self.N.append(N @ w[:3, :3].T); self.U.append(np.column_stack([uv[:, 0] / wide, (y + 2.5 + np.clip(uv[:, 1], 0, 1) * (h - 5)) / SIZE + look.get('kind', 0)])); self.C.append(np.tile(look['c'], (len(P), 1)) if c is None else np.asarray(c).reshape(-1, 3)); self.M.append(mm); self.T.append(np.arange(len(P)).reshape(-1, 3) + self.count); self.count += len(P)
     def text(self, words, size, c, stuff='white', colour=None, width=None, turn=0, row='wood1'):
         """Painted: flat letters, the middle at c, seen from +z"""
         P, tri = letters(words, size); w = np.ptp(P[:, 0])
@@ -185,7 +189,10 @@ class Part:
         P = np.column_stack([P[:, 0], P[:, 1], np.zeros(len(P))]); look = dict(self.look(stuff, colour, spread=.04), row=row); q = P[tri]; n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])[:, 2]; q = np.where((n < 0)[:, None, None], q[:, ::-1], q)
         with self.at(*c, turn=turn): self.soup(q, np.tile(V(0, 0, 1), (len(q), 3, 1)), np.stack([q[..., 0], q[..., 1] / size * .5 + .5], -1), look, 0)
     def box(self, c, size, stuff, up=(0, 1, 0), **more):
-        x, y, z = size; c = np.asarray(c, float); self.board(c - V(x / 2, 0, 0), c + V(x / 2, 0, 0), z, y, up, stuff, **more)
+        x, y, z = size; c = np.asarray(c, float)
+        # No edge of concrete or cast iron is sharp
+        if self.own and not self.far and 'chamfer' not in more and stuff in KINDS and min(size) > .28: more['chamfer'] = min(.05, .12 * min(size))
+        self.board(c - V(x / 2, 0, 0), c + V(x / 2, 0, 0), z, y, up, stuff, **more)
     # A wall or a post nobody drives through: half sizes, middle, turn
     def block(self, half, c, turn=0):
         w = self.stack[-1]; p = w[:3, :3] @ V(*c) + w[:3, 3]; self.solid.append([*(round(float(k), 3) for k in half), *(round(float(k), 3) for k in p), round(turn + math.atan2(w[0, 2], w[0, 0]), 4)])
@@ -227,6 +234,15 @@ def finish(part, rays):
     C = C * (.86 + .28 * wave(1.1, 5))[:, None] if not part.far else C; C = np.where(lit[:, None], C, C * (.30 + .70 * ao[:, None] ** 1.15)); M = np.column_stack([M[:, 0], M[:, 1] * np.interp(P[:, 1], (.0, 2.5), part.cover) if any(part.cover) else M[:, 1] * 0, M[:, 2], ao])
     rows = np.column_stack([np.round(P, 4), np.round(N, 2), np.round(U, 4), np.round(C, 3), np.round(M, 2)]); _, first, back = np.unique(rows, axis=0, return_index=True, return_inverse=True); T = back.ravel()[T]; T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]; order = np.argsort(first); place = np.empty(len(first), int); place[order] = np.arange(len(first)); first = first[order]
     return dict(P=P[first], N=N[first], U=U[first], C=np.clip(C[first], 0, 1), M=np.clip(M[first], 0, 1), T=place[T], solid=part.solid, name=part.name)
+
+def even(near, far):
+    """The simple shape as light as the full one seen from aside: nobody sees them change"""
+    def mean(d):
+        a, b, c = (d['P'][d['T'][:, k]] for k in range(3)); n = np.cross(b - a, c - a); size = np.linalg.norm(n, axis=1) * (np.abs(n[:, 1]) < .5 * np.linalg.norm(n, axis=1)) * (d['M'][d['T'][:, 0], 2] <= 0)
+        size = size ** 2        # The wall counts, not the frames of its windows
+        return (d['C'][d['T']].mean(1) * size[:, None]).sum(0) / max(size.sum(), 1e-6)
+    a, b = mean(near), mean(far); k = np.clip(a / np.maximum(b, 1e-3), .35, 1.5) if b.sum() > 0 and a.sum() > 0 else 1; lit = far['M'][:, 2] > 0
+    far['C'] = np.where(lit[:, None], far['C'], np.clip(np.round(far['C'] * k, 3), 0, 1))
 
 # ----------------------------------------------------------------------------------------------------------------------------- Carpentry
 
@@ -1771,6 +1787,753 @@ def japan_pole(p):
     if not p.far: [p.lathe((x, 6.0, -.32), [(0, .025), (.04, .045), (.08, .025), (.12, .04), (.15, 0)], 'cream', 6, colour='#8d5a3c') for x in (-.1, .1)]; [p.pole([(x, 6.13, -.32), (x * 1.6, 6.45, -.1), (x * 4, 6.75, .1)], .01, 'black', 3, caps=False) for x in (-.1, .1)]; p.pole([(.13, -.2, .04), (.13, 2.4, .04)], .03, 'steel', 5); [p.pole([(-.1 if i % 2 else .1, 2.3 + i * .4, 0), (-.26 if i % 2 else .26, 2.32 + i * .4, 0)], .012, 'steel', 4) for i in range(8)]; p.lathe((0, 1.2, 0), [(0, .148), (.6, .146)], 'yellow', 8); p.pole([(0, 4.6, .1), (0, 4.85, .5), (0, 4.8, .85)], .022, 'steel', 5); p.lathe((0, 4.72, .9), [(-.02, .13), (.06, .06), (.1, 0)], 'green', 8); p.lathe((0, 4.7, .9), [(-.07, 0), (-.05, .06), (0, .07)], 'glow', 7, light=1.)
     p.block((.16, 2.5, .16), (0, 2., 0))
 
+def truss(p, a, b, size=.42, n=6, stuff='steel', r=.035):
+    """Four tubes with bracing between them, from a to b"""
+    a, b = V(*a), V(*b); d = (b - a) / np.linalg.norm(b - a); u = V(0, 0, 1) if abs(d[2]) < .9 else V(1, 0, 0); v = np.cross(d, u); h = size / 2
+    corner = [u * i * h + v * j * h for i, j in ((1, 1), (1, -1), (-1, -1), (-1, 1))]; [p.pole([tuple(a + c), tuple(b + c)], r, stuff, 4 if p.far else 6) for c in corner]
+    for k in range(0 if p.far else n):
+        q, w = a + (b - a) * k / n, a + (b - a) * (k + 1) / n
+        for i in range(4): p.pole([tuple(q + corner[(i + k) % 4 if k % 2 else i]), tuple(w + corner[(i + k + 1) % 4 if k % 2 else (i + 1) % 4])], r * .5, stuff, 3, caps=False)
+
+def flood(p, c, turn=0, tilt=.55, lit=1., size=1.):
+    """The head of a work lamp: a case with fins, and its lens"""
+    with p.at(*c, turn=turn, pitch=tilt):
+        p.box((0, 0, 0), (.5 * size, .34 * size, .16 * size), 'black'); p.far or [p.box((x * size, 0, -.11 * size), (.02, .28 * size, .08 * size), 'black') for x in (-.18, -.09, 0, .09, .18)]
+        q = [(-.22 * size, -.14 * size, .085 * size), (.22 * size, -.14 * size, .085 * size), (.22 * size, .14 * size, .085 * size), (-.22 * size, .14 * size, .085 * size)]; p.quad(*q, 'glow' if lit else 'glass', light=lit)
+        p.far or p.pole([(-.3 * size, 0, -.02), (-.3 * size, -.26 * size, -.04), (.3 * size, -.26 * size, -.04), (.3 * size, 0, -.02)], .018, 'steel', 4)
+
+def stripes(p, a, b, high, z, n=5, stuff=('white', 'orange'), out=.006):
+    """Bands of paint on a face that looks towards z"""
+    for i in range(1 if p.far else n):
+        x0, x1 = a + (b - a) * i / (1 if p.far else n), a + (b - a) * (i + .5) / (1 if p.far else n); p.pane((x0, high[0], z + out), (x1, high[0], z + out), (x1 + .12, high[1], z + out), (x0 + .12, high[1], z + out), stuff[1], colour='#c99a35')
+
+def deadzone_start(p):
+    """Gate Seven: a bridge of steel over the closed road, on feet of cracked concrete"""
+    x = CLEAR + .62
+    for s in (-1, 1):
+        p.board((s * x, -4.2, 0), (s * x, 1.15, 0), 1.0, .95, (0, 0, 1), 'concrete', chamfer=.06, seg=4); truss(p, (s * x, 1.1, 0), (s * x, 8.9, 0), .5, 9); stripes(p, s * x - .46, s * x + .34, (.35, .85), .48, 3)
+        p.box((s * (x - .02), 1.2, 0), (.8, .09, .8), 'steel'); p.far or bolts(p, [(s * x + i, 1.27, j) for i in (-.33, .33) for j in (-.33, .33)], .035, (0, 1, 0))
+        p.lathe((s * (x - .05), 3.1, .3), [(0, .0), (0, .13), (.05, .12), (.07, 0)], 'amber', 10, axis=(0, 0, 1), light=.45); p.far or p.pole([(s * (x + .3), 1.2, -.2), (s * (x + .3), 6.3, -.2)], .03, 'black', 4)
+    for y in (6.42, 8.82): truss(p, (-x, y, 0), (x, y, 0), .4, 16)
+    # Room for the name: 9 x 1.7 at 7.6
+    p.box((0, 7.6, -.02), (9.3, 1.95, .07), 'black', colour='#1a2026'); [p.board((u, 6.5, -.1), (u, 8.75, -.1), .09, .08, (0, 0, 1), 'steel') for u in (-4.4, -1.5, 1.5, 4.4)]
+    flood(p, (-5.35, 6.02, .2), 0, .75, 0.); flood(p, (5.35, 6.0, .2), 0, .9, 0.); p.far or rope(p, (5.0, 6.2, .1), (2.2, 6.2, .1), .55, .014, 7, 'rubber')
+    # The boom that was driven through, and what is left of the house of the guards
+    p.box((x + .05, .9, 1.1), (.34, 1.5, .34), 'paint'); p.pole([(x + .05, 1.6, 1.32), (x + .5, 3.6, 1.36)], .06, 'white', 6); p.far or p.pole([(x + .5, 3.6, 1.36), (x + .95, 3.5, 1.7)], .055, 'paint', 6)
+    legs(p, x); [p.block((.5, 2.6, .5), (s * x, 2.2, 0)) for s in (-1, 1)]
+
+def deadzone_checkpoint(p):
+    """Two posts of a road sign that still stand, with amber glass for the lamps of who comes"""
+    x = CLEAR + .36
+    for s in (-1, 1):
+        p.pole([(s * x, -3.4, 0), (s * x, 7.5, 0)], .1, 'steel', 8 if not p.far else 5); p.board((s * x, -1.2, 0), (s * x, .42, 0), .5, .5, (0, 0, 1), 'concrete', chamfer=.05, seg=2); p.pole([(s * (x + 1.15), -1.6, 0), (s * (x + .05), 4.6, 0)], .05, 'rusty', 5)
+        p.lathe((s * x, 2.2, .1), [(0, .0), (.0, .17), (.05, .17), (.05, .14)], 'black', 12, axis=(0, 0, 1)); p.lathe((s * x, 2.2, .12), [(.02, .14), (.05, .09), (.06, 0)], 'amber', 12, axis=(0, 0, 1), light=.7); p.lathe((s * x, 2.2, -.1), [(0, .15), (.05, .09), (.06, 0)], 'amber', 8, axis=(0, 0, -1), light=.7)
+        p.far or [p.box((s * x, y, 0), (.3, .07, .26), 'steel') for y in (6.0, 7.25)]
+    for y in (5.98, 7.27): p.pole([(-x, y, 0), (x, y, 0)], .06, 'steel', 6)
+    p.box((0, 6.62, -.02), (5.6, 1.26, .07), 'black', colour='#1a2026'); [p.board((u, 5.9, -.08), (u, 7.35, -.08), .08, .07, (0, 0, 1), 'steel') for u in (-2.2, 0, 2.2)]
+    flood(p, (-3.35, 5.75, .18), 0, .8, .55, .8); p.far or rope(p, (-3.35, 5.85, .1), (-x, 5.4, .05), .2, .012, 5, 'rubber'); legs(p, x); [p.block((.25, 1.8, .25), (s * x, 1.4, 0)) for s in (-1, 1)]
+
+def deadzone_headwall(p):
+    """Where the stream should go below the road: a wall of concrete, a grate, and all the leaves of a wet autumn in front of it"""
+    W = 1.28; p.box((0, .15, 0), (W * 2, 2.1, .34), 'concrete', chamfer=.03); p.box((0, 1.24, 0), (W * 2 + .16, .14, .5), 'concrete', chamfer=.03); [p.board((s * W, -.9, -.1), (s * (W + .35), -.9, -1.3), 1.9, .2, (0, 1, 0), 'concrete', seg=1) for s in (-1, 1)] if not p.far else None
+    stripes(p, -W, W - .1, (.72, 1.1), .17, 6); stripes(p, -W, W - .1, (.72, 1.1), -.19, 1)
+    with p.at(0, .0, -.17, turn=math.pi):
+        p.lathe((0, -.1, 0), [(.0, .78), (.06, .74), (.06, .6), (-.6, .58)], 'concrete', 9 if p.far else 20, axis=(0, 0, 1)); p.far or [p.pole([(x, -.72, .09), (x, .55, .09)], .018, 'rusty', 4) for x in np.linspace(-.5, .5, 7)]
+        r = np.random.default_rng(5)
+        for i in range(2 if p.far else 12): a = r.uniform(-1.1, 1.1); p.stone((a, -.62 + r.uniform(0, .55) * (1 - abs(a) * .6), .3 + r.uniform(0, .5)), (r.uniform(.2, .42), r.uniform(.1, .2), r.uniform(.16, .3)), 'bark', detail=1 if not p.far else 0, look=p.look('bark', '#4a3524'))
+        for i in range(0 if p.far else 9): a = r.uniform(-1.2, .9); y = r.uniform(-.5, .25); p.pole([(a, y, .3), (a + r.uniform(.4, 1.1), y + r.uniform(-.25, .35), .45 + r.uniform(0, .4))], r.uniform(.014, .04), 'bark', 4, wobble=.06)
+    p.block((W + .05, 1.15, .2), (0, .15, 0))
+
+def deadzone_lamp(p):
+    """A mast of the road crew, still burning: a small engine in a frame, three legs, two heads"""
+    for a in (.5, 2.6, 4.7): p.pole([(math.cos(a) * .82, -.5, math.sin(a) * .82), (math.cos(a) * .8, .02, math.sin(a) * .8), (0, 1.35, 0)], .03, 'steel', 5)
+    p.pole([(0, .1, 0), (0, 2.6, 0)], .05, 'steel', 7); p.pole([(0, 2.5, 0), (0, 4.55, 0)], .034, 'steel', 6); p.far or [p.lathe((0, y, 0), [(-.05, 0), (-.05, .075), (.05, .075), (.05, 0)], 'black', 8) for y in (1.35, 2.58)]
+    p.pole([(-.62, 4.52, 0), (.62, 4.52, 0)], .03, 'steel', 5); flood(p, (-.38, 4.45, .1), -.25, .8, 1., 1.05); flood(p, (.38, 4.45, .1), .25, .8, 1., 1.05)
+    with p.at(-.25, 0, -.75, turn=.2):
+        p.box((0, .33, 0), (.78, .46, .5), 'orange', colour='#b9812f'); p.box((0, .6, 0), (.6, .1, .4), 'black'); p.box((.22, .34, .26), (.24, .22, .03), 'black'); p.far or [p.pole([(x, -.06, z), (x, .7, z), (-x, .7, z), (-x, -.06, z)], .02, 'steel', 4) for x, z in ((.44, .29), (.44, -.29))]
+        p.far or p.lathe((-.3, .62, .12), [(0, .04), (.22, .04), (.22, 0)], 'rusty', 7)
+    if not p.far: coil(p, (.55, .05, -.5), .2, 3, 'rubber'); rope(p, (-.1, .5, -.5), (0, 2.4, -.05), .1, .012, 5, 'rubber'); p.lathe((-.25 + .22, .42, -.47), [(0, 0), (0, .03), (.02, .03), (.02, 0)], 'amber', 6, axis=(0, 0, 1), light=1.)
+    p.block((.5, .45, .5), (-.1, .35, -.45)); p.block((.1, 2., .1), (0, 2., 0))
+
+def deadzone_barrier(p):
+    """A block of concrete that says: not this way"""
+    q = [(-.3, -.35), (-.3, .1), (-.13, .42), (-.1, .86), (.1, .86), (.13, .42), (.3, .1), (.3, -.35)]
+    P = np.array([[(x, y, z) for z, y in q] for x in np.linspace(-1.5, 1.5, 2 if p.far else 5)]); long = np.linspace(0, 1, len(q)); p.grid(P, np.stack([np.repeat(np.linspace(0, 2, len(P))[:, None], len(q), 1), np.repeat(long[None], len(P), 0)], -1), p.look('concrete'))
+    [p.box((s * 1.5, .24, 0), (.03, 1.1, .24), 'concrete') for s in (-1, 1)]; stripes(p, -1.42, 1.3, (.5, .8), .115, 7); p.far or [p.pole([(x, .84, 0), (x, .96, 0), (x + .16, .96, 0), (x + .16, .84, 0)], .014, 'rusty', 4) for x in (-.8, .64)]
+    p.box((1.05, .93, 0), (.16, .12, .14), 'black'); p.lathe((1.05, 1.08, -.03), [(0, .0), (0, .085), (.06, .08), (.07, 0)], 'amber', 9, axis=(0, 0, 1), light=.9); p.block((1.5, .6, .24), (0, .3, 0))
+
+def deadzone_shelter(p):
+    """A stop of a line that runs no more: a slab, three walls, a bench, the paper of the last timetable"""
+    W, D, H = 2.3, 1.15, 2.5; p.box((0, -.35, .1), (W * 2 + .5, 1.0, D * 2 + .8), 'concrete', chamfer=.03); p.box((0, H / 2 + .1, -D), (W * 2, H, .14), 'concrete'); p.box((-W, H / 2 + .1, -.1), (.14, H, D * 1.9), 'concrete')
+    p.board((W, .1, -D), (W, H + .1, -D), .14, .5, (0, 0, 1), 'concrete'); [p.pole([(W, .1, z), (W, H + .1, z)], .045, 'rusty', 6) for z in (-.3, .95)]; p.pole([(-W + .03, .1, .95), (-W + .03, H + .1, .95)], .045, 'rusty', 6)
+    with p.at(0, H + .2, 0, pitch=.045, roll=.03): p.box((0, 0, .1), (W * 2 + .5, .14, D * 2 + .7), 'concrete', chamfer=.02); p.far or sheets(p, (-W - .2, .1, -D - .2), (W + .2, .1, -D - .2), (W + .2, .1, D + .4), (-W - .2, .1, D + .4), 'rust', mix=.7)
+    [p.board((-1.7, .52, -.75 + k * .17), (1.2, .52, -.75 + k * .17), .14, .045, (0, 1, 0), 'paint', seg=1, colour='#3f5a4c') for k in range(1 if p.far else 3)]; [p.box((x, .28, -.6), (.1, .46, .42), 'concrete') for x in (-1.4, .9)]
+    p.box((-.9, 1.62, -D + .09), (.72, .95, .03), 'steel'); p.pane((-1.2, 1.2, -D + .115), (-.6, 1.2, -D + .115), (-.6, 2.04, -D + .115), (-1.2, 2.04, -D + .115), 'paper', colour='#9c9580')
+    if not p.far:
+        p.text('PLATFORM 17', .17, (.72, 1.72, -D + .085), 'white', colour='#c9c6b8'); p.text('LAST SERVICE 23:40', .095, (.72, 1.48, -D + .085), 'white', colour='#a8a697')
+        # The sign that came down, and what blew in
+        with p.at(1.75, .16, 1.0, turn=.5, pitch=-.08): p.box((0, 0, 0), (.95, .03, .62), 'steel'); p.pane((-.42, .02, .26), (.42, .02, .26), (.42, .02, -.26), (-.42, .02, -.26), 'paint', colour='#2f4a63')
+        r = np.random.default_rng(3); [p.stone((r.uniform(-2, 1.9), .16, r.uniform(-1, -.5) if i % 3 else r.uniform(-.5, .9)), (r.uniform(.1, .28), .045, r.uniform(.1, .2)), 'bark', detail=0, look=p.look('bark', '#5a3b22')) for i in range(11)]
+        lantern(p, (-1.9, 2.1, .1), 1.1, light=0., hang=.3)
+    p.block((W + .1, 1.35, .12), (0, 1.3, -D)); p.block((.1, 1.35, D), (-W, 1.3, -.1)); p.block((W + .2, .45, D + .35), (0, -.3, .1))
+
+def deadzone_reflector(p):
+    """A marker of the old road, bent by a plough or a tree. Its glass answers every lamp"""
+    p.pole([(0, -.6, 0), (.01, .5, 0), (.09, 1.02, .03)], .045, 'white', 7 if not p.far else 4); p.board((.045, .68, .04), (.075, .86, .045), .1, .02, (0, 0, 1), 'amber', light=.6, seg=1); p.far or p.board((.025, .5, .03), (.04, .62, .035), .1, .012, (0, 0, 1), 'black', seg=1)
+
+def deadzone_deadlamp(p):
+    """A lamp of the old road. Its glass is out"""
+    p.pole([(0, -.9, 0), (0, 4.6, 0), (.03, 6.6, .05)], .085, 'rusty', 7 if not p.far else 5); p.board((0, -.6, 0), (0, .34, 0), .42, .42, (0, 0, 1), 'concrete', chamfer=.04, seg=1); p.pole([(.03, 6.5, .05), (.03, 7.0, .5), (.03, 7.05, 1.7)], .05, 'rusty', 6 if not p.far else 4)
+    with p.at(.03, 7.0, 1.95, pitch=.16): p.box((0, 0, 0), (.26, .13, .62), 'steel'); p.box((0, -.075, .03), (.19, .04, .46), 'glass')
+    p.far or (p.box((0, .95, .09), (.17, .4, .03), 'black'), rope(p, (.02, 6.3, .05), (.3, 3.2, .3), .1, .012, 5, 'rubber')); p.block((.12, 3., .12), (0, 2.8, 0))
+
+def deadzone_cone(p):
+    p.box((0, .02, 0), (.4, .05, .4), 'black'); p.lathe((0, .04, 0), [(0, .15), (.22, .115), (.42, .08), (.68, .035), (.68, 0)], 'orange', 6 if p.far else 12, colour='#b3572b'); p.lathe((0, .04, 0), [(.3, .108), (.46, .083)], 'white', 6 if p.far else 12)
+
+def deadzone_camp(p):
+    """Last light: a sheet over two poles, one lamp, a case, something hot"""
+    s, t = np.meshgrid(np.linspace(0, 1, 3 if p.far else 7), np.linspace(0, 1, 3 if p.far else 7)); q = np.stack([-2.3 + s * 2.9, 2.05 - t * 1.1 - .2 * np.sin(t * np.pi) * np.sin(s * np.pi) - .1 * np.sin(s * np.pi), -1.6 + t * 2.7], -1); p.cloth(q, 'olive', strip=1.4)
+    for x, z, h in ((-2.3, -1.6, 2.05), (.6, -1.6, 2.05), (-2.3, 1.1, .95), (.6, 1.1, .95)): p.pole([(x, -.3, z), (x, h + .1, z)], .03, 'steel', 5); rope(p, (x, h, z), (x + (.55 if x > 0 else -.6), 0, z * 1.55), .0, .009, 1)
+    seat(p, 'grey'); crate(p, (.95, 0, -1.25), (.72, .42, .45), .12, 'green'); can(p, (.35, 0, -1.5), .5); lantern(p, (-.85, 1.35, -.35), 1.2, hang=.35); p.far or (p.lathe((-1.3, .46, -.95), [(0, .05), (.2, .05), (.22, .03), (.27, .03), (.27, 0)], 'steel', 8), tyres(p, (1.7, 0, -.6), 2, .36))
+
+def opening(p, x, y, w, h, z, deep, r, stuff, colour, lit=False, state=0., frame='#8a8b86', back=(.9, .1)):
+    """A window in a wall: the sides of the hole, what is left of the frame and of the glass, the dark room behind"""
+    a, b, c, d = (x - w / 2, y - h / 2), (x + w / 2, y - h / 2), (x + w / 2, y + h / 2), (x - w / 2, y + h / 2); at = lambda q, k: (q[0], q[1], z - k); look = p.look(stuff, colour)
+    for u, v, n in ((a, b, (0, 1, 0)), (b, c, (-1, 0, 0)), (c, d, (0, -1, 0)), (d, a, (1, 0, 0))): p.grid([[at(u, 0), at(v, 0)], [at(u, deep), at(v, deep)]], [[(0, 0), (1, 0)], [(0, 1), (1, 1)]], look, [n] * 4)
+    room = ('#07090b', '#0c1013', '#05070a')[int(state * 9) % 3]
+    if lit: p.pane(at(a, deep), at(b, deep), at(c, deep), at(d, deep), 'amber', colour='#d98a3a', light=.55)
+    elif state < .14: p.pane(at(a, deep * .4), at(b, deep * .4), at(c, deep * .4), at(d, deep * .4), 'board', colour='#4c4238'); [p.board((x - w * .56, y + q * h, z + .03), (x + w * .56, y + q * h + r.uniform(-.1, .1), z + .03), .2, .03, (0, 0, 1), 'board', seg=1, colour='#6a5b49') for q in (-.3, .02, .31)]; return
+    else: p.pane(at(a, deep), at(b, deep), at(c, deep), at(d, deep), 'black', colour=room)
+    p.board((x - w / 2 - .08, a[1] - .03, z + .05), (x + w / 2 + .08, a[1] - .03, z + .05), .2, .07, (0, 1, 0), stuff, seg=1, colour='#7f7e78')
+    if state > .9: return                           # Nothing left in it
+    g = z - deep * .45; rod = lambda u, v, t=.06: p.board((*u, g), (*v, g), t, .06, (0, 0, 1), 'white' if p.r.random() < .5 else 'rusty', seg=1, colour=frame, ends=False, skip='b')
+    rod(a, b); rod(b, c); rod(c, d); rod(d, a); m = x + w * (.0 if state < .6 else .16); state < .82 and rod((m, a[1]), (m, c[1])); cross = y + h * .2; state < .5 and rod((a[0], cross), (b[0], cross), .045)
+    # Splinters stand in the corners of the frame, here and there a pane has stayed
+    for side in (-1, 1):
+        k = r.random(); e = x + side * w / 2; i = m; f = (lambda q: q) if side < 0 else (lambda q: q[::-1])
+        if k < .3: p.pane(*f([(min(e, i), a[1], g), (max(e, i), a[1], g), (max(e, i), c[1], g), (min(e, i), c[1], g)][::1]), 'glass', colour='#2b363d') if side < 0 else p.pane((min(e, i), a[1], g), (max(e, i), a[1], g), (max(e, i), c[1], g), (min(e, i), c[1], g), 'glass', colour='#2b363d')
+        elif k < .85:
+            for _ in range(3):
+                q, s_ = r.uniform(.15, .8), r.uniform(.12, .5); low = r.random() < .7; y0 = a[1] if low else c[1]; way = 1 if low else -1; u = e - side * w * .5 * q; tri = [(e, y0, g), (u, y0, g), (e - side * w * .06, y0 + way * h * s_, g)]; n = np.cross(np.subtract(tri[1], tri[0]), np.subtract(tri[2], tri[0]))[2]; tri = tri if n > 0 else [tri[1], tri[0], tri[2]]; p.pane(tri[0], tri[1], tri[2], tri[2], 'glass', colour='#3b4850')
+
+def shell(p, W, H, D, floors, bays, side=3, stuff='concrete', colour='#73757a', lit=(), seed=3, low=1.6, balcony=(), ruin=.0, glass=1.5):
+    """A house of concrete plates, its front at z = 0. Holes for the windows with broken frames in them, plates that have come off the floors behind, gutters, a roof with an edge and what stood on it"""
+    r = np.random.default_rng(seed); h = H / floors; dark = '#56585b'
+    if p.far:
+        p.box((0, (H - low) / 2, -D / 2), (W, H + low, D), stuff, colour=colour); p.box((0, H + .12, -D / 2), (W + .3, .34, D + .3), stuff, colour='#5d5f63')
+        for turn, wide, deep, n in ((0, W, 0, bays), (math.pi, W, D, bays), (math.pi / 2, D, W / 2, side), (-math.pi / 2, D, W / 2, side)):
+            with p.at(0, 0, -D / 2, turn=turn):
+                z = D / 2 if abs(math.cos(turn)) > .5 else W / 2; b = wide / n
+                for j in range(floors):
+                    for i in range(n):
+                        x = -wide / 2 + b * (i + .5); y = h * (j + .56); w = min(glass, b * .62); t = h * .46; on = turn == 0 and (i, j) in lit
+                        if not (turn == 0 and j == 0 and i == n // 2): p.pane((x - w / 2, y - t / 2, z + .03), (x + w / 2, y - t / 2, z + .03), (x + w / 2, y + t / 2, z + .03), (x - w / 2, y + t / 2, z + .03), 'amber' if on else 'black', colour='#d98a3a' if on else '#0b0f12', light=.55 if on else 0)
+        for i, j in balcony: w = W / bays * .86; p.box((-W / 2 + W / bays * (i + .5), h * j + .55, .55), (w, 1, 1.1), 'rust', colour=('#4d6a6c', '#7a5a42', '#6a6d55')[(i + j) % 3])
+        return p.block((W / 2, (H + low) / 2, D / 2), (0, (H - low) / 2, -D / 2))
+    for turn, wide, deep, n in ((0, W, 0, bays), (math.pi, W, D, bays), (math.pi / 2, D, W / 2, side), (-math.pi / 2, D, W / 2, side)):
+        with p.at(0, 0, -D / 2, turn=turn):
+            z = D / 2 if abs(math.cos(turn)) > .5 else W / 2; b = wide / n; face = lambda x0, y0, x1, y1, tone: p.pane((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z), stuff, look=tone)
+            face(-wide / 2, -low, wide / 2, 0, p.look(stuff, '#55565a'))
+            for j in range(floors):
+                for i in range(n):
+                    x = -wide / 2 + b * (i + .5); y = h * (j + .56); w = min(glass, b * .62); t = h * .46; k = r.random(); tone = p.look(stuff, colour, spread=.11); x0, x1, y0, y1 = x - b / 2, x + b / 2, h * j, h * (j + 1); door = turn == 0 and j == 0 and i == n // 2
+                    if door: face(x0, y0, x1, y1, tone); continue
+                    if ruin and turn == 0 and r.random() < ruin * .13 and (i, j) not in balcony and (i, j) not in lit:
+                        # The plate is gone: one looks into the room, its floor and walls end in broken concrete and iron
+                        q = 2.2; inside = p.look(stuff, '#4a4b4c'); p.pane((x0, y0, z - q), (x1, y0, z - q), (x1, y1, z - q), (x0, y1, z - q), 'black', colour='#0a0c0e')
+                        for u, v, nn in (((x0, y0), (x1, y0), (0, 1, 0)), ((x1, y0), (x1, y1), (-1, 0, 0)), ((x1, y1), (x0, y1), (0, -1, 0)), ((x0, y1), (x0, y0), (1, 0, 0))): p.grid([[(*u, z), (*v, z)], [(*u, z - q), (*v, z - q)]], [[(0, 0), (1, 0)], [(0, 1), (1, 1)]], inside, [nn] * 4)
+                        for _ in range(7): a = r.uniform(x0, x1); e = r.choice([y0 + .05, y1 - .05]); p.pole([(a, e, z - .2), (a + r.uniform(-.1, .1), e - r.uniform(0, .2), z + r.uniform(.1, .5)), (a + r.uniform(-.2, .2), e - r.uniform(.1, .7), z + r.uniform(.2, .7))], .012, 'rusty', 4, caps=False)
+                        p.stone((r.uniform(x0 + .5, x1 - .5), y0 + .1, z - .5), (.5, .2, .4), 'concrete', detail=0, cut=3); continue
+                    face(x0, y0, x - w / 2, y1, tone); face(x + w / 2, y0, x1, y1, tone); face(x - w / 2, y0, x + w / 2, y - t / 2, tone); face(x - w / 2, y + t / 2, x + w / 2, y1, tone); on = turn == 0 and (i, j) in lit
+                    if abs(turn) == math.pi: p.pane((x - w / 2, y - t / 2, z - .02), (x + w / 2, y - t / 2, z - .02), (x + w / 2, y + t / 2, z - .02), (x - w / 2, y + t / 2, z - .02), 'black', colour='#0b0f12')
+                    else: opening(p, x, y, w, t, z, .26, r, stuff, colour, on, k)
+            # Joints between the plates, and gutters that have burst
+            [p.box((-wide / 2 + b * i, H / 2, z + .012), (.1, H, .03), stuff, colour=dark, chamfer=0) for i in range(1, n)]; [p.box((0, h * j, z + .02), (wide, .11, .05), stuff, colour=dark, chamfer=0) for j in range(1, floors)]
+            for s in ((-1, 1) if turn == 0 else ()): x = s * (wide / 2 - .22); cut = r.uniform(.1, .45) * H; p.pole([(x, H, z + .12), (x, cut + 1, z + .12), (x + r.uniform(-.1, .5), cut, z + .22)], .065, 'rusty', 7); [p.box((x, H * q, z + .09), (.2, .05, .16), 'rusty', chamfer=0) for q in (.55, .75, .95)]
+    for s in (-1, 1): p.box((s * W / 2, H / 2 - .1, -.02), (.34, H + .2, .34), stuff, colour='#67696c', chamfer=.05)
+    p.box((0, H + .14, -.1), (W + .36, .42, .5), stuff, colour='#63656a', chamfer=.05); p.box((0, H + .14, -D + .1), (W + .36, .42, .5), stuff, colour='#63656a', chamfer=.05); [p.box((s * (W / 2 - .07), H + .14, -D / 2), (.5, .42, D), stuff, colour='#63656a', chamfer=.05) for s in (-1, 1)]; p.quad((-W / 2, H + .05, -D), (W / 2, H + .05, -D), (W / 2, H + .05, 0), (-W / 2, H + .05, 0), 'black', colour='#24272a')
+    if W > 10: p.box((W * .22, H + 1.1, -D * .55), (2.6, 2.2, 2.4), stuff, colour='#606265'); p.pole([(-W * .3, H, -D * .4), (-W * .3, H + 1.4, -D * .4)], .16, 'rusty', 8); p.lathe((-W * .3, H + 1.4, -D * .4), [(0, .3), (.12, .26), (.25, 0)], 'rusty', 9)
+    p.box((0, .12, .02), (W + .2, .55, .2), 'stone', colour='#4d4c49', chamfer=.04)
+    for i, j in balcony:
+        x = -W / 2 + W / bays * (i + .5); w = W / bays * .86; y = h * j; gone = r.random(); paint = ('#4d6a6c', '#7a5a42', '#6a6d55')[(i + j) % 3]
+        p.box((x, y + .06, .55), (w, .16, 1.15), stuff, colour='#66686c', chamfer=.03); [p.pole([(x + q * w / 2, y + .1, 1.08), (x + q * w / 2, y + 1.12, 1.08)], .025, 'rusty', 5) for q in (-1, -.33, .33, 1)]; p.pole([(x - w / 2, y + 1.1, 1.08), (x + w / 2, y + 1.1, 1.08)], .028, 'rusty', 5)
+        for q in range(3):
+            if q / 3 > gone - .35: a = x - w / 2 + w / 3 * (q + .5); lean = r.uniform(-.05, .12); p.board((a, y + .16, 1.11), (a + lean * .4, y + 1.04, 1.11 + lean), w / 3 - .04, .03, (0, 0, 1), 'rust', seg=1, colour=paint)
+        for s in (-1, 1): p.board((x + s * w / 2, y + .62, .05), (x + s * w / 2, y + .62, 1.06), .86, .035, (1, 0, 0), 'rust', seg=1, colour=paint)
+        r.random() < .5 and p.box((x + r.uniform(-.4, .4), y + .4, .5), (.5, .5, .4), 'board')
+    for i in range(int(6 + ruin * 22)):      # What came down lies in front of it
+        a = r.uniform(.15, 1.) ** 1.5; p.stone((r.uniform(-W / 2, W / 2), .02 + a * .1, r.uniform(.3, 2.8)), (a, a * .35, a * .7), 'concrete', detail=1, cut=5, look=p.look('concrete', '#6f6f6d'))
+    p.block((W / 2, (H + low) / 2, D / 2), (0, (H - low) / 2, -D / 2))
+
+def entrance(p, W, colour='#3c5a63', deep=1.6):
+    """A porch with a door that stands open"""
+    p.box((0, 2.75, deep / 2), (W, .2, deep), 'concrete'); [p.box((s * (W / 2 - .12), 1.3, deep - .15), (.2, 2.9, .2), 'concrete') for s in (-1, 1)]; p.pane((-.95, .1, .05), (.95, .1, .05), (.95, 2.3, .05), (-.95, 2.3, .05), 'black', colour='#0a0d10'); p.box((0, .02, deep / 2 + .2), (W + .3, .24, deep + .6), 'concrete')
+    with p.at(-.95, 0, .06, turn=-1.1): p.box((.47, 1.2, 0), (.92, 2.2, .05), 'paint', colour=colour)
+
+# The owner's own roadside kits, "Route 17" and "Rail and washout": their shapes, in scripts/deadzone-kit.npz, wear the surfaces that everything here
+# shares. Their guard rail, the outlet of the blocked culvert and the bank of shale stayed out: the game has those with more detail
+KIT = {'Rust': ('rust', None), 'Concrete': ('concrete', '#77797a'), 'Gunmetal': ('black', '#33393c'), 'Ochre': ('yellow', '#a9702a'), 'Amber': ('amber', None), 'Porcelain': ('white', '#a9a697'), 'Dark inset': ('ink', '#0b0e10'), 'Timber': ('board', '#6a4a33'), 'Enamel': ('paint', '#2c5a5a'),
+    'C': ('concrete', '#7a7b78'), 'R': ('rust', None), 'D': ('steel', '#3c4c50'), 'Y': ('paint', '#b07c26'), 'G': ('paint', '#2f5353'), 'F': ('rock', '#2c2f31'), 'S': ('ink', '#10161b'), 'W': ('white', '#a8a594'), 'H': ('concrete', '#565b60'), 'T': ('board', '#64493a'), 'L': ('rock', '#4b4d48'), 'O': ('paint', '#7c2f20'), 'K': ('ink', '#15181a'), 'Q': ('glass', '#16242b'), 'A': ('amber', None), 'P': ('white', '#c9c3ab')}
+def kit(p, name, change=None, dim=1., leave=None):
+    """Every loose piece has one look. Seen from far the small ones are left out"""
+    z = np.load(f'{os.path.dirname(os.path.abspath(__file__))}/deadzone-kit.npz'); P, N, K, M = (z[f'{name}.{k}'] for k in 'PNKM'); P = P.astype(float); N = N / 127.
+    for k in np.unique(K):
+        at = K == k; stuff, colour = KIT[M[at][0]]; q = P[at]; size = np.ptp(q.reshape(-1, 3), axis=0)
+        if p.far and (np.sort(size)[1] < .1 or M[at][0] == 'Dark inset' and size.max() < .6): continue
+        if leave is not None and leave(q.reshape(-1, 3), size, M[at][0]): continue
+        a, b = np.argsort(-size)[:2]; uv = np.stack([q[..., a], (q[..., b] - q[..., b].min()) / max(size[b], 1e-6)], -1); look = p.look(stuff, colour, light=dim if stuff == 'amber' else 0, spread=.07)
+        if change is not None: q = change(q, size, M[at][0])
+        if p.far and len(q) > 12: q, n, uv = plank(q)
+        else: n = N[at]
+        p.soup(q, n, uv, look)
+def plank(q):
+    """What is left of a piece from far: a box that lies as it does"""
+    v = np.unique(q.reshape(-1, 3).round(4), axis=0); middle = v.mean(0); axes = np.eye(3) if min(np.ptp(v, axis=0)) < .25 * max(np.ptp(v, axis=0)) and (np.ptp(v, axis=0) < .12).sum() else np.linalg.svd(v - middle, full_matrices=False)[2]
+    if np.linalg.det(axes) < 0: axes = np.stack([axes[0], axes[1], -axes[2]])
+    w = (v - middle) @ axes.T; a, b = w.min(0), w.max(0); out, normals, uv = [], [], []
+    for k in range(3):
+        i, j = (k + 1) % 3, (k + 2) % 3
+        for s in (0, 1):
+            c = np.zeros((4, 3)); c[:, k] = (a, b)[s][k]; c[:, i] = [a[i], b[i], b[i], a[i]]; c[:, j] = [a[j], a[j], b[j], b[j]]
+            if not s: c = c[::-1]
+            n = axes[k] * (2 * s - 1); g = c @ axes + middle; t = c[:, [i, j]]
+            for tri in ((0, 1, 2), (0, 2, 3)): out.append(g[list(tri)]); normals.append([n] * 3); uv.append(t[list(tri)])
+    return np.array(out), np.array(normals), np.array(uv)
+def deadzone_busstop(p):
+    """A stop of line 17 out in the wood: corrugated iron and a bench"""
+    kit(p, 'Route17_Shelter', lambda q, size, what: np.where((q[..., 1:2] < .03) & (what == 'Concrete'), q * (1, 0, 1) - (0, .6, 0), q), .8); p.block((2.3, 1.2, .1), (0, 1.3, -.82)); p.block((2.48, .38, 1.), (0, -.22, 0))
+def deadzone_signal(p):
+    """A signal of the railway that still shows amber"""
+    kit(p, 'Signal_17', lambda q, size, what: np.where(q[..., 1:2] < .02, q - (0, .5, 0), q)); p.block((.34, .5, .31), (0, 0, 0)); p.block((.1, 1.7, .1), (0, 2.1, 0))
+def deadzone_pump(p):
+    """The cabinet of a pump that lost against the water"""
+    kit(p, 'Pump_Cabinet', lambda q, size, what: np.where(q[..., 1:2] < .02, q - (0, .4, 0), q)); p.block((.62, 1.1, .4), (0, .8, 0))
+def deadzone_outlet(p):
+    """Where the rain of a whole quarter comes out: a head wall with a broken grate"""
+    kit(p, 'Culvert_Outlet', lambda q, size, what: np.where(q[..., 1:2] < .02, q - (0, 1.2, 0), q)); p.block((2.2, 1.6, .5), (0, .7, -.3))
+SPAN = 2.95         # So much further out than in the kit stands each foot of the bridge: the road is wider
+def deadzone_pipes(p):
+    """Two pipes over the road, five metres above it. Only what lies between the feet is longer, and the sign is as it was"""
+    def change(q, size, what):
+        x = q[..., 0]; small = np.abs(x).max() < .9 and size[1] < .6; k = 1 + SPAN / 3.27; q = q.copy()
+        if not small: q[..., 0] = np.where(np.abs(x) < 3.27, x * k, x + np.sign(x) * SPAN)
+        return np.where(q[..., 1:2] < .02, q - (0, 1.1, 0), q)
+    kit(p, 'Pipe_Overpass', change)
+    for s in (-1, 1): p.block((.36, 3.4, .95), (s * (4.25 + SPAN), 2.6, 0))
+
+RAILS = 9.28 - 3.82         # The line of the game lies so much higher than that of the kit
+def deadzone_railbreak(p):
+    """Where the line ends: bent rails, sleepers that hang on them, a cable"""
+    kit(p, 'RailBreak', lambda q, size, what: q + (0, RAILS, 0))
+def deadzone_drainwall(p):
+    """Six metres of the canal: concrete, drains, a rail on top"""
+    kit(p, 'DrainWall_6m', lambda q, size, what: np.where(q[..., 1:2] < .03, q - (0, .8, 0), q)); p.block((3, 1.4, .36), (0, .7, 0))
+def deadzone_shoulder(p):
+    """The edge of the road where the water took the ground"""
+    kit(p, 'UndercutShoulder')
+def deadzone_shoulder2(p): kit(p, 'ShoulderStraight')
+def deadzone_luggage(p):
+    """Two cases and a bag that somebody left at the stop"""
+    kit(p, 'EvacuationLuggage')
+def deadzone_depot(p):
+    """Hall 07 of the works: a front of steel windows, a roof in two waves, half of its glass gone"""
+    W, H, D = 8., 7.1, 10.; shell(p, W * 2, H, D, 2, 6, 4, 'concrete', '#5d6064', seed=41, glass=1.9, ruin=.4)
+    for s in (-1, 1): kit(p, 'MillFacade_8m', lambda q, size, what: q + (s * W / 2, 0, .74), leave=(lambda q, size, what: s > 0 and (what in 'GP' or q[:, 0].max() < -3. and q[:, 2].max() > .2)))
+    for s in (-1, 1):
+        for z in (-9.4, -5.): p.board((s * W - .1 * s, H + .1, z), (s * W - .1 * s, H + 2.1, z + 2.1), .2, .2, (1, 0, 0), 'rusty', seg=1); p.board((s * W - .1 * s, H + 2.1, z + 2.1), (s * W - .1 * s, H + .1, z + 4.2), .2, .2, (1, 0, 0), 'rusty', seg=1)
+    for z in (-9.4, -5.): sheets(p, (-W, H + .15, z), (W, H + .15, z), (W, H + 2.15, z + 2.1), (-W, H + 2.15, z + 2.1), 'rust', mix=.6); sheets(p, (-W, H + .15, z + 4.2), (W * .35, H + .15, z + 4.2), (W * .35, H + 2.15, z + 2.1), (-W, H + 2.15, z + 2.1), 'rust', mix=.75)
+    with p.at(0, 4.65, 1.5): p.box((0, .1, -.42), (.08, .08, .9), 'rusty'); p.lathe((0, 0, 0), [(.12, 0), (.1, .1), (-.06, .3), (-.08, .3)], 'steel', 12, colour='#54565a'); p.lathe((0, -.05, 0), [(-.05, 0), (-.03, .18), (.02, .2)], 'amber', 9, light=1.)
+
+def deadzone_rail(p, kind):
+    """Four metres of guard rail: posts of steel, a beam with two waves, rust where the paint went. The second kind was hit once"""
+    r = p.r; bent = kind == 1; n = 3 if p.far else 9; x = np.linspace(-2, 2, n); push = (-.42 * np.exp(-((x - .3) / .8) ** 2) if bent else x * 0); drop = (-.16 * np.exp(-((x - .3) / .9) ** 2) if bent else x * 0)
+    prof = [(-.16, .0), (-.11, .06), (-.05, .06), (0, .0), (.05, .06), (.11, .06), (.16, .0)] if not p.far else [(-.16, .03), (.16, .03)]
+    P = np.array([[(a, .62 + y + d, z + q) for y, z in prof] for a, q, d in zip(x, push, drop)]); uv = np.stack([np.repeat(x[:, None], len(prof), 1), np.repeat(np.linspace(0, 1, len(prof))[None], n, 0)], -1)
+    p.grid(P, uv, p.look('steel', '#8b8d8c')); p.grid(P[::-1] - (0, 0, .014), uv, p.look('rusty', '#6b4a36'))
+    for a in (-1., 1.):
+        i = int(np.argmin(abs(x - a))); p.board((a, -.7, -.1 + push[i] * .6), (a + (.03 if bent else 0), .84 + drop[i], -.1 + push[i]), .11, .13, (0, 0, 1), 'rusty', seg=1, colour='#7a6455'); p.far or p.box((a, .62 + drop[i], -.03 + push[i]), (.1, .26, .1), 'rusty')
+    p.far or (p.pane((-1.06, .6, .075), (-.94, .6, .075), (-.94, .7, .075), (-1.06, .7, .075), 'amber', light=.5), [p.pane((u, .48, .066 + push[int(np.argmin(abs(x - u)))]), (u + w, .48, .066 + push[int(np.argmin(abs(x - u)))]), (u + w * .8, .74, .066 + push[int(np.argmin(abs(x - u)))]), (u + .1, .74, .066 + push[int(np.argmin(abs(x - u)))]), 'rusty', colour='#74452c') for u, w in ((-1.7, .5), (.5, .7), (1.4, .35))])
+    p.block((2, .42, .12), (0, .42, -.05))
+def deadzone_rail_a(p): deadzone_rail(p, 0)
+def deadzone_rail_b(p): deadzone_rail(p, 1)
+
+def street(p, lit):
+    """A lamp of the old road on a bent arm. In some of them a search party has hung a light"""
+    n = 5 if p.far else 9; p.board((0, -.9, 0), (0, .5, 0), .42, .42, (0, 0, 1), 'concrete', chamfer=.05, seg=1); p.pole([(0, .3, 0), (0, 1.4, 0)], .1, 'rusty', n); arc = [(0, 1.3, 0), (0, 5.6, 0)] + [(0, 5.6 + 1.25 * math.sin(a), 1.7 * (1 - math.cos(a))) for a in np.linspace(.25, 1.45, 3 if p.far else 7)]; p.pole(arc, .062, 'rusty', n, colour='#5e5048')
+    with p.at(0, 6.82, 1.78, pitch=.12):
+        p.lathe((0, 0, 0), [(.16, 0), (.15, .1), (.05, .2), (-.03, .36), (-.05, .36), (-.02, .2)], 'steel', 8 if p.far else 14, colour='#54565a'); p.lathe((0, -.02, 0), [(-.06, .0), (-.04, .2), (.0, .22)], 'amber' if lit else 'glass', 6 if p.far else 10, light=1. if lit else 0, axis=(0, -1, 0))
+    if not p.far: p.box((0, 1.1, .11), (.18, .42, .04), 'black'); rope(p, (0, 5.5, .05), (.02, 1.3, .1), .12, .01, 6, 'rubber'); lit and p.box((0, 1.75, .14), (.3, .24, .18), 'orange', colour='#b5752b')
+    p.block((.13, 3, .13), (0, 2.8, 0))
+def deadzone_streetlamp(p): street(p, True)
+def deadzone_streetdead(p): street(p, False)
+
+def deadzone_streetdash(p):
+    """Three metres of the line in the middle of the road, worn"""
+    r = p.r
+    for i in range(1 if p.far else 4):
+        a, b = (-1.5, 1.5) if p.far else (-1.5 + i * .75, -1.5 + i * .75 + r.uniform(.5, .74)); p.pane((a, .0, .08), (b, .0, .08), (b - r.uniform(0, .06), .0, -.08), (a + r.uniform(0, .05), .0, -.08), 'white', colour='#c6cac6')
+
+def slab(p, seed, n=5):
+    """What is left of the road beside it: plates that have slid over one another, their broken edge pale, iron sticking out"""
+    r = np.random.default_rng(seed)
+    for i in range(3 if p.far else n):
+        w, d = r.uniform(.8, 1.7), r.uniform(.6, 1.2); m = 7; a = np.sort(r.uniform(0, 2 * np.pi, m)); q = np.stack([np.cos(a) * w * r.uniform(.75, 1, m), np.zeros(m), np.sin(a) * d * r.uniform(.75, 1, m)], -1)
+        with p.at(r.uniform(-1.3, 1.3), .06 + i * .13, r.uniform(-.5, .5), turn=r.uniform(0, 6.28), pitch=r.uniform(-.34, .34), roll=r.uniform(-.34, .34)):
+            t = .17; top = q + (0, t, 0); mid = np.zeros_like(q) + top.mean(0); k = list(range(m)) + [0]
+            uv = lambda s: np.stack([np.stack([q[k, 0], np.full(m + 1, .1)], -1), np.stack([q[k, 0] * .2, np.full(m + 1, .9)], -1)]) * s
+            p.grid(np.stack([top[k], mid[k]]), uv(1), p.look('mud', '#3e4246'), to=(0, 1, 0)); p.grid(np.stack([q[k] * (.96, 1, .96), top[k]]), uv(.6), p.look('rock', '#77736b'), to=None)
+            for j in range(0 if p.far else 2): a_ = r.uniform(0, 6.28); e = V(math.cos(a_) * w * .9, .08, math.sin(a_) * d * .9); p.pole([tuple(e * (.7, 1, .7)), tuple(e * 1.25 + V(0, r.uniform(-.05, .1), 0)), tuple(e * 1.45 + V(0, r.uniform(-.2, .25), 0))], .012, 'rusty', 4)
+def deadzone_slab_a(p): slab(p, 3)
+def deadzone_slab_b(p): slab(p, 8, 6)
+def deadzone_slab_c(p): slab(p, 21, 4)
+
+def deadzone_signal(p):
+    """A signal of the railway that still shows amber"""
+    kit(p, 'Signal_17', lambda q, size, what: np.where(q[..., 1:2] < .02, q - (0, .5, 0), q)); p.block((.34, .5, .31), (0, 0, 0)); p.block((.1, 1.7, .1), (0, 2.1, 0))
+def deadzone_pump(p):
+    """The cabinet of a pump that lost against the water"""
+    kit(p, 'Pump_Cabinet', lambda q, size, what: np.where(q[..., 1:2] < .02, q - (0, .4, 0), q)); p.block((.62, 1.1, .4), (0, .8, 0))
+def deadzone_outlet(p):
+    """Where the rain of a whole quarter comes out: a head wall with a broken grate"""
+    kit(p, 'Culvert_Outlet', lambda q, size, what: np.where(q[..., 1:2] < .02, q - (0, 1.2, 0), q)); p.block((2.2, 1.6, .5), (0, .7, -.3))
+SPAN = 2.95         # So much further out than in the kit stands each foot of the bridge: the road is wider
+def deadzone_pipes(p):
+    """Two pipes over the road, five metres above it. Only what lies between the feet is longer, and the sign is as it was"""
+    def change(q, size, what):
+        x = q[..., 0]; small = np.abs(x).max() < .9 and size[1] < .6; k = 1 + SPAN / 3.27; q = q.copy()
+        if not small: q[..., 0] = np.where(np.abs(x) < 3.27, x * k, x + np.sign(x) * SPAN)
+        return np.where(q[..., 1:2] < .02, q - (0, 1.1, 0), q)
+    kit(p, 'Pipe_Overpass', change)
+    for s in (-1, 1): p.block((.36, 3.4, .95), (s * (4.25 + SPAN), 2.6, 0))
+
+RAILS = 9.28 - 3.82         # The line of the game lies so much higher than that of the kit
+def deadzone_railbreak(p):
+    """Where the line ends: bent rails, sleepers that hang on them, a cable"""
+    kit(p, 'RailBreak', lambda q, size, what: q + (0, RAILS, 0))
+def deadzone_drainwall(p):
+    """Six metres of the canal: concrete, drains, a rail on top"""
+    kit(p, 'DrainWall_6m', lambda q, size, what: np.where(q[..., 1:2] < .03, q - (0, .8, 0), q)); p.block((3, 1.4, .36), (0, .7, 0))
+def deadzone_shoulder(p):
+    """The edge of the road where the water took the ground"""
+    kit(p, 'UndercutShoulder')
+def deadzone_shoulder2(p): kit(p, 'ShoulderStraight')
+def deadzone_luggage(p):
+    """Two cases and a bag that somebody left at the stop"""
+    kit(p, 'EvacuationLuggage')
+def deadzone_depot(p):
+    """Hall 07 of the works: a front of steel windows, a roof in two waves, half of its glass gone"""
+    W, H, D = 8., 7.1, 10.; shell(p, W * 2, H, D, 2, 6, 4, 'concrete', '#5d6064', seed=41, glass=1.9, ruin=.4)
+    for s in (-1, 1): kit(p, 'MillFacade_8m', lambda q, size, what: q + (s * W / 2, 0, .74), leave=(lambda q, size, what: s > 0 and (what in 'GP' or q[:, 0].max() < -3. and q[:, 2].max() > .2)))
+    for s in (-1, 1):
+        for z in (-9.4, -5.): p.board((s * W - .1 * s, H + .1, z), (s * W - .1 * s, H + 2.1, z + 2.1), .2, .2, (1, 0, 0), 'rusty', seg=1); p.board((s * W - .1 * s, H + 2.1, z + 2.1), (s * W - .1 * s, H + .1, z + 4.2), .2, .2, (1, 0, 0), 'rusty', seg=1)
+    for z in (-9.4, -5.): sheets(p, (-W, H + .15, z), (W, H + .15, z), (W, H + 2.15, z + 2.1), (-W, H + 2.15, z + 2.1), 'rust', mix=.6); sheets(p, (-W, H + .15, z + 4.2), (W * .35, H + .15, z + 4.2), (W * .35, H + 2.15, z + 2.1), (-W, H + 2.15, z + 2.1), 'rust', mix=.75)
+    with p.at(0, 4.65, 1.5): p.box((0, .1, -.42), (.08, .08, .9), 'rusty'); p.lathe((0, 0, 0), [(.12, 0), (.1, .1), (-.06, .3), (-.08, .3)], 'steel', 12, colour='#54565a'); p.lathe((0, -.05, 0), [(-.05, 0), (-.03, .18), (.02, .2)], 'amber', 9, light=1.)
+
+def deadzone_rail(p, kind):
+    """Four metres of guard rail: posts of steel, a beam with two waves, rust where the paint went. The second kind was hit once"""
+    r = p.r; bent = kind == 1; n = 3 if p.far else 9; x = np.linspace(-2, 2, n); push = (-.42 * np.exp(-((x - .3) / .8) ** 2) if bent else x * 0); drop = (-.16 * np.exp(-((x - .3) / .9) ** 2) if bent else x * 0)
+    prof = [(-.16, .0), (-.11, .06), (-.05, .06), (0, .0), (.05, .06), (.11, .06), (.16, .0)] if not p.far else [(-.16, .03), (.16, .03)]
+    P = np.array([[(a, .62 + y + d, z + q) for y, z in prof] for a, q, d in zip(x, push, drop)]); uv = np.stack([np.repeat(x[:, None], len(prof), 1), np.repeat(np.linspace(0, 1, len(prof))[None], n, 0)], -1)
+    p.grid(P, uv, p.look('steel', '#8b8d8c')); p.grid(P[::-1] - (0, 0, .014), uv, p.look('rusty', '#6b4a36'))
+    for a in (-1., 1.):
+        i = int(np.argmin(abs(x - a))); p.board((a, -.7, -.1 + push[i] * .6), (a + (.03 if bent else 0), .84 + drop[i], -.1 + push[i]), .11, .13, (0, 0, 1), 'rusty', seg=1, colour='#7a6455'); p.far or p.box((a, .62 + drop[i], -.03 + push[i]), (.1, .26, .1), 'rusty')
+    p.far or (p.pane((-1.06, .6, .075), (-.94, .6, .075), (-.94, .7, .075), (-1.06, .7, .075), 'amber', light=.5), [p.pane((u, .48, .066 + push[int(np.argmin(abs(x - u)))]), (u + w, .48, .066 + push[int(np.argmin(abs(x - u)))]), (u + w * .8, .74, .066 + push[int(np.argmin(abs(x - u)))]), (u + .1, .74, .066 + push[int(np.argmin(abs(x - u)))]), 'rusty', colour='#74452c') for u, w in ((-1.7, .5), (.5, .7), (1.4, .35))])
+    p.block((2, .42, .12), (0, .42, -.05))
+def deadzone_rail_a(p): deadzone_rail(p, 0)
+def deadzone_rail_b(p): deadzone_rail(p, 1)
+
+def street(p, lit):
+    """A lamp of the old road on a bent arm. In some of them a search party has hung a light"""
+    n = 5 if p.far else 9; p.board((0, -.9, 0), (0, .5, 0), .42, .42, (0, 0, 1), 'concrete', chamfer=.05, seg=1); p.pole([(0, .3, 0), (0, 1.4, 0)], .1, 'rusty', n); arc = [(0, 1.3, 0), (0, 5.6, 0)] + [(0, 5.6 + 1.25 * math.sin(a), 1.7 * (1 - math.cos(a))) for a in np.linspace(.25, 1.45, 3 if p.far else 7)]; p.pole(arc, .062, 'rusty', n, colour='#5e5048')
+    with p.at(0, 6.82, 1.78, pitch=.12):
+        p.lathe((0, 0, 0), [(.16, 0), (.15, .1), (.05, .2), (-.03, .36), (-.05, .36), (-.02, .2)], 'steel', 8 if p.far else 14, colour='#54565a'); p.lathe((0, -.02, 0), [(-.06, .0), (-.04, .2), (.0, .22)], 'amber' if lit else 'glass', 6 if p.far else 10, light=1. if lit else 0, axis=(0, -1, 0))
+    if not p.far: p.box((0, 1.1, .11), (.18, .42, .04), 'black'); rope(p, (0, 5.5, .05), (.02, 1.3, .1), .12, .01, 6, 'rubber'); lit and p.box((0, 1.75, .14), (.3, .24, .18), 'orange', colour='#b5752b')
+    p.block((.13, 3, .13), (0, 2.8, 0))
+def deadzone_streetlamp(p): street(p, True)
+def deadzone_streetdead(p): street(p, False)
+
+def deadzone_streetdash(p):
+    """Three metres of the line in the middle of the road, worn"""
+    r = p.r
+    for i in range(1 if p.far else 4):
+        a, b = (-1.5, 1.5) if p.far else (-1.5 + i * .75, -1.5 + i * .75 + r.uniform(.5, .74)); p.pane((a, .0, .08), (b, .0, .08), (b - r.uniform(0, .06), .0, -.08), (a + r.uniform(0, .05), .0, -.08), 'white', colour='#c6cac6')
+
+def slab(p, seed, n=5):
+    """What is left of the road beside it: plates that have slid over one another, their broken edge pale, iron sticking out"""
+    r = np.random.default_rng(seed)
+    for i in range(3 if p.far else n):
+        w, d = r.uniform(.8, 1.7), r.uniform(.6, 1.2); m = 7; a = np.sort(r.uniform(0, 2 * np.pi, m)); q = np.stack([np.cos(a) * w * r.uniform(.75, 1, m), np.zeros(m), np.sin(a) * d * r.uniform(.75, 1, m)], -1)
+        with p.at(r.uniform(-1.3, 1.3), .06 + i * .13, r.uniform(-.5, .5), turn=r.uniform(0, 6.28), pitch=r.uniform(-.34, .34), roll=r.uniform(-.34, .34)):
+            t = .17; top = q + (0, t, 0); mid = np.zeros_like(q) + top.mean(0); k = list(range(m)) + [0]
+            uv = lambda s: np.stack([np.stack([q[k, 0], np.full(m + 1, .1)], -1), np.stack([q[k, 0] * .2, np.full(m + 1, .9)], -1)]) * s
+            p.grid(np.stack([top[k], mid[k]]), uv(1), p.look('mud', '#3e4246'), to=(0, 1, 0)); p.grid(np.stack([q[k] * (.96, 1, .96), top[k]]), uv(.6), p.look('rock', '#77736b'), to=None)
+            for j in range(0 if p.far else 2): a_ = r.uniform(0, 6.28); e = V(math.cos(a_) * w * .9, .08, math.sin(a_) * d * .9); p.pole([tuple(e * (.7, 1, .7)), tuple(e * 1.25 + V(0, r.uniform(-.05, .1), 0)), tuple(e * 1.45 + V(0, r.uniform(-.2, .25), 0))], .012, 'rusty', 4)
+def deadzone_slab_a(p): slab(p, 3)
+def deadzone_slab_b(p): slab(p, 8, 6)
+def deadzone_slab_c(p): slab(p, 21, 4)
+
+def deadzone_rockfall(p):
+    """Slabs as big as a car that came down the cliff and lean on each other, in front of them what broke off. The road is at +z"""
+    for n, (x, y, z, size, yaw, pitch, roll) in enumerate((
+        (-1.7, 1.7, -.35, (1.15, 2.3, .6), .3, -.42, .3), (.5, 1.5, -.5, (1.35, 2.5, .7), -.2, -.5, -.24), (2.3, .9, -.1, (1.4, 1.05, .85), .5, .12, .25),
+        (-.5, -.1, .5, (1.1, .6, .6), -.4, .1, -.12), (3.6, -.05, .2, (.8, .65, .6), .9, -.2, .1), (-3.3, .5, .1, (.95, .75, .65), -.7, .1, .3))):
+        with p.at(x, y, z, yaw, pitch, roll): p.stone((0, 0, 0), size, 'rock', look=p.look('rock', '#66686a'), seed=90 + n * 7, detail=2, cut=14)
+    p.block((1.9, 1.7, .6), (-.6, 1.5, -.4)); p.block((1.3, .85, .7), (2.3, .85, -.1)); p.block((.9, .5, .5), (-.5, .12, .55)); p.block((.7, .5, .5), (3.6, .15, .25)); p.block((.8, .6, .55), (-3.3, .5, .1))
+    if p.far: return
+    r = np.random.default_rng(8)
+    for n in range(17):
+        a = r.uniform(.12, .34); x = r.uniform(-3.6, 3.6); z = r.uniform(.5, 1.5) - abs(x) * .12
+        with p.at(x, a * .2 - .5 - (z - .5) * .75, z, r.uniform(0, 6)): p.stone((0, 0, 0), (a * 1.3, a * .7, a), 'rock', look=p.look('rock', '#66686a'), seed=300 + n, detail=1, cut=6)
+
+def deadzone_sign(p):
+    """The yellow triangle on a bent post"""
+    p.pole([(0, -.6, 0), (.02, 1.2, 0), (.12, 2.3, .02)], .035, 'rusty', 5)
+    with p.at(.1, 2.0, .05, roll=-.09):
+        A = lambda s, z: [(-.52 * s, -.3 * s, z), (.52 * s, -.3 * s, z), (0, .6 * s, z)]; a, b, c = A(1, 0); p.pane(a, b, c, c, 'black', colour='#15130f'); a, b, c = A(.86, .008); p.pane(a, b, c, c, 'white', colour='#c8951f'); p.pane((.52, -.3, -.01), (-.52, -.3, -.01), (0, .6, -.01), (0, .6, -.01), 'steel')
+        for i in range(3): t = math.pi / 2 + math.pi + i * 2 * math.pi / 3; u = [(.06 * math.cos(t + s), .06 * math.sin(t + s), .016) for s in (-.5, .5)]; v = [(.25 * math.cos(t + s), .25 * math.sin(t + s), .016) for s in (.5, -.5)]; p.pane(u[0], v[1], v[0], u[1], 'black', colour='#15130f')
+        p.lathe((0, 0, .014), [(0, .035), (.003, .0)], 'black', 8, axis=(0, 0, 1))
+
+def deadzone_eye(p):
+    """An eye to pull from, in a block of the old bridge works: yellow bands say that it holds"""
+    p.box((0, .55, -.35), (1.5, 2.1, .8), 'concrete', chamfer=.08); p.box((0, .9, .06), (1.5, .09, .03), 'white', colour='#c8951f'); p.box((0, .3, .06), (1.5, .09, .03), 'white', colour='#c8951f'); p.box((0, .62, .07), (.5, .44, .05), 'rusty'); p.far or bolts(p, [(s * .18, .62 + t * .15, .1) for s in (-1, 1) for t in (-1, 1)], .035)
+    a = np.linspace(-.3, math.pi + .3, 5 if p.far else 11); p.pole([(.13 * math.cos(t), .5 - .17 * math.sin(t), .2) for t in a], .035, 'steel', 7); p.pole([(-.17, .58, .2), (.17, .58, .2)], .03, 'steel', 6); p.box((0, .6, .14), (.12, .14, .14), 'steel'); p.block((.75, 1.05, .4), (0, .55, -.35))
+
+def deadzone_booth(p):
+    """The house of the guards at the gate: windows out, bands of yellow and black, one lamp under the roof"""
+    W, D = 2.9, 2.3; p.box((0, .35, 0), (W, 1.9, D), 'concrete', chamfer=.03); p.box((0, 2.85, 0), (W + .9, .22, D + .9), 'concrete', chamfer=.03); p.box((0, 2.68, 0), (W + .6, .12, D + .6), 'rust')
+    for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1), (0, 1)): p.box((x * (W / 2 - .09), 2.0, z * (D / 2 - .09)), (.18, 1.5, .18), 'concrete')
+    p.pane((-W / 2 + .1, 1.3, -D / 2 + .1), (W / 2 - .1, 1.3, -D / 2 + .1), (W / 2 - .1, 2.7, -D / 2 + .1), (-W / 2 + .1, 2.7, -D / 2 + .1), 'plaster', colour='#4b4a44'); stripes(p, -W / 2, W / 2 - .15, (.35, .95), D / 2, 7)
+    if not p.far:
+        for s in (-1, 1): x = s * W / 4; p.pane((x - .55, 1.3, D / 2 - .05), (x - .05, 1.3, D / 2 - .05), (x - .3, 1.9, D / 2 - .05), (x - .55, 2.3, D / 2 - .05), 'glass', colour='#3e4a52'); p.box((x, 1.32, D / 2), (1.2, .06, .12), 'steel')
+        p.box((.3, 1.5, -.5), (1.3, .08, .7), 'board'); p.box((.5, 1.75, -.6), (.4, .4, .3), 'black'); can(p, (-.7, 1.3, -.6), .4); p.box((1.2, 2.2, -.9), (.5, .7, .04), 'paper', colour='#8f8872')
+    flood(p, (0, 2.62, D / 2 + .35), 0, .9, 1., .8); p.block((W / 2, 1.4, D / 2), (0, 1.2, 0))
+
+def coach(p, L, colour='#a59e8c', band='#7d2c25', glass=True, seed=5):
+    """A bus that has stood for sixteen years: flat tyres, windows gone, rust along the sills"""
+    r = np.random.default_rng(seed); W, H = 1.25, 2.95; n = 3 if p.far else 7; prof = [(-W, .45), (-W, 1.45), (-W + .03, 2.45), (-W + .22, 2.82), (-.5, H), (.5, H), (W - .22, 2.82), (W - .03, 2.45), (W, 1.45), (W, .45)]; xs = np.linspace(-L / 2, L / 2, n); P = np.array([[(x, y, z) for z, y in prof] for x in xs]); arc = np.linspace(0, 3, len(prof)); uv = np.stack([np.repeat(xs[:, None], len(prof), 1), np.repeat(arc[None], n, 0)], -1); p.grid(P, uv, p.look('steel', colour), to=(0, 1, 0))
+    for s in (-1, 1):
+        q = P[0 if s < 0 else -1]; [p.pane(*[tuple(v) for v in (q[i], q[i + 1], q[-2 - i], q[-1 - i])][::s], 'steel', colour=colour) for i in range(4)]; x = s * (L / 2 + .012); p.pane((x, 1.5, -s * -1.05), (x, 1.5, -s * 1.05), (x, 2.5, -s * 1.0), (x, 2.5, -s * -1.0), 'black', colour='#0d1216'); p.box((s * (L / 2 + .04), .55, 0), (.16, .26, 2.4), 'steel')
+        p.far or [p.lathe((s * (L / 2 + .03), .85, z), [(0, .13), (.03, .0)], 'glass' if s > 0 else 'paint', 9, axis=(s, 0, 0)) for z in (-.85, .85)]
+        k = max(2, int(L / 1.25)); b = (L - .9) / k; z = s * (W + .012)
+        for i in range(k):
+            x0 = -L / 2 + .45 + b * i; p.pane((x0 + .06, 1.5, z), (x0 + b - .06, 1.5, z), (x0 + b - .06, 2.36, z - s * .03), (x0 + .06, 2.36, z - s * .03), 'black', colour=('#0c1114', '#141c22')[i % 2]) if s > 0 else p.pane((x0 + b - .06, 1.5, z), (x0 + .06, 1.5, z), (x0 + .06, 2.36, z + .03), (x0 + b - .06, 2.36, z + .03), 'black', colour=('#0c1114', '#141c22')[i % 2])
+            if not p.far and r.random() < .6: a, c = (x0 + .06, x0 + .06 + r.uniform(.2, b - .2))[::s]; p.pane((a, 1.5, z + s * .012), (c, 1.5, z + s * .012), ((a + c) / 2, 2.0, z + s * .012), (x0 + .06 if s > 0 else x0 + .4, 2.2, z + s * .002), 'glass', colour='#4b5a64')
+        p.box((0, 1.12, s * W), (L - .1, .26, .04), 'paint', colour=band); p.far or [p.box((r.uniform(-L / 2, L / 2), r.uniform(.5, .8), s * (W + .004)), (r.uniform(.4, 1.3), r.uniform(.1, .3), .03), 'rusty') for _ in range(7)]
+        for x in (-L / 2 + 1.9, L / 2 - 2.1): p.lathe((x, .42, s * (W - .32)), [(0, .0), (0, .44), (.3, .44), (.32, .26), (.3, 0)], 'rubber', 9 if p.far else 16, axis=(0, 0, s)); p.far or p.lathe((x, .42, s * (W + .0)), [(0, .24), (.02, .2), (.0, 0)], 'rusty', 10, axis=(0, 0, s))
+    p.box((0, .5, 0), (L - .3, .3, 2.2), 'black'); p.block((L / 2, 1.3, W), (0, 1.6, 0))
+
+def deadzone_bus(p):
+    """Route 17"""
+    coach(p, 10.5); p.box((5.29, 2.66, 0), (.05, .26, 1.5), 'black'); p.far or p.text('17', .22, (-3.9, .72, 1.285), 'white', colour='#c9c3b2')
+def deadzone_buggy(p):
+    """The little car of the road crew: a deck, a bench, a cage and nothing else"""
+    yellow = '#9c7a2c'; p.box((0, .52, 0), (2.7, .14, 1.3), 'steel', colour=yellow); p.box((1.0, .74, 0), (.62, .34, 1.2), 'steel', colour=yellow); p.box((-.05, .78, 0), (.5, .12, 1.1), 'paint', colour='#2c2f30'); p.box((-.34, 1.05, 0), (.1, .5, 1.1), 'paint', colour='#2c2f30'); p.box((-1.0, .68, 0), (.7, .24, 1.2), 'rusty')
+    for s in (-1, 1):
+        for x in (-.9, .95): p.lathe((x, .31, s * .52), [(0, 0), (0, .31), (.2, .31), (.22, .16), (.18, 0)], 'rubber', 8 if p.far else 14, axis=(0, 0, s))
+        p.pole([(.7, .9, s * .56), (.5, 1.75, s * .54), (-.45, 1.78, s * .54), (-.62, .6, s * .56)], .028, 'rusty', 4 if p.far else 6)
+        p.far or p.lathe((1.32, .78, s * .4), [(0, .09), (.03, 0)], 'glass', 9, axis=(1, 0, 0))
+    p.box((.02, 1.79, 0), (1.05, .04, 1.2), 'steel', colour='#6f6a5c')
+    if not p.far: crate(p, (-1.0, .8, .25), (.5, .3, .45), .2, 'board'); p.pole([(.55, .9, .28), (.28, 1.06, .28)], .02, 'black', 5); p.lathe((.28, 1.07, .28), [(0, .15), (.03, .15), (.03, .12), (0, .12)], 'black', 12, axis=(-.5, .86, 0)); p.pole([(1.4, .5, -.3), (1.52, .5, -.3), (1.52, .5, .3), (1.4, .5, .3)], .025, 'rusty', 5)
+
+def deadzone_van(p):
+    """The archive van: orange, high, still whole"""
+    coach(p, 5.4, '#b0672c', '#5a5148', seed=9); p.box((0, 3.06, 0), (3.6, .09, 1.9), 'steel'); p.far or (crate(p, (-.6, 3.1, .2), (1.1, .4, .7), 0, 'board'), p.text('ARCHIVE', .2, (0, 1.35, 1.285), 'white', colour='#2b2620'))
+
+def deadzone_wreck(p):
+    """A small car of those years, on its rims: doors and bonnet hang, no glass but splinters, seats and springs inside"""
+    r = p.r; L = 4.; col = '#647a7c'; look = p.look('steel', col); n = 5 if p.far else 19; xs = np.linspace(-L / 2, L / 2, n)
+    top = lambda x: np.interp(x, (-2, -1.85, -1.1, .75, 1.75, 2), (.72, .9, .96, .96, .84, .66)); wide = lambda x: np.interp(x, (-2, -1.7, 0, 1.6, 2), (.7, .8, .83, .8, .68)); low = lambda x: .3 + .12 * (abs(x) > 1.85)
+    P = np.array([[(x, y, z) for y, z in ((low(x), -wide(x) * .96), (.52, -wide(x)), (top(x) - .16, -wide(x) * .985), (top(x) - .04, -wide(x) * .9), (top(x), -wide(x) * .6), (top(x) + .02, 0), (top(x), wide(x) * .6), (top(x) - .04, wide(x) * .9), (top(x) - .16, wide(x) * .985), (.52, wide(x)), (low(x), wide(x) * .96))] for x in xs])
+    p.grid(P, np.stack([np.repeat(xs[:, None], 11, 1), np.repeat(np.linspace(0, 3, 11)[None], n, 0)], -1), look, to=(0, 1, 0)); dark = '#0a0d0f'
+    for s in (-1, 1):
+        q = P[0 if s < 0 else -1]; [p.pane(*[tuple(v) for v in (q[i], q[i + 1], q[9 - i], q[10 - i])][::s], 'steel', look=look) for i in range(5)]; x = s * (L / 2 + .02); p.board((x, .47, -.74), (x, .47, .74), .13, .09, (s, 0, 0), 'rusty', seg=1)
+        for z in (-.52, .52): p.far or p.lathe((x - s * .05, .66, z), [(0, .1), (.05, .1), (.05, .085), (.01, .07), (0, 0)], 'steel' if s * z > 0 else 'black', 10, axis=(s, 0, 0))
+        p.far or s > 0 and [p.box((x + .005, .58 + k * .045, 0), (.02, .02, .74), 'black') for k in range(4)]
+        # The cabin: posts, and dark between them
+        a, b = .8, .6; C = {'a0': (.78, .95, s * a), 'a1': (.28, 1.42, s * b), 'b0': (-.2, .95, s * a), 'b1': (-.28, 1.44, s * b), 'c0': (-1.25, .95, s * a), 'c1': (-.92, 1.4, s * b)}; [p.board(C[k + '0'], C[k + '1'], .09, .07, (0, 0, s), 'steel', look=look, seg=1) for k in 'abc']; p.board(C['a1'], C['c1'], .08, .07, (0, 0, s), 'steel', look=look, seg=1)
+        for k in ((-1.28), (1.24)):
+            p.lathe((k, .36, s * .70), [(0, 0), (0, .37), (.14, .37)] if p.far else [(0, 0), (0, .37), (.14, .37), (.145, .33), (.02, .32), (.02, 0)], 'black', 8 if p.far else 18, axis=(0, 0, s), colour=dark); flat = r.random() < .5
+            p.lathe((k, .29, s * .62), [(0, 0), (0, .29), (.17, .31), (.19, 0)] if p.far else [(0, 0), (0, .29), (.04, .31), (.15, .31), (.19, .28), (.2, .2), (.15, .17), (.14, .05), (.17, .04), (.17, 0)], 'rubber' if flat else 'rusty', 8 if p.far else 18, axis=(0, 0, s))
+        if not p.far:
+            [p.box((x_, .68, s * (wide(x_) + .004)), (.015, .5, .012), 'black', chamfer=0) for x_ in (-1.0, -.2, .74)]; [p.box((x_, .84, s * (wide(x_) + .02)), (.14, .03, .03), 'steel', chamfer=0) for x_ in (-.35, .2)]; p.box((-.1, .36, s * .83), (1.9, .1, .05), 'rusty', chamfer=0)
+            for _ in range(2): u = r.uniform(-.9, .5); p.pane(*[(u, .97, s * .785), (u + .3, .97, s * .785), (u + .1, 1.16, s * .715), (u + .1, 1.16, s * .715)][::1 if s > 0 else -1][:4], 'glass', colour='#465862')
+    p.board((.3, 1.45, 0), (-.95, 1.44, 0), 1.24, .05, (0, 1, 0), 'steel', look=look, seg=1); p.box((-.25, .99, 0), (1.9, .05, 1.42), 'black', colour=dark)
+    if not p.far:
+        [p.board((x, .8, z), (x - .14, 1.24, z), .46, .12, (1, 0, 0), 'leather' if 'leather' in STUFF else 'black', seg=2, chamfer=.03) for x, z in ((.0, -.35), (.02, .35), (-.8, 0))]; p.lathe((.42, 1.06, .35), [(0, .17), (.02, .18), (.02, .16), (0, .16)], 'black', 14, axis=(-.9, .4, 0))
+        # The bonnet stands open a little, a door lies beside it
+        p.board((.82, .99, 0), (1.78, 1.24, .03), 1.3, .03, (0, 1, 0), 'steel', look=look, seg=3); p.box((1.3, .8, 0), (.7, .2, .7), 'rusty', colour='#2e2a27')
+        with p.at(-.2, .07, 1.25, turn=.25, pitch=-.06): p.board((-.45, 0, 0), (.45, 0, 0), .55, .05, (0, 1, 0), 'rust', seg=1, colour=col)
+        for _ in range(5): p.stone((r.uniform(-2, 2), .0, r.choice([-1, 1]) * r.uniform(.9, 1.4)), (.14, .06, .1), 'concrete', detail=0, cut=3)
+    p.block((L / 2, .6, .8), (0, .7, 0))
+
+def deadzone_trestle(p):
+    """Twelve metres of the line: two legs of crossed steel on feet of stone, two girders of lattice, sleepers, rails and what is left of the hand rails"""
+    H = 9.; G = 1.5; top = 7.8 if p.far else 6.6; lean = lambda y: 2.15 - .11 * y
+    for x in (-3, 3):
+        for s in (-1, 1): p.board((x, -6, s * 2.3), (x, top, s * (1.25 if p.far else 1.32)), .34, .34, (1, 0, 0), 'rust', seg=1); p.box((x, -3.2, s * 2.45), (1.1, 6.4, 1.1), 'concrete', chamfer=.05)
+        for y in (.2, 3.2) + ((6.2,) if p.far else ()): w, y2 = lean(y), min(top - .1, y + 2.9); w2 = lean(y2); p.board((x, y, -w), (x, y2, w2), .14, .1, (1, 0, 0), 'rusty', seg=1); p.board((x, y, w), (x, y2, -w2), .14, .1, (1, 0, 0), 'rusty', seg=1); p.board((x, y, -w), (x, y, w), .18, .16, (1, 0, 0), 'rust', seg=1)
+        p.block((.4, 7.5, 2.6), (x, 1.2, 0))
+    p.board((-3, .2, 2.1), (3, 6.2, 1.5), .13, .1, (0, 0, 1), 'rusty', seg=1); p.board((3, .2, -2.1), (-3, 6.2, -1.5), .13, .1, (0, 0, 1), 'rusty', seg=1)
+    if not p.far:       # From the kit, a half longer. The post that the next span has too is left out, and the feet, which stand on the ground there
+        [p.box((x, 6.62, 0), (.5, .3, 3.1), 'rust') for x in (-3, 3)]
+        return kit(p, 'RailTrestle_8m', lambda q, size, what: q * (1.5, 1, 1) + (0, RAILS, 0), leave=lambda q, size, what: q[:, 1].max() < 1.05 or q[:, 0].min() > 3.7 and size[1] > .3)
+    for s in (-1, 1): p.box((0, H - 1.4, s * 1.3), (12, 2.3, .12), 'rust', colour='#4a3026'); p.box((0, H + .2, s * .76), (12, .16, .08), 'rusty', colour='#8a5a40')
+    p.box((0, H - .02, 0), (12, .2, 2.8), 'bark', colour='#4a3d33')
+    for s in (-1, 1): p.pole([(-6, H + .6, s * 1.4), (6, H + .6, s * 1.4)], .03, 'rusty', 4)
+
+def deadzone_rails(p):
+    """Six metres of track with weed between the sleepers"""
+    [p.box((-2.7 + i * .6, .0, 0), (.24, .2, 2.5), 'bark', colour='#4e4137') for i in range(3 if p.far else 10)]; r = p.r
+    for s in (-1, 1): p.box((0, .12, s * .76), (6, .05, .15), 'rusty'); p.box((0, .19, s * .76), (6, .14, .05), 'rusty'); p.box((0, .27, s * .76), (6, .05, .08), 'rusty', colour='#8d6a55')
+    p.far or [fern(p, (r.uniform(-2.8, 2.8), .0, r.uniform(-1.2, 1.2)), r.uniform(.2, .4), 5) for _ in range(6)]
+
+def deadzone_signalbox(p):
+    """The house above the siding: brick below, a room of windows, a stair"""
+    shell(p, 5, 3, 3.6, 1, 2, 1, 'sandstone', '#6b4a3c', seed=4)
+    with p.at(0, 3.1, -1.8):
+        p.box((0, .5, 0), (5.3, 1., 3.9), 'board', colour='#4f5a4f'); p.box((0, 2.55, 0), (6.2, .2, 4.8), 'rust'); [p.box((x * 2.55, 1.7, z * 1.85), (.14, 1.6, .14), 'board', colour='#5f6a5c') for x in (-1, -.33, .33, 1) for z in (-1, 1)]; p.box((0, 1.6, 0), (4.6, 1.2, 3.2), 'black', colour='#0e1418'); p.pane((-.8, 1.0, 1.62), (.8, 1.0, 1.62), (.8, 2.2, 1.62), (-.8, 2.2, 1.62), 'amber', light=.5, colour='#c98437')
+    p.far or stairs(p, (2.9, 3.1, -1.2), math.pi / 2, 1., 3.1, .6, 'board')
+
+def deadzone_trolley(p):
+    """The car of the line men: flanged wheels, a deck of boards, the box that was never opened, and a light on it. As long and as wide as what rolls in Tow.js"""
+    if not p.far: kit(p, 'InspectionTrolley', lambda q, size, what: q * (1.15, 1.15, 1.055) + (0, .15, 0)); lantern(p, (-.6, 1.25, .4), 1.2, 1., .2); return p.block((1.7, .6, .95), (0, .8, 0))
+    p.box((0, .62, 0), (3.4, .16, 1.9), 'board'); [p.lathe((x, .42, s * .72), [(0, 0), (0, .27), (.08, .27), (.1, .23), (.1, 0)], 'rusty', 12, axis=(0, 0, s)) for x in (-1.1, 1.1) for s in (-1, 1)]; p.box((-.7, 1.15, 0), (1.5, .9, 1.5), 'rust', colour='#8a6a2e'); p.box((1.1, .95, 0), (.5, .5, 1.2), 'green'); [p.pole([(x, .7, .85), (x, 1.5, .85)], .025, 'rusty', 5) for x in (.3, 1.5)]; p.pole([(.3, 1.5, .85), (1.5, 1.5, .85)], .025, 'rusty', 5); lantern(p, (.2, 1.25, .4), 1.2, 1., .2); p.block((1.7, .6, .95), (0, .8, 0))
+
+def deadzone_flats(p):
+    """Five floors of concrete, and rows of balconies"""
+    shell(p, 22, 14.5, 9, 5, 8, 3, lit=((2, 3),), seed=12, balcony=[(i, j) for i in (0, 3, 6, 7) for j in range(1, 5)], ruin=.6); entrance(p, 3.2); p.far or [p.pole([(x, 14.6, -3), (x, 17.2, -3)], .03, 'rusty', 4) or p.pole([(x - .6, 16.9, -3), (x + .6, 16.9, -3)], .02, 'rusty', 4) for x in (-6, 1, 7)]
+
+def deadzone_laundry(p):
+    """A low hall with large windows and the sign that is left of it"""
+    shell(p, 13, 4.4, 8, 1, 5, 3, 'concrete', '#7d7768', seed=31, glass=2.2, ruin=.5); entrance(p, 2.8, '#6b3b2e'); p.box((2.2, 5.3, -.4), (7, 1.1, .12), 'steel', colour='#35506a'); p.far or (p.text('LAUNDRY', .72, (2.2, 5.3, -.32), 'white', colour='#b9b7ab'), [p.pole([(x, 4.5, -.5), (x, 5.9, -.5)], .05, 'rusty', 4) for x in (-.8, 2.2, 5.2)], [p.lathe((-4 + i * 1.1, .15, 1.6 + .2 * (i % 2)), [(0, .36), (.9, .36), (.95, .3), (.95, 0)], 'white', 10) for i in range(2)])
+
+def deadzone_hospital(p):
+    """Two wings and a hall of glass between them. A red cross, a bay for the ambulances with one light"""
+    with p.at(-13, 0, 0): shell(p, 16, 11.5, 10, 4, 7, 3, colour='#8a8d8c', seed=7, lit=((5, 1),))
+    with p.at(13, 0, -1): shell(p, 16, 11.5, 10, 4, 7, 3, colour='#868988', seed=8, ruin=.5)
+    p.box((0, 3.4, -5), (11, 9.6, 8), 'concrete', colour='#6f7375')
+    for i in range(6): x = -4.6 + i * 1.84; p.pane((x - .8, .5, -.95), (x + .8, .5, -.95), (x + .8, 7.4, -.95), (x - .8, 7.4, -.95), 'black', colour=('#0c1216', '#162129', '#0a0e11')[i % 3]); p.box((x + .92, 4, -.94), (.1, 7.4, .12), 'white', colour='#7a7f80')
+    p.box((0, 3.7, 2.2), (12, .32, 6.6), 'concrete', chamfer=.04); [p.box((x, 1.6, 4.9), (.45, 4.2, .45), 'concrete') for x in (-5.3, 5.3)]; flood(p, (0, 3.45, 4.2), 0, 1.2, 1., 1.3)
+    p.box((0, 9.3, -.9), (.75, 2.5, .16), 'paint', colour='#a3281f'); p.box((0, 9.3, -.9), (2.5, .75, .17), 'paint', colour='#a3281f'); p.far or p.text('HOSPITAL', .5, (0, 4.25, 5.52), 'white', colour='#c8cac4'); p.box((0, 4.25, 5.44), (4.6, .75, .1), 'black'); [p.block((.25, 2, .25), (x, 1.6, 4.9)) for x in (-5.3, 5.3)]; p.block((5.5, 4.8, 4), (0, 3.4, -5))
+
+def deadzone_ambulance(p):
+    coach(p, 5.2, '#b4b2aa', '#a3281f', seed=15); p.box((1.9, 3.03, 0), (.3, .16, 1.3), 'amber', colour='#3c5a78')
+    for s in (-1, 1): p.box((-.6, 2.0, s * 1.27), (.2, .6, .03), 'paint'); p.box((-.6, 2.0, s * 1.27), (.6, .2, .035), 'paint')
+
+def deadzone_school(p):
+    """Two floors, a clock that has stopped, tall windows"""
+    shell(p, 26, 8, 9.5, 2, 9, 3, 'plaster', '#8b7c5e', seed=17, glass=1.9, ruin=.7); entrance(p, 4, '#5f2f26', 2.2); p.box((0, 9.2, -.6), (4.6, 2.4, 1.2), 'plaster', colour='#877858'); p.lathe((0, 9.3, .01), [(0, .85), (.06, .85), (.07, .75), (.05, 0)], 'white', 18, axis=(0, 0, 1)); p.far or (p.board((0, 9.3, .1), (.0, 9.85, .1), .06, .02, (0, 0, 1), 'black', seg=1), p.board((0, 9.3, .1), (.38, 9.15, .1), .07, .02, (0, 0, 1), 'black', seg=1), p.text('SCHOOL No. 3', .42, (0, 3.15, 2.24), 'white', colour='#c9c3ae'))
+
+def deadzone_playground(p):
+    """A frame with two swings, a slide, a globe to climb, and one tyre"""
+    for s in (-1, 1): p.pole([(-4.6, -.2, s * 1.1), (-4.5, 2.5, 0)], .05, 'paint', 6, colour='#5f6b3a'); p.pole([(-1.1, -.2, s * 1.1), (-1.2, 2.5, 0)], .05, 'paint', 6, colour='#5f6b3a')
+    p.pole([(-4.6, 2.5, 0), (-1.1, 2.5, 0)], .05, 'rusty', 6)
+    for x, a in ((-3.7, .35), (-2., 0)): [p.pole([(x + s * .24, 2.48, 0), (x + s * .24, .62 if a else .45, a * 1.6)], .012, 'steel', 4) for s in (-1, 1)[:1 if x > -3 else 2]]; p.box((x, .6 if a else .4, a * 1.6), (.55, .05, .22), 'board')
+    for s in (-1, 1): p.pole([(.9 + s * .3, -.2, -1.3), (.9 + s * .3, 2.6, -1.1)], .035, 'rusty', 5)
+    p.far or [p.pole([(.6, y, -1.27), (1.2, y, -1.27)], .02, 'rusty', 4) for y in np.arange(.3, 1.9, .32)]; q = np.array([[(x, 1.95 - 1.8 * t ** 1.15 + .1 * (x != .9) * 2, -1.1 + 3.2 * t) for x in (.58, .62, .9, 1.18, 1.22)] for t in np.linspace(0, 1, 3 if p.far else 7)]); p.grid(q, np.stack([q[..., 2], q[..., 0]], -1), p.look('steel', '#8d4f35'), to=(0, 1, 0)); p.grid(q[::-1], np.stack([q[::-1][..., 2], q[..., 0]], -1), p.look('rusty'), to=(0, -1, 0))
+    n = 4 if p.far else 8
+    for i in range(n): t = i * 2 * math.pi / n; p.pole([(3.9 + 1.3 * math.cos(t) * math.cos(f), 1.3 * math.sin(f), 1.3 * math.sin(t) * math.cos(f)) for f in np.linspace(0, math.pi / 2, 5)], .025, 'paint', 4, colour=('#7d5a2c', '#36566a')[i % 2])
+    for f in (.35, .75, 1.1): p.pole([(3.9 + 1.3 * math.cos(t) * math.cos(f), 1.3 * math.sin(f), 1.3 * math.sin(t) * math.cos(f)) for t in np.linspace(0, 2 * math.pi, 9 if p.far else 17)], .02, 'rusty', 4)
+    tyres(p, (5.9, 0, .8), 1, .4); p.block((1.9, 1.2, .3), (-2.8, 1.2, 0)); p.block((.4, 1, 1.2), (.9, .9, 0)); p.block((.9, .6, .9), (3.9, .6, 0))
+
+def deadzone_ferris(p):
+    """The wheel of the fair: twelve cabins, some missing. It has not turned for sixteen years"""
+    R, C = 10.5, 12.6; n = 12; m = 24 if p.far else 48
+    for s in (-1, 1):
+        z = s * 1.15; ring = [(R * math.cos(t), C + R * math.sin(t), z) for t in np.linspace(0, 2 * math.pi, m + 1)]; p.pole(ring, .1, 'rust', 5); p.pole([(x * .72, C + (y - C) * .72, z) for x, y, z in ring[::2]], .06, 'rusty', 4)
+        for i in range(n): t = i * 2 * math.pi / n + .13; p.pole([(0, C, z * 1.1), (R * math.cos(t), C + R * math.sin(t), z)], .055, 'rusty', 4)
+        for x in (-5.6, 5.6): p.board((x, -1, s * 3.2), (0, C, s * 1.6), .36, .3, (0, 0, 1), 'rust', seg=2); p.box((x, -.1, s * 3.2), (1.5, 1.4, 1.5), 'concrete'); p.block((.7, 2, .7), (x, 1, s * 3.1))
+        p.board((-3.4, 5, s * 2.5), (3.4, 5, s * 2.5), .2, .2, (0, 0, 1), 'rusty', seg=1)
+    p.lathe((0, C, -1.9), [(0, 0), (0, .6), (3.8, .6), (3.8, 0)], 'rusty', 10, axis=(0, 0, 1))
+    for i in range(n):
+        t = i * 2 * math.pi / n + .13; x, y = R * math.cos(t), C + R * math.sin(t); p.pole([(x, y, -1.15), (x, y, 1.15)], .05, 'rusty', 4)
+        if i in (4, 9): continue
+        col = ('#9a7d2e', '#3b6470', '#8a3b2c')[i % 3]; p.lathe((x, y - 2.3, 0), [(.0, .0), (0, .75), (.25, .98), (.85, 1.02), (.9, .96), (.5, .8), (.3, 0)], 'steel', 8 if p.far else 12, colour=col); p.lathe((x, y - .35, 0), [(0, 1.1), (.28, .5), (.34, 0)], 'steel', 8, colour=col); p.far or [p.pole([(x + .9 * math.cos(a), y - 1.5, .9 * math.sin(a)), (x + .9 * math.cos(a), y - .3, .9 * math.sin(a))], .025, 'steel', 4) for a in (0, 1.57, 3.14, 4.71)]
+
+def deadzone_fair(p):
+    """The hall of the small cars: a roof on posts, lights that are out, three cars left where they stopped"""
+    W, D = 6.5, 4.5; p.box((0, .05, 0), (W * 2, .5, D * 2), 'steel', colour='#565a5c'); p.box((0, 4.1, 0), (W * 2 + 1.2, .22, D * 2 + 1.2), 'rust'); p.box((0, 4.6, D + .62), (W * 2 + 1.2, 1.1, .1), 'paint', colour='#7c2f27'); [p.pole([(x * W, .1, z * D), (x * W, 4.1, z * D)], .09, 'paint', 7, colour='#8a7a4a') for x in (-1, -.33, .33, 1) for z in (-1, 1)]
+    p.far or (p.text('AUTODROM', .75, (0, 4.6, D + .68), 'white', colour='#c9a24a'), [p.lathe((-6.6 + i * 1.1, 5.25, D + .62), [(-.05, .0), (0, .07), (.05, 0)], 'glass', 6) for i in range(13)])
+    for x, z, t, c in ((-3, 1, .4, '#8f3a2a'), (1.2, -1.4, 2.2, '#34606e'), (3.4, 2, 1.1, '#9a7f2f')):
+        with p.at(x, .32, z, turn=t): p.lathe((0, 0, 0), [(0, .0), (.02, .95), (.22, .98), (.3, .86)], 'rubber', 10); p.box((0, .42, 0), (1.5, .36, .9), 'steel', colour=c); p.box((-.45, .78, 0), (.18, .6, .8), 'steel', colour=c); p.pole([(-.7, .4, 0), (-.7, 3.6, 0)], .02, 'steel', 4)
+    [p.block((.15, 2, .15), (x * W, 2, z * D)) for x in (-1, 1) for z in (-1, 1)]; p.block((W, .25, D), (0, .05, 0))
+
+def deadzone_digger(p):
+    """An excavator of the yard, its arm on the ground"""
+    for s in (-1, 1): p.board((-1.9, .5, s * 1.1), (1.9, .5, s * 1.1), .95, .55, (0, 0, 1), 'rusty', chamfer=.2, seg=1, colour='#4d4038'); p.far or [p.box((-1.8 + i * .36, .99, s * 1.1), (.2, .08, .6), 'black') for i in range(11)]
+    p.box((-.2, 1.25, 0), (1.4, .5, 1.4), 'black'); p.box((-.6, 2.1, 0), (3.2, 1.25, 2.5), 'steel', colour='#a8812f', chamfer=.06); p.box((-1.6, 2.5, 0), (1.1, 1.3, 2.4), 'steel', colour='#8d6b28'); p.box((.5, 2.9, .75), (1.3, 1.6, 1.), 'steel', colour='#a8812f'); p.box((.55, 3.1, .75), (1.33, .9, .8), 'black', colour='#0e1316'); p.box((.5, 3.1, .78), (1.0, .9, 1.), 'black', colour='#0e1316')
+    p.board((.8, 2.1, -.35), (3.6, 4.9, -.35), .6, .4, (0, 0, 1), 'steel', colour='#a8812f', seg=1); p.board((3.5, 4.9, -.35), (5.9, 2.4, -.35), .5, .36, (0, 0, 1), 'steel', colour='#9a7429', seg=1); p.board((5.9, 2.5, -.35), (6.2, .7, -.35), .3, .3, (0, 0, 1), 'rusty', seg=1); p.pole([(1.4, 2.0, -.35), (2.6, 3.6, -.35)], .1, 'steel', 7); p.box((6.0, .55, -.35), (1.1, .9, 1.2), 'rusty', colour='#5e4a3a'); p.far or [p.board((6.4, .2, -.35 + z), (6.75, -.1, -.35 + z), .14, .08, (0, 0, 1), 'steel', seg=1) for z in (-.45, -.15, .15, .45)]; p.block((2., 1.5, 1.4), (-.3, 1.5, 0)); p.block((.6, .6, .6), (6, .5, -.35))
+
+def deadzone_crane(p):
+    """A gantry over the yard with its hook still down"""
+    for x in (-7, 7):
+        for z in (-2, 2): truss(p, (x, -1, z), (x, 8.2, z * .55), .5, 7)
+        p.board((x, .7, -2), (x, .7, 2), .3, .3, (0, 1, 0), 'rust', seg=1); [p.block((.35, 4, .35), (x, 3.5, z * .85)) for z in (-2, 2)]
+    for z in (-1.1, 1.1): p.box((0, 8.6, z), (19, .9, .28), 'steel', colour='#9a7629'); p.far or stripes(p, 7.3, 9.4, (8.2, 9.0), z + .14, 3)
+    p.box((2.4, 9.3, 0), (2., .9, 2.8), 'rust'); [p.pole([(2.2 + s * .15, 9, 0), (2.2 + s * .1, 3.5, 0)], .015, 'steel', 4) for s in (-1, 1)]; p.box((2.2, 3.3, 0), (.4, .5, .3), 'paint', colour='#9a7629'); p.pole([(2.2, 3.1, 0), (2.2, 2.8, 0), (2.38, 2.62, 0), (2.25, 2.45, 0), (2.08, 2.55, 0)], .045, 'steel', 6); flood(p, (-5.5, 8.1, .4), .3, 1., 1.)
+
+def deadzone_tank(p):
+    """Two tanks, their pipes on trestles"""
+    for x, h in ((-3.4, 7), (3.4, 5.6)): p.lathe((x, -1, 0), [(0, 2.9), (h, 2.9), (h + .7, 1.6), (h + .95, 0)], 'rust', 12 if p.far else 26, colour='#7b7a74'); p.far or [p.lathe((x, y, 0), [(-.06, 2.9), (-.06, 2.97), (.06, 2.97), (.06, 2.9)], 'rusty', 26) for y in (1.2, 3.4)]; p.block((2.3, h / 2, 2.3), (x, h / 2 - .5, 0))
+    for y in (2.6, 3.2): p.pole([(-9, y, 3.6), (0, y, 3.6), (9, y, 3.6)], .2, 'rusty', 8, colour='#7c523c')
+    [p.board((x, -.6, 3.6), (x, 3.4, 3.6), .16, .16, (0, 0, 1), 'rust', seg=1) for x in (-8, -3, 2, 7)]
+
+def deadzone_works(p):
+    """The hall of the yard, half of its roof gone"""
+    shell(p, 24, 9, 12, 2, 8, 4, 'concrete', '#5d6064', seed=23, glass=2.1, ruin=.9); [girder(p, (x, 9.6, -11.6), (x, 9.6, -.4), .5, .3, 'rusty', ribs=4) for x in (-9, -5, 5, 9)]; [pipe(p, (-12, y, .75), (12, y, .75), q, c, 6) for y, q, c in ((4.75, .26, '#70483a'), (5.35, .18, '#5f5f58'))]; [p.board((x, 4.35, .0), (x, 4.35, 1.1), .1, .14, (0, 1, 0), 'rusty', seg=1) for x in np.arange(-11, 12, 2.75)]; p.pane((-2.3, .1, .09), (2.3, .1, .09), (2.3, 4.6, .09), (-2.3, 4.6, .09), 'black', colour='#090c0e'); [p.board((x, 9, -11), (x, 12, -6), .2, .2, (1, 0, 0), 'rusty', seg=1) or p.board((x, 12, -6), (x, 9, -1), .2, .2, (1, 0, 0), 'rusty', seg=1) for x in np.linspace(-10, 10, 3 if p.far else 7)]; sheets(p, (-11, 9.1, -11.5), (2, 9.1, -11.5), (2, 12.05, -6), (-11, 12.05, -6), 'rust', mix=.7)
+
+def deadzone_tents(p):
+    """The camp of the rescue teams: two long tents with light in them, sagging between their poles, ropes, cases, a mast with a flag"""
+    r = p.r
+    for x, t in ((-3.3, .05), (3.1, -.06)):
+        with p.at(x, 0, -.6, turn=t):
+            prof = [(-2.5, -.02), (-2.42, .5), (-2.3, 1.45), (-1.5, 1.86), (-.75, 2.28), (0, 2.75), (.75, 2.28), (1.5, 1.86), (2.3, 1.45), (2.42, .5), (2.5, -.02)][::2 if p.far else 1]; zs = np.linspace(-3, 2.4, 3 if p.far else 19); sag = lambda a, z: .17 * abs(math.sin((z + 3) / 5.4 * math.pi * 3)) ** .8 * math.sin(min(1, abs(a) / 2.3) * math.pi) + .05 * abs(math.sin((z + 3) / 5.4 * math.pi * 3))
+            q = np.array([[(a * (1 - .03 * math.sin(z * 5 + a)), b - (sag(a, z) if b > .6 else 0), z) for a, b in prof] for z in zs]); p.cloth(q, 'canvas', strip=1.6, look=p.look('canvas', '#77775f')); p.pane((-2.3, 0, -2.95), (-2.3, 1.5, -2.95), (2.3, 1.5, -2.95), (2.3, 0, -2.95), 'canvas', colour='#77775f')
+            for s in (-1, 1):
+                # Flaps tied back in folds, one sees inside
+                m = 2 if p.far else 9; u = np.linspace(0, 1, m); q = np.array([[(s * (2.35 - 1.25 * v ** 1.2 * (1 - .55 * (1 - w))), w * (1.5 + 1.0 * v), 2.38 + .07 * math.sin(v * 16) * (1 - .5 * w)) for v in u] for w in (1, .66, .33, 0)]); p.cloth(q, 'canvas', up=(0, 0, 1), strip=1.6, look=p.look('canvas', '#8a8063'))
+                for z in () if p.far else (-2.6, -.3, 2.2): p.pole([(s * 2.3, 1.46, z), (s * 3.25, -.05, z + .2)], .012, 'rope', 4); p.pole([(s * 3.28, .12, z + .2), (s * 3.2, -.2, z + .2)], .025, 'steel', 5)
+            p.pane((-2.2, .04, -2.8), (2.2, .04, -2.8), (2.2, 1.5, -2.8), (-2.2, 1.5, -2.8), 'canvas', light=.3, colour='#b87a38'); p.pane((-2.2, 1.5, -2.8), (2.2, 1.5, -2.8), (.1, 2.6, -2.8), (-.1, 2.6, -2.8), 'canvas', light=.22, colour='#a86e33'); p.quad((-2.2, .03, -2.8), (2.2, .03, -2.8), (2.2, .03, 2.2), (-2.2, .03, 2.2), 'canvas', light=.1, colour='#6e5233')
+            lantern(p, (0, 1.9, .6), 1.5, 1., .3); p.box((0, 2.12, 2.44), (.52, .15, .04), 'paint', chamfer=0); p.box((0, 2.12, 2.44), (.15, .52, .045), 'paint', chamfer=0); p.block((2.3, 1.2, 2.7), (0, 1, -.3)); p.pole([(0, 0, 2.3), (0, 2.75, 2.3)], .04, 'bark', 6)
+            if not p.far:
+                for s in (-1, 1): p.box((s * 1.45, .45, -1), (.75, .08, 1.9), 'canvas', colour='#56604a'); [p.pole([(s * 1.45 + a, .0, -1 + b), (s * 1.45 + a, .45, -1 + b)], .02, 'steel', 5) for a in (-.3, .3) for b in (-.8, .8)]; p.box((s * 1.45, .55, -1.7), (.5, .12, .3), 'white', colour='#a9a597')
+                crate(p, (0, 0, -2.2), (1., .5, .6), 0, 'green')
+    for i, (x, z) in enumerate(((-.1, 2.2), (.5, 2.6), (.1, 2.5))): crate(p, (x, .46 if i == 2 else 0, z), (.8, .44, .55), .2 * i, ('green', 'orange')[i % 2])
+    p.pole([(6.6, -.3, 1.5), (6.6, 5.2, 1.5)], .04, 'steel', 6); flag(p, (6.6, 5, 1.5), 1.3, .8, 'orange'); flood(p, (6.5, 4.0, 1.7), -.5, .9, 1.)
+
+def deadzone_stall(p):
+    """The bus station of Platform 17: a long roof on leaning piers, a hall behind broken panes where a light still burns"""
+    r = p.r; W, D = 9, 5; p.box((0, .0, 0), (W * 2 + 2, .7, D * 2 + 1), 'concrete', chamfer=.06); p.far or [p.box((x, .36, 5.2), (1.9, .05, .5), 'rust', colour='#a8842f', chamfer=0) for x in np.arange(-9, 10, 2.)]
+    for x in (-7.6, -2.6, 2.6, 7.6): p.board((x, .2, 1.4), (x, 4.1, 3.2), .9, .5, (1, 0, 0), 'concrete', seg=4, chamfer=.07); p.board((x, .2, 1.4), (x, .8, 1.68), 1.2, .8, (1, 0, 0), 'concrete', seg=1, chamfer=.08); p.block((.3, 2, .5), (x, 2, 2.3))
+    with p.at(0, 4.3, 0, pitch=-.05):
+        p.box((0, 0, 0), (W * 2 + 2.4, .45, D * 2 + 2.6), 'concrete', chamfer=.08); p.box((0, .26, 6.1), (W * 2 + 2.5, .3, .3), 'concrete', chamfer=.05); p.box((0, .28, -1), (W * 2, .1, 8), 'mossy')
+        for x in (-6.2, 0, 6.2): p.box((x, -.3, 1.6), (2.4, .1, .24), 'steel', chamfer=0); p.box((x, -.37, 1.6), (2.2, .05, .14), 'amber' if x else 'glass', light=1. if x else 0)
+        p.far or [girder(p, (x, -.38, -3.5), (x, -.38, 5.6), .3, .2, 'rusty', ribs=5) for x in (-5, -1.4, 1.4, 5)]
+        p.far or [p.pole([(x, -.2, 6.2), (x + .05, -.5 - h, 6.25)], .02, 'mossy', 4) for x, h in zip(np.arange(-9, 9.5, .9), r.uniform(.0, .5, 21))]
+    # The hall: back wall with a counter and the map of the lines, tiles on the floor
+    back = -3.55; p.box((0, 2.2, back - .16), (W * 2, 4.2, .25), 'plaster', colour='#7a6f5c'); warm = lambda x: max(.05, .36 * math.exp(-((x + 4.2) / 4.2) ** 2) + .24 * math.exp(-((x - 5.6) / 3) ** 2))
+    for i in range(9): x = -8 + i * 2; w = warm(x); [p.pane((x - 1, a, back), (x + 1, a, back), (x + 1, b, back), (x - 1, b, back), 'plaster', light=w * k, colour=c) for a, b, k, c in ((.35, 1.5, .8, '#8b6c45'), (1.5, 2.6, 1.15, '#bb8f54'), (2.6, 4.0, .9, '#a87f4c'))]; p.quad((x - 1, .362, back), (x + 1, .362, back), (x + 1, .362, -.6), (x - 1, .362, -.6), 'mason', light=w * .5, colour='#6e5638')
+    for s in (-1, 1): p.box((s * (W + .1), 2.2, -2.1), (.2, 4.2, 3.2), 'plaster', colour='#7a6f5c')
+    p.box((-4.2, .9, -3.), (3.2, 1.1, .6), 'board', colour='#5c4630'); p.box((-4.2, 2.1, -3.35), (2.6, 1.1, .08), 'black'); p.pane((-5.3, 1.65, -3.28), (-3.1, 1.65, -3.28), (-3.1, 2.55, -3.28), (-5.3, 2.55, -3.28), 'paper', light=.6, colour='#d6a860'); p.box((4.6, 2.2, -3.5), (2.2, 1.4, .06), 'paper', colour='#a3977a')
+    # Frames, in some a pane, in others what is left of it
+    for i in range(9):
+        x = -8 + i * 2; [p.box((x + 1, 2, -.56), (.11, 3.5, .14), 'steel', colour='#4b4f4e', chamfer=0), p.box((x, 3.72, -.56), (2, .1, .12), 'steel', colour='#4b4f4e', chamfer=0), p.box((x, .46, -.56), (2, .2, .14), 'steel', colour='#4b4f4e', chamfer=0), p.box((x, 2.55, -.56), (2, .06, .09), 'steel', colour='#4b4f4e', chamfer=0)]
+        if p.far or i == 4: continue
+        for y0, y1 in ((.56, 2.52), (2.58, 3.68)):
+            if r.random() < .3: p.pane((x - .95, y0, -.56), (x + .95, y0, -.56), (x + .95, y1, -.56), (x - .95, y1, -.56), 'glass', colour='#33413f'); continue
+            for _ in range(5):
+                e = r.integers(4); a = r.uniform(-.9, .6); k = r.uniform(.2, .8) * (y1 - y0); z = -.56; tri = {0: ((x + a, y0, z), (x + a + .4, y0, z), (x + a + .1, y0 + k, z)), 1: ((x + a, y1, z), (x + a + .2, y1 - k, z), (x + a + .4, y1, z)), 2: ((x - .95, y0, z), (x - .5, y0 + .1, z), (x - .95, y0 + k, z)), 3: ((x + .95, y0, z), (x + .95, y0 + k, z), (x + .6, y0 + .1, z))}[int(e)]; p.pane(tri[0], tri[1], tri[2], tri[2], 'glass', colour='#4b5d5c')
+    for x in (-5, 0, 5):
+        [p.board((x - 1.1, .85, .32 + k * .17), (x + 1.1, .85, .32 + k * .17), .13, .05, (0, 1, 0), 'board', seg=1) for k in range(1 if p.far else 3)]; p.far or [p.board((x - 1.1, 1.1 + k * .17, .2 - k * .03), (x + 1.1, 1.1 + k * .17, .2 - k * .03), .13, .04, (0, 0, 1), 'board', seg=1) for k in range(2)]; [p.box((x + s * .8, .6, .5), (.1, .5, .4), 'concrete') for s in (-1, 1)]
+    p.far or [p.stone((r.uniform(-8, 8), .36, r.uniform(-.3, 4.5)), (a := r.uniform(.05, .2), a * .4, a * .8), 'concrete', detail=0, cut=3) for _ in range(16)]; p.far or crate(p, (6.9, .35, .9), (.9, .5, .6), .2, 'board'); p.far or barrel(p, (-8.4, .35, .6))
+    p.box((0, 5.25, 5.6), (7.4, 1.05, .16), 'black'); p.far or (p.text('PLATFORM 17', .62, (0, 5.25, 5.7), 'amber', colour='#ffb04a'), [p.pole([(x, 4.5, 5.4), (x, 5.7, 5.4)], .05, 'rusty', 5) for x in (-3, 3)]); p.block((W, 2.2, 1.6), (0, 2.2, -2.2)); p.block((W + 1, .35, D + .5), (0, 0, 0))
+
+def deadzone_garage(p):
+    """A public garage of two doors, one bent open"""
+    shell(p, 15, 5, 9, 1, 4, 2, 'concrete', '#6e6a62', seed=41, ruin=.4)
+    for x in (-4, 4): p.pane((x - 1.9, .1, .1), (x + 1.9, .1, .1), (x + 1.9, 3.6, .1), (x - 1.9, 3.6, .1), 'black', colour='#090c0e')
+    sheets(p, (2.1, .2, .5), (5.9, .2, .14), (5.9, 3.6, .14), (2.1, 3.6, .14), 'rust', mix=.5); p.box((0, 5.7, -.3), (8, .9, .12), 'steel', colour='#73562a'); p.far or (p.text('GARAGE', .6, (0, 5.7, -.22), 'white', colour='#cfc7b2'), tyres(p, (-6.6, 0, 1.1), 4, .36), barrel(p, (-.9, 0, .8)), barrel(p, (-.2, 0, 1.)))
+
+def deadzone_pylon(p):
+    """A mast of the lines from the station"""
+    H = 24
+    for x in (-1, 1):
+        for z in (-1, 1): p.pole([(x * 2.3, -1, z * 2.3), (x * .6, 15, z * .6), (x * .3, H, z * .3)], .09, 'steel', 4)
+    for i in range(3 if p.far else 7):
+        y = i * (5. if p.far else 2.2); a, b = (2.2 - .107 * y, 2.2 - .107 * (y + 2.2))
+        for t in range(4):
+            with p.at(turn=t * math.pi / 2): p.pole([(-a, y, a), (b, y + 2.2, b)], .04, 'steel', 3); p.pole([(a, y, a), (-b, y + 2.2, b)], .04, 'steel', 3)
+    for y, w in ((15.5, 5), (18.5, 6.2), (21.5, 4.4)): [p.pole([(-w, y, z), (0, y + .9, z), (w, y, z)], .06, 'steel', 4) for z in (-.3, .3)]; [p.pole([(s * w, y, 0), (s * w, y - 1.1, 0)], .07, 'glass', 5) for s in (-1, 1)]
+    p.block((1.9, 3, 1.9), (0, 2, 0))
+
+def deadzone_pier(p):
+    """A pier of the road above, and its beam that reaches over this one"""
+    H = 8.4; column(p, 0, 0, H - .1, 1.5); p.board((-5.9, H + .5, 0), (5.9, H + .5, 0), 1.5, 1.1, (0, 1, 0), 'concrete', chamfer=.09, seg=4); [girder(p, (-5.9, H + 1.6, z), (5.9, H + 1.6, z), 1.1, .4, 'rusty', '#5d4436', 8) for z in (-.5, .5)]; hanging(p, (0, H, 1.35), .5, 1.); pipe(p, (1.02, 1, .5), (1.02, H, .5), .12, joints=4); pipe(p, (1.02, 1, .1), (1.02, H, .1), .08, '#5f5f58', 3); p.block((.85, H / 2 + 1, .85), (0, H / 2 - 1, 0)); p.block((1.3, .9, 1.3), (0, 0, 0))
+    p.far or [rope(p, (x, H - .05, .8), (x + 2.2, H - .05, .8), .6, .02, 7, 'rubber') for x in (-5, -2.4, 2.6)]
+
+def hanging(p, c, long=1.1, lit=1.):
+    """A lamp of enamel under a roof"""
+    x, y, z = c; p.pole([(x, y, z), (x, y - long, z)], .018, 'rusty', 5); p.lathe((x, y - long - .28, z), [(.3, 0), (.29, .07), (.2, .1), (.12, .3), (0, .4), (-.02, .4), (.08, .27), (.14, .1)], 'steel', 10 if p.far else 20, colour='#3d4a44'); p.lathe((x, y - long - .25, z), [(-.08, 0), (-.05, .09), (.04, .11), (.08, .05)], 'amber' if lit else 'glass', 6 if p.far else 12, light=lit)
+
+def pipe(p, a, b, r=.28, colour='#6e4a38', joints=3):
+    """With the flanges where its pieces meet, and straps"""
+    a, b = np.array(a, float), np.array(b, float); p.pole([a, (a + b) / 2, b], r, 'rusty', 7 if p.far else 14, colour=colour); w = unit(b - a)
+    for i in range(0 if p.far else joints): c = a + (b - a) * (i + .5) / joints; p.lathe(c - w * .05, [(0, r), (0, r + .07), (.045, r + .07), (.045, r), (.055, r), (.055, r + .07), (.1, r + .07), (.1, r)], 'rusty', 14, axis=w, colour='#54392d'); e = unit(np.cross(w, V(0, 1, .01))); f = np.cross(w, e); [p.pole([c - w * .08 + (e * math.cos(q) + f * math.sin(q)) * (r + .045), c + w * .08 + (e * math.cos(q) + f * math.sin(q)) * (r + .045)], .012, 'steel', 4) for q in np.arange(8) * math.pi / 4]
+
+def girder(p, a, b, h=.7, w=.3, stuff='rust', colour=None, ribs=6):
+    """A beam of riveted plates: web, flanges, stiffeners"""
+    a, b = np.array(a, float), np.array(b, float); ax = unit(b - a); side = unit(np.cross(ax, V(0, 1, 0))); look = p.look(stuff, colour); p.board(a, b, h, .035, side, stuff, look=look, seg=1); [p.board(a + V(0, s * h / 2, 0), b + V(0, s * h / 2, 0), w, .05, (0, 1, 0), stuff, look=look, seg=1) for s in (-1, 1)]
+    for i in range(0 if p.far else ribs): c = a + (b - a) * (i + .5) / ribs; [p.board(c + side * s * w * .25 - V(0, h / 2, 0), c + side * s * w * .25 + V(0, h / 2, 0), w * .42, .025, ax, stuff, look=look, seg=1, ends=False) for s in (-1, 1)]
+
+def column(p, x, z, top, w=1.35, band=True):
+    """A pillar of concrete on a broad foot: worn corners, spalls with the iron showing, a yellow band"""
+    p.board((x, -3, z), (x, .95, z), w * 1.75, w * 1.75, (0, 0, 1), 'concrete', taper=.86, chamfer=.14, seg=1, colour='#77766e'); p.board((x, .9, z), (x, 1.2, z), w * 1.5, w * 1.5, (0, 0, 1), 'concrete', taper=.76, chamfer=.1, seg=1, colour='#77766e'); p.board((x, 1.1, z), (x, top, z), w, w, (0, 0, 1), 'concrete', chamfer=.12, seg=3, colour='#8a877c'); p.board((x, top - .95, z), (x, top, z), w * 1.02, w * 1.02, (0, 0, 1), 'concrete', taper=1.5, chamfer=.1, seg=1, colour='#7d7b72')
+    if p.far: return
+    r = p.r; [p.board((x, y, z), (x, y + .05, z), w + .05, w + .05, (0, 0, 1), 'rusty', seg=1, chamfer=.12) for y in (2.9, 4.7)]
+    for _ in range(3):
+        s, t, y = r.choice([-1, 1]), r.choice([-1, 1]), r.uniform(1.6, top - 1.6); k = r.uniform(.4, .9); c = V(x + s * (w / 2 - .05), y, z + t * (w / 2 - .05)); p.stone(c - V(s * .04, 0, t * .04), (.17, k / 2, .17), 'rock', detail=1, cut=6, look=p.look('rock', '#5b564d')); [p.pole([c + V(s * .1, -k / 2, t * o), c + V(s * .13, 0, t * o), c + V(s * .1, k / 2, t * o)], .013, 'rusty', 4, caps=False) for o in (.0, .1)]
+    band and [p.pane((x - w * .8, .42, z + s * w * .845) if s > 0 else (x + w * .8, .42, z - w * .845), (x + w * .8, .42, z + s * w * .845) if s > 0 else (x - w * .8, .42, z - w * .845), (x + w * .8, .68, z + s * w * .822) if s > 0 else (x - w * .8, .68, z - w * .822), (x - w * .8, .68, z + s * w * .822) if s > 0 else (x + w * .8, .68, z - w * .822), 'rust', colour='#b0862a') for s in (-1, 1)]
+
+def covered(p, lit, kind=0):
+    """Twelve metres of a hall over the road: pillars at both sides, girders, a roof of concrete with holes, pipes and a gangway under it"""
+    X, H, L = 7.3, 7.6, 12.; r = np.random.default_rng(40 + kind)
+    for s in (-1, 1): column(p, s * X, 0, H); p.block((1.15, 2.6, 1.15), (s * X, -.6, 0)); p.block((.7, 3.5, .7), (s * X, 5, 0))
+    p.board((-X - 1.6, H + .5, 0), (X + 1.6, H + .5, 0), 1.0, 1.15, (0, 0, 1), 'concrete', chamfer=.09, seg=4, colour='#7f7d74')
+    for x in (-X - .6, -2.6, 2.6, X + .6): girder(p, (x, H + 1.35, -L / 2), (x, H + 1.35, L / 2), .75, .36, 'rusty', '#5d4436')
+    # Plates of the roof, some have fallen
+    for i in range(6):
+        x = -7.5 + i * 3.; gone = r.random()
+        for k in range(2):
+            z = -3 + k * 6
+            if gone < .22 and k == kind % 2:
+                p.far or [p.pole([(x + q, H + 1.85, z - 3 + .1), (x + q + .1, H + 1.7, z - 2.2), (x + q + r.uniform(-.2, .2), H + 1.2, z - 1.9 + r.uniform(0, .5))], .014, 'rusty', 4, caps=False) for q in (-1, -.5, 0, .5, 1)]; continue
+            p.box((x, H + 1.86, z), (2.94, .24, 5.94), 'concrete', colour='#6b6b68', chamfer=0 if p.far else .03)
+    # Left: pipes on brackets. Right: a gangway with rails
+    for y, q, a in ((H - 1.0, .34, '#70483a'), (H - 1.85, .24, '#5f5f58'), (H - .2, .2, '#7d5a30')): pipe(p, (-X + 1.35, y, -L / 2), (-X + 1.35, y, L / 2), q, a)
+    for z in (-3.5, 0, 3.5): p.board((-X + .5, H - 2.25, z), (-X + 1.9, H - 2.25, z), .14, .14, (0, 1, 0), 'rusty', seg=1); p.board((-X + 1.85, H - 2.25, z), (-X + 1.85, H + .9, z), .1, .1, (1, 0, 0), 'rusty', seg=1)
+    x = X - 1.7; y = H - 2.6; p.box((x, y, 0), (1.1, .07, L), 'rust', colour='#4e443c', chamfer=0)
+    for s in (-.52, .52): girder(p, (x + s, y - .12, -L / 2), (x + s, y - .12, L / 2), .24, .1, 'rusty', ribs=0); [p.pole([(x + s, y + q, -L / 2), (x + s, y + q + (.0 if kind else -.05), 0), (x + s, y + q, L / 2)], .025, 'rusty', 5) for q in (.55, 1.05)]; [p.pole([(x + s, y, z), (x + s, y + 1.05, z)], .025, 'rusty', 4) for z in np.arange(-5, 6, 2 if not p.far else 5)]
+    for z in (-4, 0, 4): p.pole([(x + .5, y, z), (x + .5, H + 1, z)], .035, 'rusty', 4)
+    hanging(p, (-3.4, H + .95, 3.2), 1.5, lit); p.far or hanging(p, (3.2, H + .95, -2.8), 1.2, 0)
+    if not p.far:
+        for k in range(5): a, z = r.uniform(-X + 1, X - 1), r.uniform(-5, 5); rope(p, (a, H + 1.1, z), (a + r.uniform(.8, 3), H + 1.1, z + r.uniform(-2, 2)), r.uniform(.3, 1.2), .016, 6, 'rubber')
+        for k in range(8): s = r.choice([-1, 1]); a = r.uniform(.15, .55); p.stone((s * r.uniform(X - 1, X + 1.2), .05, r.uniform(-5.5, 5.5)), (a, a * .45, a * .8), 'concrete', detail=1, cut=5)
+def deadzone_covered(p): covered(p, 1., 0)
+def deadzone_covereddark(p): covered(p, 0, 1)
+
+def deadzone_parapet(p):
+    """Six metres of the edge of a road that hangs over the ravine: plates with the iron hanging out, a wall with a gap, pillars that go down"""
+    r = p.r; L = 6.; n = 2 if p.far else 8; p.box((0, -.28, -.7), (L, .5, 1.6), 'concrete', colour='#6a6964', chamfer=.05)
+    for x0, x1, h in ((-3, -1.1, .95), (-1.05, -.2, .5), (1.2, 3, .95)):
+        p.box(((x0 + x1) / 2, h / 2 - .05, -1.0), (x1 - x0, h, .34), 'concrete', chamfer=.06); h > .9 and p.box(((x0 + x1) / 2, h, -1.0), (x1 - x0 + .04, .16, .46), 'concrete', colour='#85837a', chamfer=.04)
+    for x in (-2.2, 2.2): p.box((x, -5, -1.0), (.85, 9.2, .85), 'concrete', colour='#67665f', chamfer=.08); p.board((x, -2.4, -1.0), (x, -.5, -1.3), .8, .8, (0, 0, 1), 'concrete', taper=1.3, seg=1, chamfer=.06)
+    p.box((0, -2.1, -1.1), (L, .6, .5), 'concrete', colour='#5f5e58', chamfer=.05)
+    if not p.far:
+        for _ in range(16): x = r.uniform(-1, 1.3); y = r.choice([.1, .35, -.2]); z = -1.2 + r.uniform(-.1, .1); a = V(x, y, z); b = a + V(r.uniform(-.5, .5), r.uniform(-.1, .5), r.uniform(-.7, -.1)); p.pole([a, (a + b) / 2 + V(0, .12, 0), b, b + V(r.uniform(-.3, .3), r.uniform(-.7, .1), r.uniform(-.4, .1))], .014, 'rusty', 4, caps=False)
+        for _ in range(7): a = r.uniform(.12, .5); p.stone((r.uniform(-1.4, 1.5), .02, r.uniform(-.9, .2)), (a, a * .4, a * .7), 'concrete', detail=1, cut=5)
+        p.box((-2, .55, -.81), (.13, .2, .03), 'amber', light=.35, colour='#c98a30')
+    p.block((.98, .5, .2), (-2.05, .45, -1)); p.block((.9, .5, .2), (2.1, .45, -1))
+
+def deadzone_retaining(p):
+    """Six metres of the wall that holds the slope back: plates between ribs, drains with their long stains, a strap of iron"""
+    r = p.r
+    with p.at(pitch=-.13):
+        for i in range(3): x = -2 + i * 2; p.box((x, .9 + .1 * (i % 2), -.4), (1.94, 4.6 + .25 * (i % 2), .5), 'concrete', colour=('#6c6b65', '#74726b', '#66655f')[i], chamfer=.06)
+        for x in (-3, -1, 1, 3): p.board((x, -1.4, -.12), (x, 3.5, -.2), .42, .55, (0, 0, 1), 'concrete', taper=.72, chamfer=.07, seg=2, colour='#7b786f')
+        p.box((0, 3.45, -.35), (6.05, .3, .85), 'concrete', colour='#7f7c73', chamfer=.06); p.box((0, 1.75, .14), (6, .16, .05), 'rusty', chamfer=0)
+        for x in (-2, 0, 2): p.far or (p.lathe((x, .55, -.16), [(0, .11), (.16, .11), (.16, .07), (0, .07)], 'rusty', 10, axis=(0, 0, 1)), bolts(p, [(x + q, 1.75, .18) for q in (-.25, .25)], .05))
+    p.far or [p.stone((r.uniform(-3, 3), .0, r.uniform(.15, .8)), (a := r.uniform(.12, .45), a * .5, a * .8), 'rock', detail=1, cut=4) for _ in range(7)]
+    p.block((3, 2.4, .5), (0, 1.2, -.45))
+
+def deadzone_crag(p, seed=5, size=1.):
+    """Blocks that broke from the wall of rock, as they came to lie at its foot"""
+    r = np.random.default_rng(seed)
+    for i, (x, y, z, a) in enumerate(((0, .9, -1.6, 2.1), (-2.4, .5, -.7, 1.3), (2.2, .6, -1.1, 1.5), (.8, 2.5, -2.6, 1.7), (-1.4, 2.3, -2.9, 1.5), (-.4, .15, .5, .7), (1.7, .1, .6, .5), (-3.4, .1, .1, .5), (3.3, .1, -.1, .6))[:5 if p.far else 9]):
+        with p.at(x * size, y * size, z * size, turn=r.uniform(0, 6), pitch=r.uniform(-.5, .5), roll=r.uniform(-.5, .5)): p.stone((0, 0, 0), (a * size * .88, a * .58 * size, a * .72 * size), 'rock', seed=seed * 7 + i, detail=1 if p.far else 2, cut=8, square=8, look=p.look('rock', ('#5b5f60', '#666866', '#52575a')[i % 3]))
+    p.far or [p.stone((r.uniform(-4, 4) * size, .0, r.uniform(-.2, 1.3)), (a := r.uniform(.06, .25), a * .6, a * .8), 'rock', detail=0, cut=3, square=6) for _ in range(12)]
+    p.block((1.9 * size, 1.3 * size, 1.2 * size), (0, .9 * size, -1.5 * size)); p.block((1. * size, .7 * size, .8 * size), (-2.4 * size, .4 * size, -.7 * size)); p.block((1.1 * size, .8 * size, .9 * size), (2.2 * size, .5 * size, -1.1 * size))
+def deadzone_crag2(p): deadzone_crag(p, 12, .74)
+
 def melt(a, b, k):
     h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h)
 
@@ -1966,16 +2729,22 @@ MAPS = {
         lantern=(japan_lantern, 2500, dict(cover=(.7, .75), dirty=.4)), lanternpost=(japan_lanternpost, 2500, dict(cover=(.4, .3), dirty=.4)), portal=(japan_portal, 11000, dict(cover=(.7, .7), dirty=.25)), portal2=(japan_portal2, 4500, dict(cover=(.6, .5), dirty=.25)), keeperhut=(japan_keeperhut, 2500, dict(cover=(.6, .5), dirty=.45)), portaloffice=(japan_portaloffice, 2500, dict(cover=(.5, .2), dirty=.45)), forestryhut=(japan_forestryhut, 2500, dict(cover=(.6, .45), dirty=.45)),
         wall_a=(japan_wall_a, 3600, dict(floor=0., cover=(0.5, 0.6), dirty=0.3)), wall_b=(japan_wall_b, 3600, dict(floor=0., cover=(0.5, 0.6), dirty=0.3)), wall_c=(japan_wall_c, 3600, dict(floor=0., cover=(0.5, 0.6), dirty=0.3)), rail_a=(japan_rail_a, 2500, dict(floor=0., cover=(0.6, 0.6), dirty=0.35)), rail_b=(japan_rail_b, 2500, dict(floor=0., cover=(0.6, 0.6), dirty=0.35)), torii=(japan_torii, 2500, dict(cover=(.2, .2), dirty=.3)), shrine=(japan_shrine, 3000, dict(floor=0., cover=(.5, .1), dirty=.3)), toro=(japan_toro, 2500, dict(floor=0., cover=(0.7, 0.6), dirty=0.3)), toro_small=(japan_toro_small, 2000, dict(floor=0., cover=(0.7, 0.6), dirty=0.35)),
         station=(japan_station, 9000, dict(floor=None, cover=(.35, .08), dirty=.25)), relaymast=(japan_relaymast, 2500, dict(cover=(.4, 0), dirty=.2)), mirror=(japan_mirror, 2500, dict(cover=(.3, 0), dirty=.3)), railcart=(japan_railcart, 2500, dict(cover=(.4, .2), dirty=.35)), pole=(japan_pole, 2500, dict(cover=(.4, 0), dirty=.4)))),
+    'deadzone': dict(cover='#3d4434', earth='#332a22', parts=dict(start=(deadzone_start, 7000, dict(floor=None, cover=(.3, .15))), checkpoint=(deadzone_checkpoint, 4000, dict(floor=None, cover=(.3, .1))), camp=(deadzone_camp, 2000, dict(cover=(.15, .1), dirty=.3)),
+        headwall=(deadzone_headwall, 3500, dict(cover=(.5, .55), dirty=.5, damp=.4)), lamp=(deadzone_lamp, 2600, dict(cover=(.3, 0), dirty=.2)), barrier=(deadzone_barrier, 1600, dict(cover=(.4, .35), dirty=.5)), shelter=(deadzone_shelter, 5000, dict(cover=(.5, .5), dirty=.5)),
+        reflector=(deadzone_reflector, 300, dict(cover=(.3, .1), dirty=.3)), deadlamp=(deadzone_deadlamp, 1200, dict(cover=(.3, .1), dirty=.3)), cone=(deadzone_cone, 400, dict(dirty=.5)),
+        rail_a=(deadzone_rail_a, 500, dict(floor=0., cover=(.35, .25), dirty=.45)), rail_b=(deadzone_rail_b, 500, dict(floor=0., cover=(.35, .25), dirty=.45)), streetlamp=(deadzone_streetlamp, 700, dict(floor=0., cover=(.35, .25), dirty=.45)), streetdash=(deadzone_streetdash, 60, dict(floor=None, dirty=0)), streetdead=(deadzone_streetdead, 600, dict(floor=0., cover=(.35, .25), dirty=.45)), slab_a=(deadzone_slab_a, 500, dict(floor=0., cover=(.35, .25), dirty=.45)), slab_b=(deadzone_slab_b, 500, dict(floor=0., cover=(.35, .25), dirty=.45)), slab_c=(deadzone_slab_c, 500, dict(floor=0., cover=(.35, .25), dirty=.45)), sign=(deadzone_sign, 200, dict(floor=0., cover=(.35, .25), dirty=.45)), eye=(deadzone_eye, 700, dict(floor=0., cover=(.35, .25), dirty=.45)), covered=(deadzone_covered, 9000, dict(floor=0., cover=(.3, .25), dirty=.4)), covereddark=(deadzone_covereddark, 9000, dict(floor=0., cover=(.3, .25), dirty=.4)), parapet=(deadzone_parapet, 4200, dict(floor=0., cover=(.45, .4), dirty=.4)), retaining=(deadzone_retaining, 4200, dict(floor=0., cover=(.6, .7), dirty=.35)), crag=(deadzone_crag, 3600, dict(floor=0., cover=(.3, .5), dirty=.25)), crag2=(deadzone_crag2, 3600, dict(floor=0., cover=(.3, .5), dirty=.25)), booth=(deadzone_booth, 2500, dict(floor=0., cover=(.35, .25), dirty=.45)), bus=(deadzone_bus, 3500, dict(floor=0., cover=(.35, .25), dirty=.45)), buggy=(deadzone_buggy, 3000, dict(floor=0., cover=(.35, .25), dirty=.45)), van=(deadzone_van, 3000, dict(floor=0., cover=(.35, .25), dirty=.45)), wreck=(deadzone_wreck, 3200, dict(floor=0., cover=(.35, .25), dirty=.45)), trestle=(deadzone_trestle, 5200, dict(floor=None, cover=(.35, .25), dirty=.45)), rails=(deadzone_rails, 960, dict(floor=0., cover=(.35, .25), dirty=.45)), signalbox=(deadzone_signalbox, 2500, dict(floor=0., cover=(.35, .25), dirty=.45)), trolley=(deadzone_trolley, 3600, dict(floor=0., cover=(.35, .25), dirty=.45)), flats=(deadzone_flats, 12600, dict(floor=0., cover=(.35, .25), dirty=.45)), laundry=(deadzone_laundry, 4000, dict(floor=0., cover=(.35, .25), dirty=.45)), hospital=(deadzone_hospital, 13800, dict(floor=0., cover=(.35, .25), dirty=.45)), ambulance=(deadzone_ambulance, 3000, dict(floor=0., cover=(.35, .25), dirty=.45)), school=(deadzone_school, 9000, dict(floor=0., cover=(.35, .25), dirty=.45)), playground=(deadzone_playground, 3000, dict(floor=0., cover=(.35, .25), dirty=.45)), ferris=(deadzone_ferris, 9000, dict(floor=0., cover=(.35, .25), dirty=.45)), fair=(deadzone_fair, 4000, dict(floor=0., cover=(.35, .25), dirty=.45)), digger=(deadzone_digger, 2500, dict(floor=0., cover=(.35, .25), dirty=.45)), crane=(deadzone_crane, 4000, dict(floor=0., cover=(.35, .25), dirty=.45)), tank=(deadzone_tank, 2500, dict(floor=0., cover=(.35, .25), dirty=.45)), works=(deadzone_works, 10400, dict(floor=0., cover=(.35, .25), dirty=.45)), tents=(deadzone_tents, 6500, dict(floor=0., cover=(.35, .25), dirty=.45)), stall=(deadzone_stall, 7500, dict(floor=0., cover=(.35, .25), dirty=.45)), garage=(deadzone_garage, 3900, dict(floor=0., cover=(.35, .25), dirty=.45)), pylon=(deadzone_pylon, 2500, dict(floor=None, cover=(.35, .25), dirty=.45)), pier=(deadzone_pier, 3600, dict(floor=None, cover=(.35, .25), dirty=.45)), busstop=(deadzone_busstop, 2100, dict(floor=0., cover=(.3, .2), dirty=.45)), signal=(deadzone_signal, 1700, dict(floor=0., cover=(.3, .2), dirty=.45)), pump=(deadzone_pump, 800, dict(floor=0., cover=(.3, .2), dirty=.45)), outlet=(deadzone_outlet, 1000, dict(floor=None, cover=(.3, .2), dirty=.45)), pipes=(deadzone_pipes, 3600, dict(floor=None, cover=(.3, .2), dirty=.45)), railbreak=(deadzone_railbreak, 1000, dict(floor=None, cover=(.3, .2), dirty=.45)), drainwall=(deadzone_drainwall, 1100, dict(floor=None, cover=(.3, .2), dirty=.45)), shoulder=(deadzone_shoulder, 1700, dict(floor=None, cover=(.3, .2), dirty=.45)), rockfall=(deadzone_rockfall, 2600, dict(floor=0., cover=(.3, .5), dirty=.5)), shoulder2=(deadzone_shoulder2, 1400, dict(floor=None, cover=(.3, .2), dirty=.45)), luggage=(deadzone_luggage, 760, dict(floor=0., cover=(.3, .2), dirty=.45)), depot=(deadzone_depot, 11500, dict(floor=0., cover=(.3, .2), dirty=.45))))
 }
 
 def build(name, only=None, rays=48):
     m = MAPS[name]; out = []
     # What stands along the road many times is laid out by the game itself, and has its light version under another name
-    light_ = lambda part: part + ('_far' if part.startswith(('wall_', 'rail_', 'toro')) else '-far')
+    light_ = lambda part: part + ('_far' if part.startswith(('wall_', 'rail_', 'toro', 'street', 'slab')) else '-far')
     for i, (part, (make, most, how)) in enumerate(m['parts'].items()):
         if only and part not in only: continue
         for far in (False, True):
-            p = Part(light_(part) if far else part, far, 11 + i * 7, earth=m['earth'], **how); make(p); d = finish(p, rays if not far else 24); d['solid'] = d['solid'] if not far else []; n = len(d['T']); print(f"{name:8}{d['name']:18}{n:7} triangles{len(d['P']):7} points", 'TOO MANY' if n > (most if not far else most * (.2 if most > 1500 else .35)) else '', flush=True); out.append(d)
+            p = Part(light_(part) if far else part, far, 11 + i * 7, earth=m['earth'], **how); p.own = name == 'deadzone'; make(p); d = finish(p, rays if not far else 24); d['solid'] = d['solid'] if not far else []; n = len(d['T'])
+            if name == 'deadzone' and far: even(out[-1], d)
+            print(f"{name:8}{d['name']:18}{n:7} triangles{len(d['P']):7} points", 'TOO MANY' if n > (most if not far else most * (.2 if most > 1500 else .35)) else '', flush=True); out.append(d)
     if name == 'redrock' and (not only or 'relief' in only): out += relief(rays)
     return out
 
@@ -1998,7 +2767,7 @@ def main():
     for name in names:
         models = build(name, rays=12 if '--draft' in args else 64); work = tempfile.mkdtemp(); file(f'{work}/plain.glb', models)
         subprocess.run(['gltf-transform', 'weld', f'{work}/plain.glb', f'{work}/weld.glb'], check=True, stdout=subprocess.DEVNULL)
-        subprocess.run(['gltf-transform', 'draco', f'{work}/weld.glb', f'{OUT}/{name}.glb', '--encode-speed', '0', '--decode-speed', '5', '--quantize-position', '14', '--quantize-normal', '8', '--quantize-texcoord', '11', '--quantize-color', '8'], check=True, stdout=subprocess.DEVNULL); print(name, os.path.getsize(f'{OUT}/{name}.glb'), 'bytes')
+        subprocess.run(['gltf-transform', 'draco', f'{work}/weld.glb', f'{OUT}/{name}.glb', '--encode-speed', '0', '--decode-speed', '5', '--quantize-position', '14', '--quantize-normal', '8', '--quantize-texcoord', '14' if name == 'deadzone' else '11', '--quantize-color', '8'], check=True, stdout=subprocess.DEVNULL); print(name, os.path.getsize(f'{OUT}/{name}.glb'), 'bytes')
         if at('--blend') or at('--show'):
             bpy.ops.wm.read_factory_settings(use_empty=True); x = 0
             for m in models: o = into_blender(m, MAPS[name]['cover']); wide = np.ptp(m['P'][:, 0]); o.location.x = x + wide / 2; x += wide + 2

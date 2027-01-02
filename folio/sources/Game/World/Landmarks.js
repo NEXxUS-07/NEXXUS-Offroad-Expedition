@@ -1,3 +1,4 @@
+import { getDeadMaterial } from '../Worlds/deadzoneSurfaces.js'
 import { getKit, isKit, KIT, KIT_SIZES } from '../../data/kit.js'
 import * as THREE from 'three/webgpu'
 import { attribute, color, cross, dFdx, dFdy, Fn, mix, normalWorldGeometry, positionWorld, smoothstep, texture, uniform, uv, varying, vec3, vec4 } from 'three/tsl'
@@ -7,7 +8,7 @@ import { Warmup } from '../Warmup.js'
 import { sandstone } from '../Worlds/redrocks.js'
 import { loadPictures, pictures, sendPicture } from './Wild.js'
 import { soaked } from './Wet.js'
-import { JAPAN } from '../../data/lands.js'
+import { DEADZONE, JAPAN } from '../../data/lands.js'
 import { Squares } from '../../data/squares.js'
 
 const STEP = 3                                  // Metres between two points of a trail
@@ -15,15 +16,15 @@ const NEAR = 70, CLIFF = 130, BACK = 5          // Where the light version takes
 const CLOSE = { house: 40, house2: 40, workshop: 45 }        // The houses of a street stand so close that only some can be the full ones
 const STAY = 6                                  // Seconds after which a map that was left is thrown away
 const PEAK = { x: 213, z: - 128, radius: 135 }
-const ORIGIN = { x: 120, y: - 3.3, z: 0 }, getOrigin = (name) => name === 'japan' ? JAPAN : ORIGIN       // The lands lie around the island turned by half a circle, see Worlds/Land.js
+const ORIGIN = { x: 120, y: - 3.3, z: 0 }, getOrigin = (name) => name === 'japan' ? JAPAN : name === 'deadzone' ? DEADZONE : ORIGIN       // The lands lie around the island turned by half a circle, see Worlds/Land.js
 
 // Simple shapes of the data that the models take the place of
-const REPLACED = { peak: [ 'trailGate', 'cabin', 'tent' ], amazon: [ 'trailGate', 'hut', 'canoe' ], safari: [ 'trailGate', 'tent', 'tower', 'mound' ], redrock: [ 'trailGate', 'tent' ], japan: [ 'trailGate' ] }
+const REPLACED = { peak: [ 'trailGate', 'cabin', 'tent' ], amazon: [ 'trailGate', 'hut', 'canoe' ], safari: [ 'trailGate', 'tent', 'tower', 'mound' ], redrock: [ 'trailGate', 'tent' ], japan: [ 'trailGate' ], deadzone: [ 'trailGate' ] }
 // Not in front of a large building, one should see it
-const TREES = [ 'fir', 'sapling', 'pine', 'gum', 'birch', 'kapok', 'jungle', 'acai', 'banana', 'bamboo', 'acacia', 'juniper', 'pinyon', 'cedar', 'cedar2', 'maple', 'maple2', 'grove', 'grove2', 'broadleaf', 'lowpine' ]
-const LARGE = { hero: 6, mill: 6, temple: 34, station: 6 }      // How many metres in front of it
+const TREES = [ 'fir', 'sapling', 'pine', 'gum', 'birch', 'kapok', 'jungle', 'acai', 'banana', 'bamboo', 'acacia', 'juniper', 'pinyon', 'cedar', 'cedar2', 'maple', 'maple2', 'grove', 'grove2', 'broadleaf', 'lowpine', 'snag' ]
+const LARGE = { hero: 6, mill: 6, temple: 34, station: 6, covered: 3, covereddark: 3 }      // How many metres in front of it
 // Moss, dust or snow on what looks up
-const COVER = { peak: '#e9f0f8', amazon: '#5c7032', safari: '#bf9a6a', redrock: '#c98f68', japan: '#5b6f33' }
+const COVER = { peak: '#e9f0f8', amazon: '#5c7032', safari: '#bf9a6a', redrock: '#c98f68', japan: '#5b6f33', deadzone: '#3d4434' }
 
 // Half of the width, metres to the back and to the front. The ground there is kept free of plants, and the floor is laid on it
 const SIZES = {
@@ -35,6 +36,12 @@ const SIZES = {
         house: [ 4.9, 4.2, 4.6 ], house2: [ 4.2, 4.2, 5.2 ], mill: [ 7.2, 5.6, 4.9 ], workshop: [ 5.1, 3.9, 5 ], teashed: [ 2.8, 2.4, 2.6 ], temple: [ 6.6, 5.3, 15 ],
         keeperhut: [ 2.7, 1.5, 1.9 ], portaloffice: [ 3.1, 1.9, 3.6 ], forestryhut: [ 4, 1.8, 3.6 ], station: [ 5.6, 3.7, 2.8 ], relaymast: [ 1.5, 1.5, 1.5 ], camp: [ 2.7, 2.4, 1.8 ],
         portal: [ 9.6, 1.6, 2.4 ], portal2: [ 9.6, 1.6, 2.4 ], lantern: [ 0.5, 0.5, 0.5 ], shrine: [ 1.05, 0.95, 2.1 ], torii: [ 2, 0.4, 0.4 ], lanternpost: [ 0.5, 0.4, 0.5 ], mirror: [ 0.4, 0.4, 0.4 ], railcart: [ 2.8, 1, 1 ], pole: [ 0.5, 0.5, 0.5 ]
+    },
+    deadzone: { covered: [ 9, 6, 6 ], covereddark: [ 9, 6, 6 ], parapet: [ 3, 1.5, 0.3 ], retaining: [ 3.1, 1, 0.9 ], crag: [ 4, 3.6, 1.2 ], crag2: [ 3, 2.7, 0.9 ], headwall: [ 1.3, 0.7, 2.2 ], lamp: [ 0.9, 0.9, 0.9 ], barrier: [ 1.7, 0.5, 0.5 ], shelter: [ 2.5, 1.5, 1.7 ], reflector: [ 0.25, 0.25, 0.25 ], deadlamp: [ 0.6, 0.6, 0.6 ], cone: [ 0.3, 0.3, 0.3 ], camp: [ 2.7, 2.4, 1.8 ],
+        booth: [ 2, 1.8, 2 ], bus: [ 5.6, 1.6, 1.6 ], van: [ 3, 1.6, 1.6 ], wreck: [ 2.2, 1.1, 1.1 ], rails: [ 3, 1.4, 1.4 ], signalbox: [ 3.4, 4.4, 1.4 ], trolley: [ 2, 1.2, 1.2 ], buggy: [ 1.6, 0.9, 0.9 ], flats: [ 11.5, 9.6, 2.2 ], laundry: [ 7, 8.6, 2.6 ], hospital: [ 21.6, 11.6, 6.4 ], ambulance: [ 3, 1.6, 1.6 ],
+        school: [ 13.6, 10, 3.4 ], playground: [ 6.6, 2, 2.6 ], ferris: [ 11, 4.4, 4.4 ], fair: [ 7.4, 5.4, 5.4 ], digger: [ 3.4, 1.8, 1.8 ], crane: [ 9.6, 2.6, 2.6 ], tank: [ 9.2, 3.4, 4.2 ], works: [ 12.6, 12.6, 2.4 ], tents: [ 7, 4.4, 3.4 ], stall: [ 10.4, 6, 7 ], garage: [ 8, 9.6, 2.4 ], pylon: [ 2.8, 2.8, 2.8 ],
+        pier: [ 1.2, 1.2, 1.2 ], eye: [ 0.9, 0.9, 0.6 ], sign: [ 0.4, 0.4, 0.4 ], trestle: [ 6, 2.4, 2.4 ], busstop: [ 2.6, 1.1, 1.5 ], signal: [ 0.5, 0.4, 0.6 ], pump: [ 0.7, 0.5, 0.7 ], outlet: [ 2.3, 0.6, 1.3 ], pipes: [ 7.8, 1.1, 1.1 ], railbreak: [ 0, 0, 0 ],
+        drainwall: [ 3, 0.5, 0.5 ], rockfall: [ 4.2, 1, 1.2 ], shoulder: [ 3, 1, 1 ], shoulder2: [ 3, 1, 1 ], luggage: [ 0.8, 0.3, 0.3 ], depot: [ 8.2, 10.2, 1.8 ]
     }
 }
 
@@ -79,6 +86,19 @@ const PLACES = {
         // Both ends of each tunnel. The far one looks the other way
         [ 'portal', 4422 ], [ 'portal', 4503, 0, Math.PI ], [ 'portal2', 5400 ], [ 'portal2', 5511, 0, Math.PI ], [ 'portal2', 5700 ], [ 'portal2', 6012, 0, Math.PI ],
         [ 'portaloffice', 5049.5, 10.6 ], [ 'railcart', 5252, - 7.4, 0.04 ], [ 'forestryhut', 7060, - 9.6, 0.08 ], [ 'station', 11970, 14.6, - 0.12, 'road' ], [ 'relaymast', 11958, 13.2 ]
+    ],
+    // The stretch around the blocked culvert. Each "lamp" burns: 150 metres to the next one, see Worlds/DeadZone.js
+    deadzone: [
+        [ 'start', 21 ],
+        ...[ [ 3318, 5.2 ], [ 3348, 5.2 ], [ 3378, 5.3 ], [ 3408, 5.2 ], [ 3438, 5.2 ], [ 3474, - 5.2 ], [ 3504, 5.2 ], [ 3540, 5.2 ], [ 3656, 5.2 ], [ 3686, 5.2 ], [ 3716, 5.2 ], [ 3752, 5.2 ], [ 3790, 5.2 ], [ 3860, 5.2 ], [ 3930, 5.2 ] ].map(place => [ 'reflector', ...place ]),
+        [ 'headwall', 3602, 5.4, 0, 'low' ], [ 'lamp', 3598, 7.4, 0, 'middle' ], [ 'barrier', 3583, 5.6, 0.5, 'middle' ], [ 'cone', 3590, 3.9, 0, 'middle' ], [ 'cone', 3596, 3.9, 0, 'middle' ], [ 'deadlamp', 3336, - 7, 0, 'middle' ], [ 'deadlamp', 3420, - 7, 0, 'middle' ], [ 'deadlamp', 3700, - 7.2, 0, 'middle' ],
+        [ 'shelter', 3744, 8.6, 0, 'middle' ], [ 'lamp', 3752, 7.2, 0, 'middle' ],
+        // Of the owner's roadside kit: what this road did not have yet
+        [ 'busstop', 2406, 8.6, 0, 'middle' ], [ 'signal', 6456, 7.5, 1.1, 'middle' ], [ 'pump', 9248, 7.6, 0, 'middle' ], [ 'pump', 9404, 7.6, 0, 'middle' ], [ 'outlet', 10629, 10.2, 0, 0.5 ], [ 'pipes', 6830 ], [ 'pipes', 15160 ],
+        // And of its second part: the broken end of the railway on both sides of the road, the walls of the flooded street, edges that were washed out, a hall
+        [ 'railbreak', 5902, 7, - Math.PI / 2, 0 ], [ 'railbreak', 5902, - 7, - Math.PI / 2, 0 ], ...Array.from({ length: 30 }, (_, i) => [ 'drainwall', 9778 + (i >> 1) * 6, i % 2 ? 6.3 : - 6.3, 0, - 0.12 ]),
+        [ 'shoulder', 13008, - 5.6, Math.PI, 0.03 ], [ 'shoulder2', 13014, - 5.6, Math.PI, 0.03 ], [ 'shoulder2', 12810, - 5.6, Math.PI, 0.03 ], [ 'shoulder', 15756, 5.6, Math.PI, 0.03 ], [ 'shoulder', 15774, - 5.6, Math.PI, 0.03 ], [ 'shoulder2', 15780, 5.6, Math.PI, 0.03 ],
+        [ 'luggage', 2410, 7.6, 0.3, 'middle' ], [ 'depot', 16541, - 14.5, 0, 'middle' ]
     ]
 }
 // The wheel of the mill turns on a shaft in its left wall: where that is from the middle of the mill, HUB in scripts/landmarks.py
@@ -95,6 +115,40 @@ export const CAMPS = { peak: [ [ 360, 7 ], [ 480, 8 ], [ 964, 7 ] ] }
 const ROOM = 4.4                                // Metres around the middle of such a camp without plants and stones
 
 const kept = new Map()
+
+// The roads that were cut into the cliffs of the Dead Zone, data.cuts: [ from, to, side of the wall, metres up, metres down ]. Blocks of rock at the foot
+// of the walls, walls of concrete that hold some of them, and the edge above the deep ravines: no road stands in the air by itself
+const OVER = new Set([ 'covered', 'covereddark', 'parapet', 'retaining', 'pipes', 'drainwall' ])
+const getCliffs = (data, getPlace) =>
+{
+    const list = [], free = (metres, room) => ![ ...data.checks, 1400, 6400, 9700, 12800, 13387 ].some(check => Math.abs(check - metres) < room)
+    const isHeld = (metres, side, room) => { const { x, z } = getPlace(metres, side); return data.anchors.some(([ , ax, az ]) => Math.hypot(ax - x, az - z) < room) }
+    for(const [ from, count ] of data.halls)          // From there so many pieces of 12 metres
+        for(let i = 0; i < count; i++)
+            list.push([ i % 3 === 1 ? 'covereddark' : 'covered', from + i * 12 ])
+    data.cuts.forEach(([ from, to, wall, , down ], n) =>
+    {
+        // A third of the walls is held, where the cut is at its full height
+        const start = from + 34, held = n % 3 === 1 ? 5 : n % 3 === 2 ? 3 : 0
+        for(let i = 0; i < held; i++)
+            if(start + i * 6 < to - 30 && free(start + i * 6, 14))
+                list.push([ 'retaining', start + i * 6, wall * 6.95, 0, 0 ])
+        for(let metres = start + held * 6 + 9, i = n; metres < to - 22; i++)
+        {
+            const isLarge = i * 0.618 % 1 > 0.5, isFallen = i * 0.382 % 1 > 0.58, side = wall * (isFallen ? 6.95 : isLarge ? 8.1 : 7.5)
+            if(free(metres, 16) && !isHeld(metres, side, 5))
+                list.push([ isFallen ? 'rockfall' : isLarge ? 'crag' : 'crag2', metres, side, (i * 0.37 % 1 - 0.5) * (isFallen ? 0.24 : 0.7), isFallen ? 'middle' : 'low' ])
+            metres += 19 + (i * 0.733 % 1) * 30
+        }
+        if(down < 19)
+            return
+        const long = Math.min(17, Math.floor((to - from - 70) / 6)), first = (from + to) / 2 - long * 3
+        for(let i = 0; i < long; i++)
+            if(free(first + i * 6, 12))
+                list.push([ 'parapet', first + i * 6, - wall * 6.1, 0, - 0.04 ])
+    })
+    return list
+}
 
 /**
  * Where everything of a map stands, in the coordinates of its data: { part, x, y, z, angle, scale, metres }. "getHeight" is that of the ground
@@ -122,7 +176,7 @@ export const getPlaces = (name, data, getHeight) =>
             : floor === 'water' ? Math.max(at(0, 0) - 0.05, river.reduce((best, point) => { const away = Math.hypot(point[0] - x, point[1] - z); return away < best.away ? { away, y: point[2] } : best }, { away: Infinity }).y) : at(0, 0) - 0.12
         list.push({ part, x, y: y + (place.up ?? 0), z, angle, scale, metres })
     }
-    for(const [ part, metres, side = 0, turn = 0, floor = side ? 'middle' : 'road' ] of PLACES[name])
+    for(const [ part, metres, side = 0, turn = 0, floor = side ? 'middle' : 'road' ] of [ ...PLACES[name], ...data.places ?? [], ...data.cuts ? getCliffs(data, getPlace) : [] ])
     {
         const place = part === 'relief' ? { ...RELIEF } : getPlace(metres, side)
         // As the board with the name of the map, which looks two points ahead
@@ -170,6 +224,10 @@ export const getPlaces = (name, data, getHeight) =>
             const around = [ 0, 1, 2, 3, 4, 5, 6, 7 ].map(k => getHeight(place.x + Math.cos(k * Math.PI / 4) * scale, place.z + Math.sin(k * Math.PI / 4) * scale))
             list.push({ part: 'mound', ...place, y: Math.min(...around) - 0.1, scale, metres: i * STEP })
         }
+    for(const [ part, x, z, y, angle, lean ] of data.kit ?? [])
+        // Not where the edge of the road is a wall, or a hall stands over it
+        if(!data.cuts || part === 'streetdash' || !list.some(place => OVER.has(place.part) && Math.hypot(place.x - x, place.z - z) < 9 && isInside(name, place, x, z, 0.9)))
+            list.push({ part, x, y, z, angle, lean, scale: 1, metres: 0, isKit: true })
     if(KIT[name])
         list.push(...getKit(name, data, getPlace, getHeight, (x, z) => !inside(x, z)))
     list.anchors = anchors
@@ -254,6 +312,8 @@ export class Landmarks
     // The strip that every surface is taken from: slopes of the small shapes in red and green, brightness in blue
     getMaterial(name, picture)
     {
+        if(name === 'deadzone')
+            return getDeadMaterial(picture, this.night, color(COVER[name]))
         const { lighting, fog, quality: { isMobile } } = this.game, base = attribute('color', 'vec4').rgb, more = attribute('color_1', 'vec4')
         const strip = texture(picture, uv()), side = varying(normalWorldGeometry).normalize()
         const normalNode = isMobile ? side : Fn(() =>
@@ -402,10 +462,10 @@ export class Landmarks
             if(!places.length)
                 continue
             const matrices = new Float32Array(places.length * 16)
-            places.forEach(({ x, y, z, angle }, i) =>
+            places.forEach(({ x, y, z, angle, lean = 0 }, i) =>
             {
                 object.position.set(x, y, z)
-                object.rotation.y = angle
+                object.rotation.set(0, angle, lean, 'YXZ')
                 object.scale.setScalar(1)
                 object.updateMatrix()
                 object.matrix.toArray(matrices, i * 16)

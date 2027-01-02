@@ -5,6 +5,7 @@ import { CLEAR, getWayside } from '../../data/wayside.js'
 import { clamp } from '../utilities/maths.js'
 import { withTint } from '../Worlds/Worlds.js'
 import { ball, box, part, tube } from './Props.js'
+import { drop } from '../utilities/drop.js'
 
 const CHUNK = 90, SEEN = 95             // Metres of the trail in one draw, and how far from it that is shown
 const stone = (r, colour, at, turn, scale) => part(new THREE.DodecahedronGeometry(r, 0), colour, at, turn, scale)
@@ -83,10 +84,7 @@ export class Wayside
     clear()
     {
         for(const { mesh } of Object.values(this.chunks))
-        {
-            mesh?.removeFromParent()
-            mesh?.geometry.dispose()
-        }
+            drop(mesh)
         this.chunks = []
     }
 

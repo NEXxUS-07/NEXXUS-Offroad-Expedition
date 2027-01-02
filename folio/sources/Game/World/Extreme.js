@@ -122,7 +122,7 @@ export class Extreme
         for(const { mesh } of this.items.splice(0))
         {
             mesh.removeFromParent()
-            mesh.traverse((part) => { part.geometry?.dispose(); part.material?.map?.dispose() })
+            mesh.traverse((part) => { part.geometry?.dispose(); part.dispatchEvent({ type: 'dispose' }); part.material?.map?.dispose() })
         }
     }
 

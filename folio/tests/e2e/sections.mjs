@@ -9,13 +9,15 @@ import { damage, damageCars } from './damage.mjs'
 import { winchdrill, winchline } from './winchline.mjs'
 import { alive, current, mud } from './terrain.mjs'
 import { rockfall } from './rockfall.mjs'
-import { events, together } from './events.mjs'
+import { events, flooding, together } from './events.mjs'
 import { homesky } from './homesky.mjs'
 import { cargo } from './cargo.mjs'
 import { hands } from './hands.mjs'
 import { driver, company } from './driver.mjs'
-import { bike as crossBike, broken, brokenBack, crossing, doors, inside as crossInside, slow, ten, together as crossTogether } from './crossing.mjs'
+import { bike as crossBike, broken, brokenBack, crossing, doors, inside as crossInside, slow, ten, together as crossTogether, viaduct } from './crossing.mjs'
 import { again, invited, look } from './japan.mjs'
+import { assist as pullUp, culvert } from './deadzone.mjs'
+import { archive, resume as resumeBus } from './lastbus.mjs'
 import { traction } from './traction.mjs'
 import { crew } from './crew.mjs'
 import { mirrors } from './mirrors.mjs'
@@ -38,7 +40,8 @@ import { brakes, entry, fall, garage, tricks, twice } from './standing.mjs'
 import { early, restore } from './start.mjs'
 import { assist } from './assist.mjs'
 import { lobby, pad as padMenus, quick as quickMenus } from './lobby.mjs'
-import { first, friends, outage, reach } from './friends.mjs'
+import { first, friends, outage, races, reach, shown } from './friends.mjs'
+import { code } from './invite.mjs'
 import { gearbox } from './gearbox.mjs'
 import { bank, contacts, grades, normals, slopes } from './ground.mjs'
 import { soft } from './soft.mjs'
@@ -61,7 +64,7 @@ import { budget, fallback, lights, maps, water, seat } from './scenery.mjs'
 import { creatures } from './creatures.mjs'
 import { hints, mouseGears } from './hints.mjs'
 
-const MAPS = [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ], LANDS = MAPS.filter(map => map !== 'peak'), CARS = [ 'ridge', 's70', 'runner', 's79' ]
+const MAPS = [ 'peak', 'amazon', 'safari', 'redrock', 'japan', 'deadzone' ], LANDS = MAPS.filter(map => map !== 'peak'), CARS = [ 'ridge', 's70', 'runner', 's79' ]
 
 /**
  * Pages and menus
@@ -314,7 +317,7 @@ const allGames = async (isPhone) =>
     const press = (selector) => run((selector) => { document.querySelector(selector).click() }, selector)
     await press('.js-games-trigger')
     await page.waitForSelector('.games-panel.is-open')
-    for(const [ side, count ] of [ [ 'team', 9 ], [ 'solo', 13 ] ])
+    for(const [ side, count ] of [ [ 'team', 10 ], [ 'solo', 14 ] ])
     {
         await press(`.games-panel [data-filter="${side}"]`)
         const seen = await run(() => ({ tiles: [ ...document.querySelectorAll('.games-panel [data-game]') ].filter(tile => tile.offsetWidth).length, isWide: document.querySelector('.games-panel .sheet').getBoundingClientRect().right > innerWidth }))
@@ -1104,6 +1107,36 @@ const changes = async () =>
     return kit
 }
 
+// Round the world and home again, five times: Japan, the Dead Zone, the Amazon and the yard. What a land gives back stays given back
+const circle = async () =>
+{
+    const kit = await open({ width: 320, height: 200 }), { page, run, problems } = kit, seen = [], cars = [ 'ridge', 's70', 'runner', 's79' ]
+    // The clock is in the hand of the test from the first drive on: it goes on by itself while a land loads
+    await run(() => { test.hold(); setInterval(() => test.go(0.05, null, 40), 20) })
+    for(let i = 0; i < 5; i++)
+    {
+        for(const [ k, map ] of [ 'japan', 'deadzone', 'amazon' ].entries())
+        {
+            await kit.trail(map, { car: cars[(i + k) % 4] })
+            await run(() => { test.pads = { go: 0.5 }; test.go(6); test.pads = {} })
+            assert.ok(await run(() => test.isFine()), map)
+            await run(() => { game.world.trail.stop(); test.go(1) })
+            await page.waitForTimeout(400)
+        }
+        // At home for as long as a land waits before it lets go
+        await page.evaluate(() => { game.worlds.leave?.(); test.go(50, () => {}, 20) })
+        await page.waitForTimeout(600)
+        seen.push(await run(() => { gc(); gc(); const { memory } = game.rendering.renderer.info, { world } = game.worlds.items.deadzone; return { heap: Math.round(performance.memory.usedJSHeapSize / 1048576), geometries: memory.geometries, textures: memory.textures, bodies: game.physics.world.bodies.len(), colliders: game.physics.world.colliders.len(), nodes: document.querySelectorAll('*').length, pieces: world.laying.count } }))
+    }
+    const [ , second ] = seen, last = seen.at(- 1)
+    for(const name of [ 'geometries', 'textures', 'bodies', 'colliders', 'nodes', 'pieces' ])
+        assert.ok(last[name] <= second[name] * 1.03 + 4, `${name} grows: ${JSON.stringify(seen)}`)
+    assert.ok(last.heap <= second.heap * 1.1 + 10, `Memory grows: ${JSON.stringify(seen)}`)
+    assert.deepEqual(problems, [])
+    kit.note = seen.map(({ heap, geometries, textures, bodies, pieces }) => `${heap} MB, ${geometries} shapes, ${textures} pictures, ${bodies} bodies, ${pieces} pieces of ground`).join(' → ')
+    return kit
+}
+
 // After a drive only its result: the ways on, and nothing to steer behind them
 const result = async (isPhone) =>
 {
@@ -1259,7 +1292,7 @@ export const SECTIONS = {
     ...Object.fromEntries([ 'empty', 'list', 'text', 'number', 'odd' ].map(name => [ `saves ${name}`, () => saves(name) ])),
     'start restore laptop': () => restore(false), 'start restore phone': () => restore(true), 'start early laptop': () => early(false), 'start early phone': () => early(true),
     ...Object.fromEntries(MAPS.flatMap(map => [ [ 'ridge', 'runner' ], [ 's70', 's79' ] ].map((cars, i) => [ `winchline ${map} ${i + 1}`, () => winchline(map, cars) ]))), 'winchline practice': () => winchdrill('peak'), 'academy 1': () => academy(1), 'academy 2': () => academy(2), 'academy phone': () => academyPhone(),
-    ...Object.fromEntries(MAPS.map(map => [ `events ${map}`, () => events(map) ])), 'events together': together, 'events phone': () => events('redrock', true),
+    ...Object.fromEntries(MAPS.map(map => [ `events ${map}`, () => events(map) ])), 'events together': together, 'events water': flooding, 'events phone': () => events('redrock', true),
     'terrain mud': mud, 'terrain river': current, 'terrain alive': alive,
     'rockfall peak': () => rockfall('peak'), 'rockfall redrock': () => rockfall('redrock'),
     ...Object.fromEntries(MAPS.map(map => [ `landmarks ${map}`, () => clear(map) ])),
@@ -1269,8 +1302,15 @@ export const SECTIONS = {
     ...Object.fromEntries(CARS.map(car => [ `cargo ${car}`, () => cargo(car) ])),
     ...Object.fromEntries(CARS.map(car => [ `cabin hands ${car}`, () => hands(car) ])),
     ...Object.fromEntries(CARS.map(car => [ `driver ${car}`, () => driver(car) ])), 'driver phone': () => driver('ridge', true), 'driver others': company,
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ 'road', 'fork' ].map(way => [ `culvert ${way} ${car}`, () => culvert(car, way) ]))),
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `culvert friends ${car}`, () => pullUp(car) ])),
+    // The whole road with real driving, one stretch after the other
+    ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].flatMap(car => [ [ 30, 2010 ], [ 1960, 3510 ], [ 3460, 5010 ], [ 4960, 8010 ], [ 7960, 11010 ], [ 10960, 14010 ], [ 13960, 16960 ] ].map(([ from, to ], i) => [ 'road', 'extreme' ].map(way => [ `dead ${way} ${i + 1} ${car}`, () => culvert(car, 'road', from, to, 1500, way === 'extreme' ? 'extreme' : 'explore') ])).flat())),
+    'last bus laptop': () => archive(false), 'last bus phone': () => archive(true), 'last bus seat': resumeBus,
+    'canyon friends': () => pullUp('runner', {}, true),
+    'culvert friends slow': () => pullUp('ridge', { trip: 500, shake: 100, loss: 0.05 }),
     'japan again': again, 'japan friends': invited, 'japan look': look,
-    ...Object.fromEntries(CARS.map(car => [ `bridge ${car}`, () => crossing(car) ])), 'bridge broken': broken, 'bridge slow': slow, 'bridge ten': ten, 'bridge friends': crossTogether, 'bridge inside': crossInside, 'bridge broken back': brokenBack, 'bridge bike': crossBike, 'doors broken': doors,
+    ...Object.fromEntries(CARS.map(car => [ `bridge ${car}`, () => crossing(car) ])), ...Object.fromEntries(CARS.map(car => [ `viaduct ${car}`, () => viaduct(car) ])), 'bridge broken': broken, 'bridge slow': slow, 'bridge ten': ten, 'bridge friends': crossTogether, 'bridge inside': crossInside, 'bridge broken back': brokenBack, 'bridge bike': crossBike, 'doors broken': doors,
     ...Object.fromEntries(CARS.map(car => [ `traction ${car}`, () => traction(car) ])),
     ...Object.fromEntries(LANDS.map(map => [ `crew ${map}`, () => crew(map) ])),
     ...Object.fromEntries(CARS.map(car => [ `cabin mirrors ${car}`, () => mirrors(car) ])),
@@ -1280,18 +1320,19 @@ export const SECTIONS = {
     'atlas laptop': () => atlas(false), 'atlas phone': () => atlas(true), 'parking phone': parking,
     'winch rules ridge': () => rules('ridge'), 'winch rules s79': () => rules('s79'), 'winch seen ridge': () => seen('ridge', 'peak'), 'winch seen s70': () => seen('s70', 'redrock'), 'winch seen runner': () => seen('runner', 'safari', true), 'winch seen s79': () => seen('s79', 'amazon', true),
     'browser menu home': () => browserMenu(null), 'browser menu phone': () => browserMenu('japan', true),
-    ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock', 'japan' ].map(map => [ `browser menu ${map}`, () => browserMenu(map) ])),
+    ...Object.fromEntries([ 'peak', 'amazon', 'safari', 'redrock', 'japan', 'deadzone' ].map(map => [ `browser menu ${map}`, () => browserMenu(map) ])),
     'gears ridge': () => gearMouse('ridge', 'peak'), 'gears runner': () => gearMouse('runner', 'amazon'), 'gears s70': () => gearMouse('s70', 'safari'), 'gears s79': () => gearMouse('s79', 'redrock'),
     'standing tricks ridge runner': () => tricks('ridge', 'runner'), 'standing tricks s70 s79': () => tricks('s70', 's79'), 'standing tricks bike': () => tricks('bike'), 'standing entry laptop': () => entry(false), 'standing entry phone': () => entry(true),
     ...Object.fromEntries([ [ 'ridge', 'peak' ], [ 'runner', 'amazon' ], [ 's70', 'safari' ], [ 's79', 'redrock' ], [ 'ridge', 'japan' ] ].map(([ car, map ]) => [ `instruments ${car} ${map}`, () => readings(car, map) ])), 'instruments laptop': () => dashPlaces(false), 'instruments phone': () => dashPlaces(true),
     ...Object.fromEntries([ ...new Set(MAPS) ].map(map => [ `home ${map}`, () => homeBack(map) ])), 'home friends': homeFriends, 'home garage': homeGarage, 'home visit': homeVisit, 'home hud laptop': () => homeHud(false), 'home hud phone': () => homeHud(true),
     ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `relay case ${car}`, () => relayCase(car) ])), 'textures japan': textures,
     'signal guardian laptop': () => guardian(false), 'signal guardian phone': () => guardian(true), 'signal others': others, 'signal seat': storySeat, 'signal weather': weather, 'signal people': people,
-    ...Object.fromEntries(CARS.flatMap(car => [ 0, 1 ].map(half => [ `last cable ${car} ${half + 1}`, () => lastcable([ car ], half) ]))), 'last tree': () => lasttree([ 'ridge', 's70', 'runner', 's79' ]),
+    ...Object.fromEntries(CARS.flatMap(car => [ 0, 1 ].map(half => [ `last cable ${car} ${half + 1}`, () => lastcable([ car ], half) ]))), 'last tree': () => lasttree([ 'ridge', 's70', 'runner', 's79' ]), 'deadzone tree': () => lasttree(CARS, 'deadzone'),
+    ...Object.fromEntries(CARS.flatMap(car => [ 0, 1 ].map(half => [ `deadzone cable ${car} ${half + 1}`, () => lastcable([ car ], half, 'deadzone') ]))),
     'plane whole laptop': () => whole(false), 'plane whole phone': () => whole(true),
     'bonnet laptop ridge s79': () => bay(false, 'ridge', 's79'), 'bonnet phone s70 runner': () => bay(true, 's70', 'runner'), 'bonnet trouble': trouble, 'bonnet cycles': cycles, 'bonnet quiet': quiet, ...Object.fromEntries([ 'ridge', 's70', 'runner', 's79' ].map(car => [ `garage quick ${car}`, () => answers(false, car) ])), 'garage quick phone 1': () => answers(true, 'ridge', 's70'), 'garage quick phone 2': () => answers(true, 'runner', 's79'),
     'bonnet swing laptop': () => swing(false), 'bonnet swing phone': () => swing(true),
-    ...Object.fromEntries([ 'redrock', 'amazon', 'safari', 'peak', 'japan' ].map(map => [ `parking key ${map}`, () => twice(map) ])),
+    ...Object.fromEntries([ 'redrock', 'amazon', 'safari', 'peak', 'japan', 'deadzone' ].map(map => [ `parking key ${map}`, () => twice(map) ])),
     'standing fall': fall, 'standing garage laptop': () => garage(false), 'standing garage phone': () => garage(true), 'standing brakes peak': () => brakes('peak', 'ridge'), 'standing brakes amazon': () => brakes('amazon', 's70'), 'standing brakes safari': () => brakes('safari', 'runner'), 'standing brakes redrock': () => brakes('redrock', 's79'),
     'sharpness laptop': () => sharpness(false), 'sharpness phone': () => sharpness(true),
     'realism-settings laptop': settings(false), 'realism-settings phone': settings(true),
@@ -1299,7 +1340,9 @@ export const SECTIONS = {
     'realism-underbody laptop': underbody(false, 'peak', [ 'ridge', 's70' ]), 'realism-underbody phone': underbody(true, 'redrock', [ 'runner', 's79' ]),
     // Before a release only, see RELEASE in shards.mjs, no job of GitHub asks for these: every car on every map, day and night, on a laptop and on a phone. All lines of the bank. Twenty changes
     ...Object.fromEntries(CARS.flatMap(car => MAPS.flatMap((map, i) => [ false, true ].flatMap(isNight => [ false, true ].map(isPhone => [ `round ${car} ${i + 1} ${isNight ? 'dark' : 'light'} ${isPhone ? 'thumb' : 'mouse'}`, () => offroad(map, isNight, car, isPhone) ]))))),
-    ...Object.fromEntries(CARS.map(car => [ `shore ${car}`, () => bank(car) ])), twenty: changes,
+    ...Object.fromEntries(CARS.map(car => [ `shore ${car}`, () => bank(car) ])), twenty: changes, circle,
     'friends 50 ms': () => friends({ trip: 50, shake: 10, loss: 0.01 }), 'friends 500 ms': () => friends({ trip: 500, shake: 120, loss: 0.1 }), 'friends outage': outage,
+    'friends seen': shown, 'friends seen relay': () => shown({ isSlow: true, most: [ 1.2, 3 ] }), 'friends seen relay deadzone': () => shown({ isSlow: true, map: 'deadzone', most: [ 1.2, 3 ] }), 'friends races': races, 'friends races relay': () => races({ isSlow: true }),
+    'code laptop': code, 'code phone': () => code({ size: [ 568, 320 ], isPhone: true, isUpright: false, isNew: false, game: 'trail-deadzone' }),
     'friends first': first, 'friends reach': reach, 'friends direct': () => friends({ hasThird: true }), 'friends 100 ms': () => friends({ trip: 100, shake: 30, loss: 0.02 }), 'friends 250 ms': () => friends({ trip: 250, shake: 60, loss: 0.02 }), 'friends relay': () => friends({ isSlow: true })
 }

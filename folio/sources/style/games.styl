@@ -341,7 +341,7 @@ ORANGE = linear-gradient(#ff8f3a, #f0561f)
             width 14px
             height 14px
 
-    // Compact Cards: a head that stays, five pictures of the maps, and small buttons for the other games. Only the body scrolls, where the
+    // Compact Cards: a head that stays, six pictures of the maps, and small buttons for the other games. Only the body scrolls, where the
     // screen or large letters leave no room
     &[data-step="all"] .sheet
         display flex
@@ -460,7 +460,7 @@ ORANGE = linear-gradient(#ff8f3a, #f0561f)
             list-style none
 
         .maps
-            grid-template-columns repeat(5, minmax(0, 1fr))
+            grid-template-columns repeat(6, minmax(0, 1fr))
             margin-bottom var(--room)
 
         .modes
@@ -656,6 +656,17 @@ ORANGE = linear-gradient(#ff8f3a, #f0561f)
                 overflow hidden
                 clip-path inset(50%)
 
+        // Six in a row on the smallest phones: no word is broken
+        @media (min-width: 550px) and (max-width: 680px)
+            .maps strong
+                font-size 12px !important
+                letter-spacing -0.03em
+                overflow-wrap normal
+
+            // Under the length of the way there is room for the name alone
+            .maps small
+                display none
+
         @media (max-width: 549px)
             header
                 justify-content flex-start
@@ -669,9 +680,6 @@ ORANGE = linear-gradient(#ff8f3a, #f0561f)
 
             .maps, .modes
                 grid-template-columns repeat(2, minmax(0, 1fr))
-
-            .maps li:first-child
-                grid-column span 2
 
         @media (prefers-reduced-motion: reduce)
             li button, li button > img

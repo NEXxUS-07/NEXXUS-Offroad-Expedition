@@ -450,7 +450,7 @@ export class CarKit
         this.reverse.visible = this.isRunning && this.trail.box.place === 'R'
         // Hardly seen in the sun
         const isRoof = this.lights === 3, night = Math.max(0.3, this.trail.dark, this.trail.cover ?? 0, (this.trail.pockets?.amount ?? 0) * 0.62)
-        lighting.lampPower.value = this.power < 0.01 ? 0 : this.power * (isRoof ? 1.9 : isHigh ? 1.5 : 1) * night
+        lighting.lampPower.value = this.power < 0.01 ? 0 : this.power * (isRoof ? 1.9 : isHigh ? 1.5 : 1) * night * (this.trail.map?.name === 'deadzone' ? 1.7 : 1)
         this.front[0].userData.power.value = this.power * (isHigh ? 1 : 0.7)
         this.isBraking = !!(player.braking || vehicle.handbrake || this.trail.box.raw < - 0.05)
         this.back[0].userData.power.value = clamp((this.isBraking ? 1 : 0) + this.power * 0.35, 0, 1)

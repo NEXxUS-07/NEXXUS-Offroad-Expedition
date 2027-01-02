@@ -3,11 +3,12 @@ import { Game } from '../Game.js'
 import places from '../../data/underbody.json'
 import { getUnderMaterial, old, RADIUS, soil } from './Cars.js'
 import { aim, getStretch, swing } from './underbody-math.js'
+import { drop } from '../utilities/drop.js'
 
 const VERSION = 1
 const KEPT = 1                          // Of these models, beside the one in use
 const SEEN = [ 'underbody', 'wheel' ]   // The views that come near enough
-export const SOILS = { peak: '#75695a', amazon: '#5e4128', safari: '#9a6b3c', redrock: '#94472b', japan: '#5a4838' }
+export const SOILS = { peak: '#75695a', amazon: '#5e4128', safari: '#9a6b3c', redrock: '#94472b', japan: '#5a4838', deadzone: '#453d35' }
 const RATIO = 4                         // A shaft turns faster than its wheels. Whole, so that it doesn't jump when a wheel is around
 const PITMAN = 0.14                     // Metres of the arm below the steering box
 
@@ -59,8 +60,7 @@ export class Underbody
             if(this.kept.size > KEPT + 1 && item !== this.item && name !== last && name !== this.truck.name)
             {
                 this.kept.delete(name)
-                item.mesh.removeFromParent()
-                item.mesh.geometry.dispose()
+                drop(item.mesh)
                 item.mesh.skeleton.dispose()
             }
     }

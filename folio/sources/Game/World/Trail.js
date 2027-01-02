@@ -1,5 +1,5 @@
 import { sortTimes, UNIT } from '../../data/clock.js'
-import { getEntry, isOnStrait, JAPAN } from '../../data/lands.js'
+import { getBridgeBetween, getEntry, isOnBridge, JAPAN } from '../../data/lands.js'
 import { getAcross, getHeldBack } from './edge.js'
 import { TrailAssist } from './TrailAssist.js'
 import { Points } from './Recovery/Points.js'
@@ -66,6 +66,7 @@ import { Homecoming } from './Homecoming.js'
 import { withTint } from '../Worlds/Worlds.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp, lerp } from '../utilities/maths.js'
+import { askStream, getWaterAt, SOAKED } from '../../data/streams.js'
 import { getFlow } from '../../data/river.js'
 import { readNames } from '../../data/carname.js'
 import { pack, PSI, unpack } from '../../data/seat.js'
@@ -94,7 +95,7 @@ const STRAPS = [ 3, 1.8 ]               // Metres above the ground, where a stra
 const { low: LOW, high: HIGH } = PSI      // Tyre pressure
 const DIRECTIONS = [ 'E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE' ]
 const LOCKS = [ 'Open differentials', 'Centre lock', 'Centre and rear lock', 'All locked. It turns wider' ]
-const WET_PARTS = new Set([ 'River', 'Creek', 'Spillway' ])
+const WET_PARTS = new Set([ 'River', 'Creek', 'Spillway', 'Culvert', 'Flooded street', 'Flooded track' ])
 const HARD_GROUND = new Set([ 'rock', 'slickrock', 'ice', 'wood', 'logs', 'roots', 'slope' ])
 const COLOURS = [ '#2f6fb8', '#e8a322', '#4c7a3a' ]
 
@@ -283,6 +284,7 @@ export class Trail
             { type: 'sign', x: 331, z: - 30, rotation: - 2.9, title: 'To the Safari', action: () => { import('./OffroadPanel.js').then(({ OffroadPanel }) => { OffroadPanel.show('safari') }) } },
             { type: 'sign', x: 336, z: - 24, rotation: - 2.9, title: 'To Red Rock', action: () => { import('./OffroadPanel.js').then(({ OffroadPanel }) => { OffroadPanel.show('redrock') }) } },
             { type: 'sign', x: 341, z: - 18, rotation: - 2.9, title: 'Japan Expedition', action: () => { import('./OffroadPanel.js').then(({ OffroadPanel }) => { OffroadPanel.show('japan') }) } },
+            { type: 'sign', x: 346, z: - 12, rotation: - 2.9, title: 'Dead Zone', action: () => { import('./OffroadPanel.js').then(({ OffroadPanel }) => { OffroadPanel.show('deadzone') }) } },
             { type: 'trailBoard', x: 155.5, z: - 38.2, rotation: Math.PI, title: 'NEXX Peak', image: '/world/ui/map/trail.webp', text: 'Two kilometres to the summit in four stages: mud holes, rock steps, side slopes, two bridges, snow and ice. Choose one of four cars. Soft tyres for the mud, low gear and diff lock for the steep parts, the winch when nothing else helps. Stop at the fuel caches: only they keep your way.' },
             ...peakDetail.filter(([ type, x, z ]) => !isCleared('peak', places, type, x, z)).map(([ type, x, z, rotation, scale ]) => ({ type, x, z, rotation, scale })),
             ...getExtras('peak', peakData.points).map(([ type, x, z, rotation, scale ]) => ({ type, x, z, rotation, scale }))
@@ -791,14 +793,16 @@ export class Trail
         // A wheel that was just put here has not touched anything yet: its last point lies where the car stood before
         const { x, z } = wheel.ground ? wheel.point : hub, patch = run ? (Math.sin(x * 1.13 + Math.sin(z * 0.71) * 2) * Math.sin(z * 1.27 + Math.sin(x * 0.83) * 2)) * (0.05 + surface.deep * 0.11) : 0
         // Every stage is softer than the one before
-        const level = run && !HARD_GROUND.has(kind) && !line?.isSlick ? this.now.level : 0, deep = Math.min(1, surface.deep + level * (kind === 'dirt' || kind === 'gravel' || kind === 'leaves' ? 0.45 : 0.1))
+        // The earth beside a stream drinks when it rises: soft banks, until the water is back
+        const soak = !own && !isIn && (kind === 'dirt' || kind === 'gravel' || kind === 'leaves') ? this.now.soak : 0
+        const level = run && !HARD_GROUND.has(kind) && !line?.isSlick ? this.now.level : 0, deep = Math.min(1, surface.deep + level * (kind === 'dirt' || kind === 'gravel' || kind === 'leaves' ? 0.45 : 0.1) + soak * SOAKED.deep)
         const ground = wheel.route ??= {}, ease = wheel.base ? 1 - Math.exp(- this.now.delta * 9) : 1
         wheel.hard = { settings, rain, run, deep, match, surface, moss: line?.moss ?? 1 }
         const to = (name, value) => { ground[name] = (ground[name] ?? value) + (value - (ground[name] ?? value)) * ease }
         // Coulomb: a tyre holds a part of the weight on it. Wrong pressure is less rubber on the ground
-        to('grip', surface.grip * (line?.grip ?? 1) * settings.grip * (run ? lerp(0.55, 1, match) * (1 - Math.max(0, (wheel.worn ?? 0) - 0.2) * 0.34) : isOn ? 1.1 : 1.35) * wet * (1 - level * 0.08) * slick * (1 + patch))
+        to('grip', surface.grip * (line?.grip ?? 1) * settings.grip * (run ? lerp(0.55, 1, match) * (1 - Math.max(0, (wheel.worn ?? 0) - 0.2) * 0.34) : isOn ? 1.1 : 1.35) * wet * (1 - level * 0.08) * (1 - soak * SOAKED.grip) * slick * (1 + patch))
         // Soft ground is pushed away in front of the tyre. That of a rolling one is in "hold", only a hole that it dug itself takes more
-        to('resist', ((isOn ? surface.hold : 0.014) + level * 0.03) * (run ? lerp(1.6, 1, match) : 0.6) * (1 + rain * 0.25) * (0.8 + (wheel.dug ?? 0) * 1.6) * (1 - patch * 1.6))
+        to('resist', ((isOn ? surface.hold : 0.014) + level * 0.03 + soak * SOAKED.hold) * (run ? lerp(1.6, 1, match) : 0.6) * (1 + rain * 0.25) * (0.8 + (wheel.dug ?? 0) * 1.6) * (1 - patch * 1.6))
         to('deep', run ? deep : 0)
         // The water itself holds the car back in CarPhysics.js, by how deep it stands in it
         to('drag', Math.max(0, deep - 0.1) * 0.35)
@@ -857,7 +861,7 @@ export class Trail
         const weakness = this.weakness, long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, { along = {} } = this.now ?? {}
         along.x = (b[0] - a[0]) / long
         along.z = (b[1] - a[1]) / long
-        this.now = { weakness, level: run ? this.getLevel() : 0, run, along, settings, delta, rain: this.hazards.wet ?? this.hazards.rain, isOn: isOn || !!run }
+        this.now = { weakness, level: run ? this.getLevel() : 0, soak: run && this.data.waters && this.hazards.waters ? this.hazards.waters.getSoak(this.metres) : 0, run, along, settings, delta, rain: this.hazards.wet ?? this.hazards.rain, isOn: isOn || !!run }
         // In a gear and without gas the car stands, also on a slope. Not at its own winch that pulls. The rope of a friend opens neither the
         // box nor a brake: hooking on is no order to roll
         const isPulled = this.winch.isOn && this.winch.load > 0.02 || this.other.isOn && this.other.load > 0.02
@@ -995,13 +999,14 @@ export class Trail
         return this.isCrossing || zones.some(zone => (zone.x - x) ** 2 + (zone.z - z) ** 2 < zone.reach ** 2)
     }
 
-    // On the way between Red Rock and Japan, over the bridge or on the road to it: an expedition may leave its trail there. See Strait.js
+    // On the way between two lands, over the bridge or on the road to it: an expedition may leave its trail there. See Strait.js
     get isCrossing()
     {
         const { run, map: { name }, data: { link }, game: { player: { position: { x, z } } } } = this
-        if(run?.mode !== 'explore' || run.drill || name !== 'redrock' && name !== 'japan')
+        if(run?.mode !== 'explore' || run.drill || ![ 'redrock', 'japan', 'deadzone' ].includes(name))
             return false
-        return isOnStrait(x, z) || !!link && link.some(([ u, w ]) => (JAPAN.x - u - x) ** 2 + (JAPAN.z - w - z) ** 2 < 49)
+        // Both lands with such a road have the same middle
+        return isOnBridge(x, z) || !!link && link.some(([ u, w ]) => (JAPAN.x - u - x) ** 2 + (JAPAN.z - w - z) ** 2 < 49)
     }
 
     // The car stays on the track. No wall: the closer to the edge, the slower it gets there, and the nose turns along the way
@@ -1072,6 +1077,11 @@ export class Trail
         if(!from)
             return null
         this.origin = from
+        if(data.waters)
+        {
+            this.stream = getWaterAt(data.waters, metres, stream[1], stream[2])
+            return this.stream ? this.askWaters ??= (x, z, out) => this.getWaters(x, z, out) : null
+        }
         return river ? this.askRiver ??= (x, z, out) =>
         {
             const { data: { river }, origin } = this, u = origin.x - x, w = origin.z - z
@@ -1091,6 +1101,21 @@ export class Trail
             out.z = - (b[1] - a[1]) / long * flow
             return out
         } : this.askPools ??= (x, z, out) => this.getPool(x, z, out)
+    }
+
+    // One of several: as high as the rain and the events have made it
+    getWaters(x, z, out)
+    {
+        const { stream, origin, hazards: { waters, sequences } } = this, rise = waters.getRise(stream)
+        if(stream.points && askStream(stream, origin.x - x, origin.z - z, out, sequences.getRush(stream.metre)))
+        {
+            out.y += origin.y + rise
+            return out
+        }
+        const isIn = stream.pools.length && this.getPool(x, z, out)
+        if(isIn)
+            out.y += rise
+        return isIn ? out : null
     }
 
     getPool(x, z, out)
@@ -1154,7 +1179,15 @@ export class Trail
             test(place.x, place.y + 0.6, place.z, true)
         for(const { tip, isOpen } of this.extreme.fallen)
             isOpen || test(tip.position.x, tip.position.y, tip.position.z, true, tip)
+        for(const { tip } of this.loads)
+            test(tip.position.x, tip.position.y, tip.position.z, true, tip)
         return best
+    }
+
+    // What stands in the way on wheels and can be towed, see Worlds/Tow.js
+    get loads()
+    {
+        return this.isHere ? this.game.worlds?.current?.errands?.loads?.spots ?? [] : []
     }
 
     // The others on the trail, near enough to be seen
@@ -1190,6 +1223,8 @@ export class Trail
             add({ x: vehicle.position.x, y: vehicle.position.y + 0.6, z: vehicle.position.z, vehicle })
         for(const { tip, isOpen } of this.extreme.fallen)
             isOpen || add({ x: tip.position.x, y: tip.position.y, z: tip.position.z, vehicle: tip })
+        for(const { tip } of this.loads)
+            add({ x: tip.position.x, y: tip.position.y, z: tip.position.z, vehicle: tip })
         // A stake in the ground to both sides of it, nearer and further away
         if(isLying)
         {
@@ -1224,9 +1259,18 @@ export class Trail
             const origin = { x: position.x + x * 3, y: position.y + 1.2, z: position.z + z * 3 }
             const y = clamp((terrain.getHeight(position.x + x * 14, position.z + z * 14) + 0.1 - origin.y) / 11, - 0.9, 1.2), size = Math.hypot(1, y)
             const spot = this.getSurface(origin, { x: x / size, y: y / size, z: z / size })
-            spot && add(spot)
+            spot && !this.isCliff(spot) && add(spot)
         }
         return list
+    }
+
+    // Nobody plants an anchor in the walls beside the road of the Dead Zone: from up there the cable pulls a car up the rock until it falls over
+    isCliff({ x, y, z, isGround })
+    {
+        if(!isGround || this.map.name !== 'deadzone')
+            return false
+        const { terrain } = this.game, lean = Math.hypot(terrain.getHeight(x + 1, z) - terrain.getHeight(x - 1, z), terrain.getHeight(x, z + 1) - terrain.getHeight(x, z - 1)) / 2
+        return lean > 0.8 && y > this.game.player.position.y + 2
     }
 
     // The ground ahead of the car, or what the finger points at: rocks, logs, trees, walls, the slope itself
@@ -1746,7 +1790,7 @@ export class Trail
             this.save()
         }
         const end_ = MAPS[map].stages.at(- 1).to, { from, to } = { ...MAPS[map].stages[stage] ?? { from: 0, to: end_ }, ...mode === 'explore' && { to: end_ }, ...drill && { from: drill.from - RUN_UP, to: drill.to + RUN_OUT } }
-        const run = this.run = { state: 'waiting', map, stage, mode, tests: [], used: 0, repairs: 0, touch: null, hasRivals: mode === 'race' && !isTogether, whole: end_, vehicle, settings: { ...VEHICLES[vehicle], ...vehicle === 'truck' && CARS[car] }, isTogether, left: 4.5, latest: 0, lane, from, to, at, isNight, seed, keep: Math.max(9, from, at ?? 0), tows: getTows({ map, mode, stage, isPractice, at }), isPractice, cans: course?.cans ?? CANS, kits: STUFF.kits, patches: STUFF.patches, pour: 0, towed: 0, hurt: 0, winches: 0, saved: [], calm: 2, over: 0, dry: 0, time, lost: 0, place: 1, bots: [], drill }
+        const run = this.run = { state: 'waiting', map, stage, mode, tests: [], used: 0, repairs: 0, touch: null, hasRivals: mode === 'race' && !isTogether, whole: end_, vehicle, settings: { ...VEHICLES[vehicle], ...vehicle === 'truck' && CARS[car] }, isTogether, left: 4.5, latest: 0, lane, from, to, at, isNight, seed, keep: Math.max(9, from, at ?? 0), tows: getTows({ map, mode, stage, isPractice, at }), isPractice, cans: course?.cans ?? CANS, kits: course?.kits ?? STUFF.kits, patches: STUFF.patches, pour: 0, towed: 0, hurt: 0, winches: 0, saved: [], calm: 2, over: 0, dry: 0, time, lost: 0, place: 1, bots: [], drill }
         run.settings.hurt *= SOFT * (MAPS[map].hard ?? 1)
         // Locked for this drive
         Object.freeze(run.settings)
@@ -1897,7 +1941,7 @@ export class Trail
         const { run, records: { choice }, game: { worlds, resume } } = this, land = worlds.getLand(map)
         if(!land || worlds.isMoving)
             return false
-        const { stages } = MAPS[map], at = map === 'redrock' ? getEntry(this.maps[map].points) * STEP : 0
+        const { stages } = MAPS[map], bridge = getBridgeBetween(run.map, map), at = map === bridge?.lands[0] ? getEntry(this.maps[map].points, bridge) * STEP : 0
         resume.keepLater()
         const { saved, events, story, ...was } = this.getStore()
         worlds.swap(land)
@@ -2522,7 +2566,7 @@ export class Trail
         this.repair.update(delta)
         this.flow.update(delta)
         this.winches.update(delta)
-        this.dark = this.dusk ?? (this.isDark ? Math.min(1, this.dark + delta) : Math.max(this.hazards.sky?.dark ?? 0, this.dark - delta * 0.6))       // "dusk": a film decides, see Worlds/Dawn.js
+        this.dark = this.dusk ?? (this.isDark ? Math.min(1, this.dark + delta) : Math.max(this.hazards.sky?.dark ?? 0, this.game.worlds?.current?.settings.gloom ?? 0, this.dark - delta * 0.6))       // "dusk": a film decides, see Worlds/Dawn.js
         this.kit.update(delta)
         this.driver.update(delta)
         this.assist.update(delta)
@@ -2617,7 +2661,8 @@ export class Trail
         hud.pitchDial.parentElement.classList.toggle('is-danger', Math.abs(pitch) > 32)
 
         // An hour goes by in a minute
-        const hours = ((this.isDark ? 21 : 9) + run.time / 60) % 24, sky = getSky(hours)
+        // In the Dead Zone no morning comes before the end
+        const hours = MAPS[run.map].isDark ? Math.min(28.9, 21 + run.time / 300) % 24 : ((this.isDark ? 21 : 9) + run.time / 60) % 24, sky = getSky(hours)
         this.set('clock', `${Math.floor(hours)}:${String(Math.floor(hours % 1 * 6) * 10).padStart(2, '0')}`)
         hud.sun.style.transform = `rotate(${sky.turn}deg)`
         hud.sun.classList.toggle('is-night', sky.isNight)

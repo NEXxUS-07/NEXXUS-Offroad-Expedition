@@ -9,7 +9,7 @@ export const FLOW = 1.5                 // In the middle, metres per second of t
 export const BANK = 6.6                 // Metres from the middle to the last water
 
 // Metres per second, "away" metres from the middle. Nothing at the bank
-export const getFlow = (away) => FLOW * (1 - smooth(Math.abs(away), 3.5, BANK))
+export const getFlow = (away, bank = BANK, flow = FLOW) => flow * (1 - smooth(Math.abs(away), bank * 0.53, bank))
 // The same in parts of the middle for the picture: at the bank a little is left, water that stands looks like glass
 export const getRipple = (away, falls = 0) => (0.16 + 0.84 * getFlow(away) / FLOW) * (0.8 + falls * 2)
 

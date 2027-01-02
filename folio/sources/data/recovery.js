@@ -27,6 +27,11 @@ export const POINTS = {
     japan: {
         name: 'Bamboo hollow', at: 2004, words: 'A deep hole of wet clay. Gravel is laid on the left, it is slower and holds. The orange post is for the winch',
         posts: [ [ 2057, 2.95 ] ], line: { from: 2013, to: 2053, side: - 1.4, half: 1.4, kind: 'gravel', colours: [ '#7a7468', '#948d7f' ] }
+    },
+    // Leaves block the pipe, and the stream has cut through the shoulder behind it
+    deadzone: {
+        name: 'Blocked culvert', at: 3588, words: 'The stream cut a gully through the road. Winch out at the orange ring, or take the High fork on the right',
+        posts: [ [ 3626, 2.95 ], [ 3638, - 2.95 ] ]
     }
 }
 

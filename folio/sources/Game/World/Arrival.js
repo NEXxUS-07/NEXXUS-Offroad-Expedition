@@ -4,7 +4,7 @@ import { CARS } from '../../data/offroad.js'
 
 const LONG = 7.2
 const LEAST = 3.2                   // Seconds
-const LINES = { peak: 'Two kilometres up to the snow', amazon: 'Three kilometres of jungle and rivers', safari: 'Seven kilometres to the old caves', redrock: 'Nine kilometres of slickrock, arches and cliffs', japan: 'Twelve kilometres from the mill village to the clouds' }
+const LINES = { peak: 'Two kilometres up to the snow', amazon: 'Three kilometres of jungle and rivers', safari: 'Seven kilometres to the old caves', redrock: 'Nine kilometres of slickrock, arches and cliffs', japan: 'Twelve kilometres from the mill village to the clouds', deadzone: 'Seventeen kilometres, one night. Follow the amber lamps' }
 
 /**
  * The first look at a map: a drone comes back along the trail, goes around the car once and hands the camera over. A tap or a key ends it

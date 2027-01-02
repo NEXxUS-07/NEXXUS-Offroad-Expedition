@@ -31,14 +31,14 @@ export const loadTrees = async () =>
     waiting.splice(0).forEach(callback => callback())
 }
 // Those of one land only, among the others
-export const addTrees = async (url) =>
+export const addTrees = async (url, before = '') =>
 {
     const response = await fetch(url)
     if(!response.ok)
         throw new Error('No plants')
     const buffer = await response.arrayBuffer(), length = new DataView(buffer).getUint32(0, true)
     for(const [ name, tree ] of Object.entries(JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)))))
-        more[name] = Object.fromEntries(Object.entries(tree).map(([ part, item ]) => [ part, { ...item, buffer, base: 4 + length } ]))
+        more[before + name] = Object.fromEntries(Object.entries(tree).map(([ part, item ]) => [ part, { ...item, buffer, base: 4 + length } ]))
 }
 export const whenTrees = (callback) => { trees ? callback() : waiting.push(callback) }
 

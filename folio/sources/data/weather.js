@@ -15,14 +15,21 @@ export const SKIES = {
     wind: { title: 'Strong wind', say: 'Strong wind: keep away from the edge', rain: 0.15, wind: 1, mist: 0, dark: 0.3, cloud: 0.8, thunder: 0.15 },
     night: { title: 'Night', say: 'It is getting dark. Lamps on', rain: 0.1, wind: 0.3, mist: 0.15, dark: 0.85, cloud: 0.6, thunder: 0 },
     fog: { title: 'Dense mountain fog', say: 'Dense fog: follow the edge of the trail', rain: 0, wind: 0.1, mist: 1, dark: 0.7, cloud: 1, thunder: 0 },
-    sunrise: { title: 'Clearing sunrise', rain: 0, wind: 0.2, mist: 0.1, dark: 0.2, cloud: 0.1, thunder: 0 }
+    sunrise: { title: 'Clearing sunrise', rain: 0, wind: 0.2, mist: 0.1, dark: 0.2, cloud: 0.1, thunder: 0 },
+    // Of the Dead Zone, where the night doesn't end. Only what is over the road changes
+    cloudnight: { title: 'Low cloud', rain: 0, wind: 0.2, mist: 0.1, dark: 0.92, cloud: 0.7, thunder: 0 },
+    fognight: { title: 'Ground fog', say: 'Fog between the trees. Follow the reflectors', rain: 0, wind: 0.06, mist: 0.7, dark: 0.92, cloud: 0.8, thunder: 0 },
+    rainnight: { title: 'Steady rain', say: 'Steady rain: the low ground fills with water', rain: 0.5, wind: 0.25, mist: 0.22, dark: 0.92, cloud: 1, thunder: 0 },
+    stormnight: { title: 'Storm front', say: 'A storm front over the road. Slowly', rain: 0.85, wind: 0.6, mist: 0.2, dark: 0.95, cloud: 1, thunder: 0.7 },
+    windnight: { title: 'Open wind', say: 'Wind across the open road', rain: 0.1, wind: 0.9, mist: 0.05, dark: 0.9, cloud: 0.6, thunder: 0 }
 }
 export const FLOOD = { title: 'Flash flood' }       // Comes with the event of data/events.js, which has a clock of its own
 export const NAMES = [ 'rain', 'wind', 'mist', 'dark', 'cloud', 'thunder' ]
 
 // Where on the trail which weather is at home: the mist in the bamboo, the heavy rain over the falls, the storm above the railway, the fog under the summit
 const FRONTS = {
-    japan: [ [ 0, 'clear' ], [ 1250, 'overcast' ], [ 2100, 'mist' ], [ 3050, 'light' ], [ 3950, 'heavy' ], [ 5000, 'light' ], [ 6350, 'storm' ], [ 7500, 'heavy' ], [ 8350, 'wind' ], [ 9350, 'night' ], [ 10450, 'fog' ], [ 11650, 'sunrise' ] ]
+    japan: [ [ 0, 'clear' ], [ 1250, 'overcast' ], [ 2100, 'mist' ], [ 3050, 'light' ], [ 3950, 'heavy' ], [ 5000, 'light' ], [ 6350, 'storm' ], [ 7500, 'heavy' ], [ 8350, 'wind' ], [ 9350, 'night' ], [ 10450, 'fog' ], [ 11650, 'sunrise' ] ],
+    deadzone: [ [ 0, 'cloudnight' ], [ 1500, 'fognight' ], [ 2450, 'rainnight' ], [ 4650, 'fognight' ], [ 5700, 'cloudnight' ], [ 7100, 'rainnight' ], [ 9200, 'stormnight' ], [ 11400, 'rainnight' ], [ 13200, 'fognight' ], [ 14400, 'windnight' ], [ 16200, 'cloudnight' ] ]
 }
 const ROOFS = { japan: japan.roofs }        // Tunnels
 const SHIFT = 260               // Metres a front may lie elsewhere in another drive

@@ -62,7 +62,7 @@ export const atlas = async (isPhone) =>
     for(const size of isPhone ? PHONES : LAPTOPS)
     {
         await resize(kit, size)
-        for(const map of [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ])
+        for(const map of [ 'peak', 'amazon', 'safari', 'redrock', 'japan', 'deadzone' ])
         {
             await run((map) => game.world.headquarters.act(map), map)
             await page.waitForFunction((map) => document.querySelector('.atlas img').src.includes(`atlas-${map}`) && document.querySelector('.atlas img').complete, map)
@@ -102,7 +102,7 @@ export const atlas = async (isPhone) =>
     }
 
     // What the picture shows is what is chosen
-    for(const map of [ 'peak', 'amazon', 'safari', 'redrock', 'japan' ])
+    for(const map of [ 'peak', 'amazon', 'safari', 'redrock', 'japan', 'deadzone' ])
     {
         await run((map) => game.world.headquarters.act(map), map)
         const { parts, names, on, picked } = await run(() =>
@@ -110,7 +110,7 @@ export const atlas = async (isPhone) =>
             const ways = [ ...document.querySelectorAll('.atlas .way') ], stages = [ ...document.querySelectorAll('.offroad-panel .stages button') ]
             return { parts: ways.length, on: ways.map(way => way.classList.contains('is-on')), picked: stages.findIndex(button => button.getAttribute('aria-pressed') === 'true'), names: stages.map(button => button.querySelector('span').firstChild.textContent.trim()) }
         })
-        assert.equal(parts, map === 'japan' ? 6 : 4, `${map}: all of its stages drawn`)
+        assert.equal(parts, map === 'japan' || map === 'deadzone' ? 6 : 4, `${map}: all of its stages drawn`)
         assert.equal(names.length, parts + 1)
         assert.equal(names.at(- 1), 'Whole trail')
         assert.deepEqual(on, on.map((_, i) => picked === parts || i === picked), `${map}: stage ${picked} in orange`)

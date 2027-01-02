@@ -1,7 +1,9 @@
 const SERVERS = [ { urls: [ 'stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478' ] } ]
 const PATIENCE = 8              // Seconds to connect directly, then the slow way
 const AWAY = 6, SLOW = 3        // Seconds between two messages to the server: in the background, all connected
-const FAST = 0.4, FIRST = 0.4   // Over the server, and while two get to know each other
+const FAST = 0.25, CALM = 0.7   // Over the server: while somebody moves, and while all stand
+const FIRST = 0.4               // While two get to know each other
+const FLIGHTS = 2               // Letters on the way at once: the next one doesn't wait for the answer to the last
 const FRESH = 180, NEW = 1.5    // Alone in a new room: somebody will come any moment
 const HIDDEN = 12000             // Milliseconds of silence: who is that quiet is a page that was closed, not a rider
 const TAB = crypto.randomUUID()  // Of this page: when the answer to "join" gets lost, the server knows who asks again
@@ -136,25 +138,33 @@ export class Link
     {
         clearTimeout(this.timer)
         const now = performance.now(), waiting = [ ...this.peers.values() ].filter(peer => !peer.isOpen)
-        const usual = document.hidden ? AWAY : waiting.some(({ since }) => now - since < PATIENCE * 1000) ? FIRST : waiting.length ? FAST : !this.peers.size && now - this.joined < FRESH * 1000 ? NEW : SLOW
-        this.timer = setTimeout(() => { this.beat() }, (seconds ?? usual) * 1000)
+        const usual = document.hidden ? AWAY : waiting.some(({ since }) => now - since < PATIENCE * 1000) ? FIRST : waiting.length ? this.isBusy ? FAST : CALM : !this.peers.size && now - this.joined < FRESH * 1000 ? NEW : SLOW
+        this.timer = setTimeout(() => { this.timer = null; this.beat() }, (seconds ?? usual) * 1000)
     }
 
     async beat()
     {
         const { me } = this
-        if(!me || this.isBeating)
+        const isFast = this.hasSlow && !document.hidden
+        if(!me || (this.flights ?? 0) >= (isFast && !this.misses ? FLIGHTS : 1))
             return
         clearTimeout(this.timer)
-        this.isBeating = true
-        this.pack()
-        const mail = this.mail.splice(0, 8)
-        this.lastBeat = performance.now()
+        this.timer = null
+        this.flights = (this.flights ?? 0) + 1
+        // Words keep their order: one letter with them at a time
+        const isPost = !this.isPosting
+        isPost && this.pack()
+        const mail = isPost ? this.mail.splice(0, 8) : [], { state, path } = this.getState(this.hasSlow), sent = this.lastBeat = performance.now()
+        mail.length && (this.isPosting = true)
+        // Not after the answer but by the clock: otherwise every metre of cable to the server makes the friends later still
+        isFast && this.plan()
         try
         {
-            const answer = await post('beat', { id: me.id, key: me.key, state: this.getState(), mail, got: this.got })
+            const answer = await post('beat', { id: me.id, key: me.key, state, path, mail, got: this.got })
             if(this.me !== me)
                 return
+            const trip = Math.min(1, (performance.now() - sent) / 1000)
+            this.trip = this.trip ? this.trip + (trip - this.trip) * 0.2 : trip
             this.misses = 0
             this.setTrouble(false)
             this.update(answer.members, answer.online)
@@ -174,8 +184,12 @@ export class Link
             // Asleep for a while: the same room again, with new connections
             if(error.status === 410)
             {
+                if(this.isJoining)
+                    return
+                this.isJoining = true
                 try { await this.join(this.options) }
                 catch(again) { if(!again.isLeft) { this.close(); this.on.lost?.() } }
+                finally { this.isJoining = false }
             }
             else
             {
@@ -188,8 +202,15 @@ export class Link
         }
         finally
         {
-            this.isBeating = false
-            if(this.me)
+            this.flights--
+            mail.length && (this.isPosting = false)
+            // The fast way goes by its own clock. Mail that had to wait goes now
+            if(this.me && this.timer && this.hasSlow && !this.misses && !document.hidden)
+                this.mail.length && this.plan(0.02)
+            // Both were on the way when the next one was due: then it goes now
+            else if(this.me && isFast && !this.misses)
+                this.plan(Math.max(0.02, FAST - (performance.now() - this.lastBeat) / 1000))
+            else if(this.me)
                 this.plan(this.misses ? Math.min(6, 2 ** (this.misses - 1)) : null)
         }
     }
@@ -199,7 +220,7 @@ export class Link
         const { me } = this
         this.online = online
         const now = performance.now()
-        for(const { id, n, c, j, s, q = 0, o } of members)
+        for(const { id, n, c, j, s, w, q = 0, o } of members)
         {
             if(id === me.id)
                 continue
@@ -220,8 +241,10 @@ export class Link
             peer.number = j
             peer.isMine = !!o
             peer.seen = now - q
-            if(!peer.isOpen && s)
-                this.on.state(id, s, Math.min(3, q / 1000))
+            if(!peer.isOpen)
+                peer.travel = this.trip
+            if(!peer.isOpen && (w || s))
+                this.on.state(id, w || s, Math.min(3, q / 1000))
             // Again from time to time: a phone changes from one network to the other
             if(!peer.isOpen && me.number > j && now > peer.next)
                 this.call(peer).catch(() => {})
@@ -306,6 +329,30 @@ export class Link
     {
         const peer = this.peers.get(id)
         return !!peer && !peer.isOpen && performance.now() - peer.first > PATIENCE * 1000
+    }
+
+    // Somebody can only be reached over the server, or not yet directly
+    get hasSlow()
+    {
+        for(const { isOpen } of this.peers.values())
+            if(!isOpen)
+                return true
+        return false
+    }
+
+    // Somebody moves, or all stand. Who sets off is not kept waiting
+    setBusy(isBusy)
+    {
+        if(this.isBusy === isBusy)
+            return
+        this.isBusy = isBusy
+        isBusy && this.me && this.hasSlow && this.plan(0.03)
+    }
+
+    // There, one way or the other: a race needs nothing that the server can't pass on
+    canReach(peer)
+    {
+        return peer.isOpen || this.isSlow(peer.id)
     }
 
     // Words for those without a direct connection go along with the next message to the server

@@ -227,7 +227,7 @@ export class Floor
         if(
             (Math.abs(this.game.player.position.x - this.game.terrain.center.x) > this.game.terrain.size / 2 - this.bedRock.halfWidth ||
             Math.abs(this.game.player.position.z - this.game.terrain.center.z) > this.game.terrain.size / 2 - this.bedRock.halfWidth) &&
-            this.game.worlds?.current?.item.name !== 'japan' &&
+            ![ 'japan', 'deadzone' ].includes(this.game.worlds?.current?.item.name) &&
             !(this.game.worlds?.getLand(this.game.worlds.getRing(this.game.player.position.x, this.game.player.position.z)) && this.game.terrain.getRadius(this.game.player.position.x, this.game.player.position.z) < this.game.terrain.whole.size / 2 - this.bedRock.halfWidth)
         )
         {

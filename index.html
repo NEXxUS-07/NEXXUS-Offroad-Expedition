@@ -81,12 +81,12 @@
     <link rel="preload" href="/world/palette.ktx?cb=1" as="fetch" crossorigin>
     
     <link rel="canonical" href="https://nexxus-expedition.vercel.app/">
-  <script type="module" crossorigin src="./assets/index-BhxR8rlS.js"></script>
+  <script type="module" crossorigin src="./assets/index-DXKIGjta.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BLXQ4ufn.js">
-  <link rel="modulepreload" crossorigin href="./assets/three.webgpu-1kmDsbZs.js">
+  <link rel="modulepreload" crossorigin href="./assets/three.webgpu-CQquHxX8.js">
   <link rel="modulepreload" crossorigin href="./assets/rapier_wasm3d_bg-BsrxvqhW.js">
-  <link rel="modulepreload" crossorigin href="./assets/Game-DoBuYekN.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-BIxU5PtS.css">
+  <link rel="modulepreload" crossorigin href="./assets/Game-C6HZfIqN.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-CLWfVssh.css">
 </head>
 <body>
 
@@ -381,10 +381,9 @@
         <!-- Out of the off-road maps: see World/Leave.js -->
         <div class="js-leave leave-run" role="dialog" aria-label="Leave">
             <b>Leave the trail?</b>
-            <button data-leave="headquarters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M12 4v11M7.500 10.500L12 15l4.500-4.500"/></svg>Landing</button>
-            <button data-leave="lighthouse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h6l1.500 12h-9zM9 9V5l3-2.500L15 5v4M4 5.500l2 .5M20 5.500l-2 .5"/></svg>Lighthouse</button>
-            <button class="recover" data-leave="recover">Back to the last checkpoint<small>1 tow left</small></button>
             <button class="stay" data-leave="stay">Keep driving</button>
+            <button class="recover" data-leave="recover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6M4.500 10a8 8 0 1 1-.4 4"/></svg><span>Back to the last checkpoint</span><small>1 tow left</small></button>
+            <button data-leave="headquarters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 11L12 4l8.500 7M6 9.500V20h12V9.500M10 20v-6h4v6"/></svg><span>Back to headquarters</span></button>
         </div>
 
         <!-- In a car: see World/CarKit.js -->
@@ -1003,6 +1002,39 @@
                                             <td>
                                                 <button class="button is-small has-tooltip">
                                                     <div class="tooltip">Tyres, weather, animals and buttons</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="audio" data-personal="wildlife" data-words="wildlife fox wolf owl loudness">
+                                            <td>
+                                                Animal calls
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">Foxes, owls, lions and all others</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="audio" data-personal="sudden" data-words="scare scream fox jump">
+                                            <td>
+                                                Sudden cries at night
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">A fox that screams somewhere in the Dead Zone</div>
+                                                    <span></span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr data-group="access" data-personal="calls" data-words="captions subtitles deaf hearing wildlife">
+                                            <td>
+                                                Animal calls in writing
+                                            </td>
+                                            <td>
+                                                <button class="button is-small has-tooltip">
+                                                    <div class="tooltip">Who calls, and from which side</div>
                                                     <span></span>
                                                 </button>
                                             </td>
@@ -1687,6 +1719,7 @@
                     <div class="js-map-sheet map-sheet">
                         <img class="js-texture texture" alt="">
                         <img class="js-texture-japan texture is-japan is-visible" alt="">
+                        <img class="js-texture-deadzone texture is-deadzone is-visible" alt="">
                         <div class="js-player player"></div>
                     </div>
                 </div>

@@ -122,6 +122,7 @@ export class Lighting
         this.lampUp = uniform(new THREE.Vector3(0, 1, 0))
         this.lampFog = uniform(new THREE.Color(1, 0.74, 0.34))
         this.lampWet = uniform(0)
+        this.lampFar = uniform(1)       // Farther where nothing else is bright
         const from = positionWorld.sub(this.lampPosition)
         const distance = from.length().max(0.01)
         const across = from.dot(this.lampDirection).div(distance)
@@ -130,8 +131,25 @@ export class Lighting
         const low = mix(float(1), from.dot(this.lampUp).div(distance).smoothstep(0.14, - 0.02), this.lampWide)
         // A wet road throws a little of it on, seen flat along the ground
         const flat = positionWorld.sub(cameraPosition).normalize().y.abs().oneMinus(), wet = flat.mul(flat).mul(this.lampWet).mul(0.7).add(1)
-        const reach = distance.div(mix(58, 24, this.lampWide)).oneMinus().clamp(0, 1)
+        const reach = distance.div(mix(58, 24, this.lampWide).mul(this.lampFar)).oneMinus().clamp(0, 1)
         this.beamNode = this.beamNode.add(mix(vec3(1, 0.94, 0.8), this.lampFog, this.lampWide).mul(spot.mul(low).mul(wet).mul(reach).mul(reach).mul(this.lampPower)))
+        // The ground of the Dead Zone has the light of all its lamps in its corners, see Worlds/Land.js
+        this.ownNode = this.beamNode
+        this.setWorkLamp(wet)
+    }
+
+    /**
+     * One lamp on a mast, the next one to the eye: a warm pool on the ground and on whoever stands in it, and a streak on a wet road. Its light
+     * comes from above, so nothing over it is lit. Only the Dead Zone has such lamps, see Worlds/DeadZone.js
+     */
+    setWorkLamp(wet)
+    {
+        this.workPosition = uniform(new THREE.Vector3())
+        this.workPower = uniform(0)
+        const from = positionWorld.sub(this.workPosition), flat = from.xz.length(), below = from.y.negate()
+        const cone = flat.div(below.max(0.1).mul(2.7).add(0.5)).smoothstep(1, 0.2).mul(below.smoothstep(- 0.1, 0.5))
+        const reach = from.length().div(21).oneMinus().clamp(0, 1)
+        this.beamNode = this.beamNode.add(vec3(1, 0.47, 0.135).mul(cone.mul(reach).mul(reach).mul(wet).mul(this.workPower)))
     }
 
     setNodes()
