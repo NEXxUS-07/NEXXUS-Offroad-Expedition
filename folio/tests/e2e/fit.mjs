@@ -63,8 +63,8 @@ export const fit = async (kind, map, car) =>
         drive: () => {},
         drawer: () => { document.querySelector('.car-kit.is-folded .more')?.click() },
         large: () => { game.layout.openRow(false); game.layout.choose('large') },
-        // As somebody left it on another screen: the brake on the pedal, the pedals at the left
-        moved: () => { game.layout.choose('auto'); game.layout.saved.wide = { pedal: { x: 0.86, y: 0.8, size: 1.2 }, brake: { x: 0.87, y: 0.78, size: 1.2 } }; game.layout.apply() },
+        // As somebody left it on another screen: the brake on the pedal, the pedals at the left. Who moved them has pressed the pedal before, so it doesn't pulse any more
+        moved: () => { game.stick.setHeld('pedal', true); game.stick.setHeld('pedal', false); game.layout.choose('auto'); game.layout.saved.wide = { pedal: { x: 0.86, y: 0.8, size: 1.2 }, brake: { x: 0.87, y: 0.78, size: 1.2 } }; game.layout.apply() },
         cockpit: () => { game.layout.saved.wide = {}; game.layout.apply(); const { chase } = game.view; for(let i = 0; i < 9 && chase.carView !== 'interior'; i++) chase.toggle() },
         winch: () => { const { chase } = game.view; for(let i = 0; i < 9 && chase.carView !== 'far'; i++) chase.toggle(); game.world.trail.kit.cockpit.start() },
         pull: () => { const { cockpit } = game.world.trail.kit; cockpit.hook(0); cockpit.stop(); test.go(2) },

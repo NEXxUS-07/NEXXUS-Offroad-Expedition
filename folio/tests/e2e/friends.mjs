@@ -653,7 +653,7 @@ export const shown = async ({ isSlow = false, map = 'redrock', most = [ 0.6, 1.6
         look()
     }), [ i === 1, 17 ])))
     const away = (a, b) => Math.hypot(a[1] - b[1], a[2] - b[2], a[3] - b[3]), offs = []
-    let j = 0, way = 0, leap = 0
+    let j = 0, way = 0, leap = 0, at = 0
     for(const [ i, place ] of looked.entries())
     {
         while(j < real.length - 2 && real[j + 1][0] < place[0])
@@ -664,14 +664,18 @@ export const shown = async ({ isSlow = false, map = 'redrock', most = [ 0.6, 1.6
         offs.push(away(place, a.map((value, n) => value + (b[n] - value) * k)))
         // What is read here was worked out with the image before: its way belongs to that time. A quick image after a slow one is no leap
         if(i > 1 && place[0] - looked[i - 1][0] > 8)
-            leap = Math.max(leap, away(place, looked[i - 1]) / Math.max(place[0] - looked[i - 1][0], looked[i - 1][0] - looked[i - 2][0]) * 1000)
+        {
+            const speed = away(place, looked[i - 1]) / Math.max(place[0] - looked[i - 1][0], looked[i - 1][0] - looked[i - 2][0]) * 1000
+            if(speed > leap)
+                leap = speed, at = i
+        }
     }
     real.forEach((place, i) => { way += i ? away(place, real[i - 1]) : 0 })
     offs.sort((a, b) => a - b)
     const middle = offs[Math.floor(offs.length / 2)], bad = offs[Math.floor(offs.length * 0.95)], rest = away(real.at(- 1), looked.at(- 1))
     const words = `${way.toFixed(0)} m driven, shown ${middle.toFixed(2)} m beside its place, 95 %: ${bad.toFixed(2)} m, standing ${rest.toFixed(2)} m, fastest ${leap.toFixed(0)} m/s`
     assert.ok(way > 50, words)
-    assert.ok(middle < most[0] && bad < most[1] && rest < 0.3 && leap < 30, words)
+    assert.ok(middle < most[0] && bad < most[1] && rest < 0.3 && leap < 30, `${words}. Milliseconds and metres around it: ${looked.slice(Math.max(1, at - 6), at + 4).map((place, n) => { const before = looked[Math.max(1, at - 6) + n - 1]; return `${Math.round(place[0] - before[0])} ${away(place, before).toFixed(2)}` }).join(', ')}`)
     kit.note = words
     return kit
 }

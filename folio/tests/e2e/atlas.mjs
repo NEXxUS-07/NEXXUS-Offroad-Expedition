@@ -48,6 +48,8 @@ export const atlas = async (isPhone) =>
     await tap('.offroad-panel .choice [data-garage]')
     await page.waitForSelector('.ride-garage .go')
     await page.waitForFunction(() => game.studio.mode === 'offroad' && game.studio.progress === 1)
+    // The atlas above it fades by the time of the page, the camera by that of the game: either can be first
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.offroad-panel')).visibility === 'hidden')
     // The bar below the car, whole on every screen
     for(const size of isPhone ? PHONES : LAPTOPS)
     {
