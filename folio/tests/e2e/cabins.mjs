@@ -221,7 +221,7 @@ export const cabinWays = async () =>
         inside.push(await drive('interior'))
     assert.ok(outside.every(({ isIn }) => !isIn) && inside.every(({ isIn }) => isIn))
     const without = least(outside.flatMap((one, i) => outside.slice(i + 1).map(two => apart(one, two)))), within = least(inside.flatMap(one => outside.map(two => apart(one, two))))
-    assert.ok(within <= Math.max(5e-4, without * 2), `${within} apart, ${without} without the cabin`)
+    assert.ok(within <= Math.max(5e-4, without * 2), `${within} apart, ${without} without the cabin. Each against each, four from outside and three from inside: ${JSON.stringify([ ...outside, ...inside ].map((one, i, all) => all.slice(i + 1).map(two => + apart(one, two).toPrecision(2))))}. After each of the four parts, first from outside and first from inside: ${JSON.stringify(outside[0].path.map((at, i) => + Math.max(...at.map((value, k) => Math.abs(value - inside[0].path[i][k]))).toPrecision(2)))}`)
     kit.note = `heap ${before.heap.toFixed(0)} to ${after.heap.toFixed(0)} MB, geometries ${before.geometries} to ${after.geometries}; the same drive ${within.toExponential(1)} apart (${without.toExponential(1)} without)`
     return kit
 }
@@ -349,7 +349,8 @@ export const cockpit = async (car) =>
             await down(2, await middle(`.ride-buttons .${pedal}`))
             for(let i = 1; i <= 8; i++)
                 await move(1, on(wheel, from + way * i * 0.12))
-            await wait(350)
+            // It follows the thumb softly, image by image: read where it comes to rest, however long an image takes
+            await run(async () => { const { parts } = game.world.trail.kit.cabin.item; for(let i = 0, calm = 0, last = NaN; i < 200 && calm < 4; i++) { await new Promise(requestAnimationFrame); const { z } = parts.steering_wheel; calm = Math.abs(z - last) < 5e-4 ? calm + 1 : 0; last = z } })
             const held = await run((pedal) => ({ steering: game.player.steering, steer: game.physicalVehicle.steer, turn: game.world.trail.kit.cabin.item.parts.steering_wheel.z, foot: document.querySelector(`.ride-buttons .${pedal}`).classList.contains('is-held'), gas: game.player.accelerating, yaw: game.view.chase.look.yaw }), pedal)
             assert.ok(held.steering * way > 0.25 && held.steer * way > 0.02 && held.foot && held.yaw === 0, `${where}: ${JSON.stringify(held)}`)
             assert.ok(Math.abs(held.turn - way * 0.96) < 0.15, `${where}: it turns with the thumb, ${held.turn}`)

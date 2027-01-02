@@ -240,7 +240,8 @@ export const moved = async () =>
     // As the last version left it
     await run(() => { const { wide, tall } = game.layout.saved; localStorage.setItem('ride-layout', JSON.stringify({ wide, tall })) })
     await page.reload()
-    await page.waitForFunction(() => window.game?.layout && game.warmup?.isReady, null, { timeout: 90000 })
+    // As kit.mjs does it: what is prepared on the side for a visitor who looks around takes its time on purpose, and nobody looks around here
+    await page.waitForFunction(() => { if(window.game?.warmup?.isOpen) game.warmup.isHurry = true; return window.game?.layout && game.warmup?.isReady }, null, { timeout: 90000 })
     const later = await run(() => ({ bike: game.layout.saved.bikeWide, car: Object.keys(game.layout.saved.wide).sort(), translate: Object.values(game.layout.items).map(item => item.style.translate).filter((value, i) => value && i < 3) }))
     assert.deepEqual(later, { bike: {}, car: [ 'brake', 'pedal', 'slider' ], translate: [] })
     kit.note = `${Object.keys(home).join(', ')} at home`
